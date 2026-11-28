@@ -1,0 +1,378 @@
+object Form1: TForm1
+  Left = 347
+  Height = 580
+  Top = 108
+  Width = 800
+  Caption = 'Form1'
+  ClientHeight = 580
+  ClientWidth = 800
+  KeyPreview = True
+  Menu = MainMenu1
+  Position = poScreenCenter
+  LCLVersion = '5.99.0.0'
+  OnCloseQuery = FormCloseQuery
+  OnCreate = FormCreate
+  OnDeactivate = FormDeactivate
+  OnDestroy = FormDestroy
+  OnKeyDown = FormKeyDown
+  object BackGround_ComboBox: TComboBox
+    Left = 648
+    Height = 30
+    Top = 8
+    Width = 148
+    Anchors = [akTop, akRight]
+    ItemHeight = 0
+    Items.Strings = (
+      'Checkerboard'
+      'Light'
+      'Dark'
+    )
+    Style = csDropDownList
+    TabOrder = 0
+    OnChange = BackgroundChange
+  end
+  object Layer_StringGrid: TStringGrid
+    Left = 648
+    Height = 232
+    Top = 48
+    Width = 144
+    Anchors = [akTop, akRight]
+    ColCount = 3
+    Columns = <    
+      item
+        Title.Caption = 'A'
+        Width = 25
+      end    
+      item
+        Title.Caption = 'Visible'
+        Width = 44
+      end    
+      item
+        Title.Caption = 'Layer'
+        Width = 70
+      end>
+    FixedCols = 0
+    Options = [goFixedVertLine, goFixedHorzLine, goVertLine, goHorzLine, goRangeSelect, goRowSelect, goSmoothScroll]
+    TabOrder = 1
+    OnDrawCell = LayerGridDrawCell
+    OnMouseUp = LayerGridMouseUp
+    OnSelection = LayerGridSelection
+  end
+  object AddLayerButton: TButton
+    Left = 648
+    Height = 25
+    Top = 296
+    Width = 144
+    Anchors = [akTop, akRight]
+    Caption = 'Add Layer'
+    TabOrder = 2
+    OnClick = AddLayerClick
+  end
+  object RenameLayerButton: TButton
+    Left = 648
+    Height = 25
+    Top = 328
+    Width = 144
+    Anchors = [akTop, akRight]
+    Caption = 'Rename Layer'
+    Enabled = False
+    TabOrder = 3
+    OnClick = RenameLayerClick
+  end
+  object MoveLayerUpButton: TButton
+    Left = 648
+    Height = 25
+    Top = 360
+    Width = 144
+    Anchors = [akTop, akRight]
+    Caption = 'Move Layer Up'
+    TabOrder = 4
+    OnClick = MoveLayerClick
+  end
+  object MoveLayerDownButton: TButton
+    Left = 648
+    Height = 25
+    Top = 392
+    Width = 144
+    Anchors = [akTop, akRight]
+    Caption = 'Move Layer Down'
+    TabOrder = 5
+    OnClick = MoveLayerClick
+  end
+  object DeleteLayerButton: TButton
+    Left = 648
+    Height = 25
+    Top = 424
+    Width = 144
+    Anchors = [akTop, akRight]
+    Caption = 'Delete Layer'
+    TabOrder = 6
+    OnClick = DeleteLayerClick
+  end
+  object ShowPoints_CheckBox: TCheckBox
+    Left = 648
+    Height = 20
+    Top = 464
+    Width = 148
+    Anchors = [akTop, akRight]
+    Caption = 'Show control points'
+    Checked = True
+    State = cbChecked
+    TabOrder = 7
+    OnChange = ShowPointsChange
+  end
+  object PairSplitter1: TPairSplitter
+    Left = 8
+    Height = 560
+    Top = 8
+    Width = 632
+    Anchors = [akTop, akLeft, akRight, akBottom]
+    Position = 200
+    object PairSplitterSide1: TPairSplitterSide
+      Cursor = crArrow
+      Left = 0
+      Height = 560
+      Top = 0
+      Width = 200
+      ClientWidth = 200
+      ClientHeight = 560
+      object PairSplitter2: TPairSplitter
+        Cursor = crVSplit
+        Left = 0
+        Height = 560
+        Top = 0
+        Width = 200
+        Align = alClient
+        Position = 400
+        SplitterType = pstVertical
+        object PairSplitterSide3: TPairSplitterSide
+          Cursor = crArrow
+          Left = 0
+          Height = 400
+          Top = 0
+          Width = 200
+          ClientWidth = 200
+          ClientHeight = 400
+          object Objektinspektor_Stringgrid: TStringGrid
+            Left = 0
+            Height = 400
+            Top = 0
+            Width = 200
+            Align = alClient
+            ColCount = 2
+            Columns = <            
+              item
+                ReadOnly = True
+                Title.Caption = 'Property'
+                Width = 90
+              end            
+              item
+                ButtonStyle = cbsButton
+                Title.Caption = 'Value'
+                Width = 100
+              end>
+            FixedCols = 0
+            Options = [goFixedVertLine, goFixedHorzLine, goVertLine, goHorzLine, goEditing, goAlwaysShowEditor, goSmoothScroll]
+            TabOrder = 0
+            OnDrawCell = InspectorDrawCell
+            OnButtonClick = InspectorButtonClick
+            OnMouseLeave = InspectorMouseLeave
+            OnMouseMove = InspectorMouseMove
+            OnSelectEditor = InspectorSelectEditor
+            OnSelection = InspectorSelection
+            OnValidateEntry = InspectorValidateEntry
+          end
+        end
+        object PairSplitterSide4: TPairSplitterSide
+          Cursor = crArrow
+          Left = 0
+          Height = 155
+          Top = 405
+          Width = 200
+          ClientWidth = 200
+          ClientHeight = 155
+          object Hint_Memo1: TMemo
+            Left = 0
+            Height = 155
+            Top = 0
+            Width = 200
+            Align = alClient
+            ReadOnly = True
+            ScrollBars = ssAutoVertical
+            TabOrder = 0
+          end
+        end
+      end
+    end
+    object PairSplitterSide2: TPairSplitterSide
+      Cursor = crArrow
+      Left = 205
+      Height = 560
+      Top = 0
+      Width = 427
+      ClientWidth = 427
+      ClientHeight = 560
+      object Preview_PaintBox: TPaintBox
+        Left = 0
+        Height = 560
+        Top = 0
+        Width = 427
+        Align = alClient
+        OnMouseDown = PreviewMouseDown
+        OnMouseMove = PreviewMouseMove
+        OnMouseUp = PreviewMouseUp
+        OnPaint = PreviewPaint
+      end
+    end
+  end
+  object PointPick_Timer: TTimer
+    Enabled = False
+    Interval = 50
+    OnTimer = PointPickTimer
+    Left = 320
+    Top = 24
+  end
+  object AntialiasingMenu: TPopupMenu
+    Left = 232
+    Top = 120
+    object AntialiasingOff: TMenuItem
+      Caption = 'Off'
+      RadioItem = True
+      OnClick = AntialiasingClick
+    end
+    object Antialiasing2x2: TMenuItem
+      Caption = '2x2'
+      RadioItem = True
+      OnClick = AntialiasingClick
+    end
+    object Antialiasing4x4: TMenuItem
+      Caption = '4x4'
+      RadioItem = True
+      OnClick = AntialiasingClick
+    end
+    object Antialiasing8x8: TMenuItem
+      Caption = '8x8'
+      RadioItem = True
+      OnClick = AntialiasingClick
+    end
+  end
+  object SegmentTypeMenu: TPopupMenu
+    Left = 232
+    Top = 184
+    object SegmentTypeLine: TMenuItem
+      Caption = 'Line'
+      RadioItem = True
+      OnClick = SegmentTypeClick
+    end
+    object SegmentTypeArc: TMenuItem
+      Caption = 'Arc'
+      RadioItem = True
+      OnClick = SegmentTypeClick
+    end
+    object SegmentTypeCircle: TMenuItem
+      Caption = 'Circle'
+      RadioItem = True
+      OnClick = SegmentTypeClick
+    end
+    object SegmentTypeBezier: TMenuItem
+      Caption = 'Bézier'
+      RadioItem = True
+      OnClick = SegmentTypeClick
+    end
+  end
+  object AreaPointMenu: TPopupMenu
+    Left = 232
+    Top = 248
+    object AreaPointReplace: TMenuItem
+      Caption = 'Replace'
+      OnClick = AreaPointClick
+    end
+    object AreaPointInsert: TMenuItem
+      Caption = 'Insert After'
+      OnClick = AreaPointClick
+    end
+    object AreaPointRemove: TMenuItem
+      Caption = 'Remove from Area'
+      OnClick = AreaPointClick
+    end
+  end
+  object DocumentOpenDialog: TOpenDialog
+    Title = 'Load GFX document'
+    Filter = 'GFX Creator documents (*.gfx)|*.gfx|JSON documents (*.json)|*.json|All files (*.*)|*'
+    Options = [ofHideReadOnly, ofPathMustExist, ofFileMustExist, ofEnableSizing]
+    Left = 280
+    Top = 144
+  end
+  object DocumentSaveDialog: TSaveDialog
+    Title = 'Save GFX document'
+    DefaultExt = 'gfx'
+    Filter = 'GFX Creator documents (*.gfx)|*.gfx|All files (*.*)|*'
+    Options = [ofHideReadOnly, ofPathMustExist, ofEnableSizing]
+    Left = 328
+    Top = 144
+  end
+  object Export_SaveDialog: TSaveDialog
+    Title = 'Export image'
+    Filter = 'PNG image (*.png)|*.png|BMP image (*.bmp)|*.bmp'
+    Options = [ofHideReadOnly, ofPathMustExist, ofEnableSizing]
+    Left = 376
+    Top = 144
+  end
+  object MainMenu1: TMainMenu
+    Left = 232
+    Top = 24
+    object MenuItem1: TMenuItem
+      Caption = 'File'
+      object MenuItem4: TMenuItem
+        Caption = 'New'
+        OnClick = MenuItem4Click
+      end
+      object MenuItem7: TMenuItem
+        Caption = 'Load'
+        OnClick = MenuItem7Click
+      end
+      object MenuItem5: TMenuItem
+        Caption = 'Save'
+        OnClick = MenuItem5Click
+      end
+      object MenuItem6: TMenuItem
+        Caption = 'Save as'
+        OnClick = MenuItem6Click
+      end
+      object Separator1: TMenuItem
+        Caption = '-'
+      end
+      object MenuItem8: TMenuItem
+        Caption = 'Export'
+        OnClick = MenuItem8Click
+      end
+      object Separator2: TMenuItem
+        Caption = '-'
+      end
+      object MenuItem2: TMenuItem
+        Caption = 'Close'
+        OnClick = MenuItem2Click
+      end
+    end
+    object MenuItem9: TMenuItem
+      Caption = 'Edit'
+      object MenuItem10: TMenuItem
+        Caption = 'Undo'
+        ShortCut = 16474
+        OnClick = MenuItem10Click
+      end
+      object MenuItem11: TMenuItem
+        Caption = 'Redo'
+        ShortCut = 16473
+        OnClick = MenuItem11Click
+      end
+    end
+    object MenuItem3: TMenuItem
+      Caption = 'Tools'
+      object MenuItem12: TMenuItem
+        Caption = 'Animation Editor'
+        OnClick = MenuItem12Click
+      end
+    end
+  end
+end

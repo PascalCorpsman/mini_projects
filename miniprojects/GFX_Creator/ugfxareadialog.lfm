@@ -1,0 +1,112 @@
+object GfxAreaDialog: TGfxAreaDialog
+  Left = 300
+  Height = 326
+  Top = 230
+  Width = 480
+  ActiveControl = OrderList
+  BorderStyle = bsDialog
+  Caption = 'New Area'
+  ClientHeight = 326
+  ClientWidth = 480
+  Position = poOwnerFormCenter
+  object OrderLabel: TLabel
+    Left = 12
+    Height = 17
+    Top = 12
+    Width = 244
+    Caption = 'Order the points around the outline:'
+  end
+  object OrderList: TListBox
+    Left = 12
+    Height = 208
+    Top = 36
+    Width = 194
+    OnSelectionChange = OrderListSelectionChange
+    TabOrder = 0
+  end
+  object MoveUpButton: TButton
+    Left = 12
+    Height = 30
+    Top = 252
+    Width = 93
+    Caption = 'Move &Up'
+    OnClick = MoveUpClick
+    TabOrder = 1
+  end
+  object MoveDownButton: TButton
+    Left = 113
+    Height = 30
+    Top = 252
+    Width = 93
+    Caption = 'Move &Down'
+    OnClick = MoveDownClick
+    TabOrder = 2
+  end
+  object OutlinePreview: TPaintBox
+    Left = 218
+    Height = 246
+    Top = 36
+    Width = 250
+    OnPaint = OutlinePreviewPaint
+  end
+  object EdgeHintLabel: TLabel
+    Left = 12
+    Top = 12
+    Caption = 'Choose two different segments. At least one must be curved.'
+    Visible = False
+  end
+  object FirstEdgeLabel: TLabel
+    Left = 12
+    Top = 42
+    Caption = 'First edge:'
+    FocusControl = FirstEdgeCombo
+    Visible = False
+  end
+  object FirstEdgeCombo: TComboBox
+    Left = 12
+    Height = 28
+    Top = 62
+    Width = 456
+    OnChange = EdgeSelectionChange
+    Style = csDropDownList
+    TabOrder = 3
+    Visible = False
+  end
+  object SecondEdgeLabel: TLabel
+    Left = 12
+    Top = 100
+    Caption = 'Return edge:'
+    FocusControl = SecondEdgeCombo
+    Visible = False
+  end
+  object SecondEdgeCombo: TComboBox
+    Left = 12
+    Height = 28
+    Top = 120
+    Width = 456
+    OnChange = EdgeSelectionChange
+    Style = csDropDownList
+    TabOrder = 4
+    Visible = False
+  end
+  object CreateButton: TButton
+    Left = 280
+    Height = 30
+    Top = 288
+    Width = 90
+    Caption = '&Create'
+    Default = True
+    ModalResult = 1
+    TabOrder = 5
+  end
+  object CancelButton: TButton
+    Left = 378
+    Height = 30
+    Top = 288
+    Width = 90
+    Cancel = True
+    Caption = 'Cancel'
+    ModalResult = 2
+    TabOrder = 6
+  end
+end

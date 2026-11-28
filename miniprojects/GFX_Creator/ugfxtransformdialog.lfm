@@ -1,0 +1,62 @@
+object GfxTransformDialog: TGfxTransformDialog
+  Width = 420
+  Height = 410
+  ClientWidth = 420
+  ClientHeight = 410
+  ActiveControl = TransformSlider
+  BorderStyle = bsDialog
+  Position = poOwnerFormCenter
+  object Preview: TImage
+    Left = 82
+    Top = 12
+    Width = 256
+    Height = 256
+    Stretch = True
+  end
+  object ValueLabel: TLabel
+    Left = 16
+    Top = 280
+    Width = 388
+    Height = 18
+    AutoSize = False
+  end
+  object TransformSlider: TTrackBar
+    Left = 16
+    Top = 302
+    Width = 388
+    Height = 22
+    PageSize = 10
+    ShowSelRange = False
+    TickStyle = tsNone
+    OnChange = TransformChange
+    TabOrder = 0
+  end
+  object StatusLabel: TLabel
+    Left = 16
+    Top = 331
+    Width = 388
+    Height = 36
+    AutoSize = False
+    WordWrap = True
+  end
+  object ApplyButton: TButton
+    Left = 216
+    Top = 370
+    Width = 90
+    Height = 30
+    Caption = 'Apply'
+    Default = True
+    ModalResult = 1
+    TabOrder = 1
+  end
+  object CancelButton: TButton
+    Left = 314
+    Top = 370
+    Width = 90
+    Height = 30
+    Cancel = True
+    Caption = 'Cancel'
+    ModalResult = 2
+    TabOrder = 2
+  end
+end
