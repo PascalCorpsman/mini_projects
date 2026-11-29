@@ -1,7 +1,7 @@
 object GfxAreaDialog: TGfxAreaDialog
-  Left = 300
+  Left = 347
   Height = 326
-  Top = 230
+  Top = 108
   Width = 480
   ActiveControl = OrderList
   BorderStyle = bsDialog
@@ -9,55 +9,72 @@ object GfxAreaDialog: TGfxAreaDialog
   ClientHeight = 326
   ClientWidth = 480
   Position = poOwnerFormCenter
+  LCLVersion = '5.99.0.0'
   object OrderLabel: TLabel
     Left = 12
-    Height = 17
+    Height = 16
     Top = 12
-    Width = 244
+    Width = 210
     Caption = 'Order the points around the outline:'
   end
   object OrderList: TListBox
     Left = 12
-    Height = 208
+    Height = 172
     Top = 36
     Width = 194
-    OnSelectionChange = OrderListSelectionChange
+    ItemHeight = 0
     TabOrder = 0
+    TopIndex = -1
+    OnSelectionChange = OrderListSelectionChange
   end
   object MoveUpButton: TButton
     Left = 12
     Height = 30
-    Top = 252
+    Top = 216
     Width = 93
     Caption = 'Move &Up'
-    OnClick = MoveUpClick
     TabOrder = 1
+    OnClick = MoveUpClick
   end
   object MoveDownButton: TButton
     Left = 113
     Height = 30
-    Top = 252
+    Top = 216
     Width = 93
     Caption = 'Move &Down'
-    OnClick = MoveDownClick
     TabOrder = 2
+    OnClick = MoveDownClick
+  end
+  object RemovePointButton: TButton
+    Left = 12
+    Height = 30
+    Top = 252
+    Width = 194
+    Caption = '&Remove Point'
+    TabOrder = 3
+    OnClick = RemovePointClick
   end
   object OutlinePreview: TPaintBox
     Left = 218
     Height = 246
     Top = 36
     Width = 250
+    OnMouseDown = OutlinePreviewMouseDown
     OnPaint = OutlinePreviewPaint
   end
   object EdgeHintLabel: TLabel
     Left = 12
+    Height = 16
     Top = 12
+    Width = 354
     Caption = 'Choose two different segments. At least one must be curved.'
     Visible = False
   end
   object FirstEdgeLabel: TLabel
     Left = 12
+    Height = 16
     Top = 42
+    Width = 61
     Caption = 'First edge:'
     FocusControl = FirstEdgeCombo
     Visible = False
@@ -67,14 +84,17 @@ object GfxAreaDialog: TGfxAreaDialog
     Height = 28
     Top = 62
     Width = 456
-    OnChange = EdgeSelectionChange
+    ItemHeight = 0
     Style = csDropDownList
-    TabOrder = 3
+    TabOrder = 4
     Visible = False
+    OnChange = EdgeSelectionChange
   end
   object SecondEdgeLabel: TLabel
     Left = 12
+    Height = 16
     Top = 100
+    Width = 74
     Caption = 'Return edge:'
     FocusControl = SecondEdgeCombo
     Visible = False
@@ -84,29 +104,30 @@ object GfxAreaDialog: TGfxAreaDialog
     Height = 28
     Top = 120
     Width = 456
-    OnChange = EdgeSelectionChange
+    ItemHeight = 0
     Style = csDropDownList
-    TabOrder = 4
+    TabOrder = 5
     Visible = False
+    OnChange = EdgeSelectionChange
   end
   object CreateButton: TButton
-    Left = 280
+    Left = 378
     Height = 30
     Top = 288
     Width = 90
     Caption = '&Create'
     Default = True
     ModalResult = 1
-    TabOrder = 5
+    TabOrder = 6
   end
   object CancelButton: TButton
-    Left = 378
+    Left = 280
     Height = 30
     Top = 288
     Width = 90
     Cancel = True
     Caption = 'Cancel'
     ModalResult = 2
-    TabOrder = 6
+    TabOrder = 7
   end
 end

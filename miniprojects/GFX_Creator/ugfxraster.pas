@@ -44,7 +44,15 @@ Type
     R, G, B, A: Single;
   End;
   TSampleBuffer = Array Of TPremultiplied;
+  TStrokeGradient = Record
+    Stops: TGfxGradient;
+    Phase: Double;
+  End;
   TContour = Array Of TGfxPosition;
+  TContourDistanceNode = Record
+    MinX, MinY, MaxX, MaxY: Double;
+    First, Last, Left, Right: Integer;
+  End;
   PGfxPosition = ^TGfxPosition;
   TBounds = Record
     Left, Top, Right, Bottom: Integer;
@@ -125,7 +133,8 @@ Begin
   If (Side > 0) And (Result > 0) Then Result := Result - 2 * Pi;
 End;
 
-Function MakeWavePath(Segment: TGfxSegment; ASize: Integer): TContour;
+Function MakeWavePath(Segment: TGfxSegment; ASize: Integer;
+  AIncludePlainCircle: Boolean = False): TContour;
 Const
   LookupSteps = 1024;
   TangentTolerance = 1E-8;
@@ -212,7 +221,7 @@ Var
 Begin
   Result := Nil;
   Wave := Segment.Wave;
-  If Wave.Amplitude = 0 Then Exit;
+  If (Wave.Amplitude = 0) And Not AIncludePlainCircle Then Exit;
   A := ToSample(Segment.PointA.Position, ASize);
   B := ToSample(Segment.PointB.Position, ASize);
   Kind := Segment.Kind;
@@ -221,7 +230,10 @@ Begin
   L := Hypot(DX, DY);
   Amplitude := Wave.Amplitude * ASize;
   Phase := DegToRad(Wave.Phase);
-  Steps := Wave.Cycles * Max(32, Ceil(8 * Sqrt(Amplitude)));
+  If Amplitude > 0 Then
+    Steps := Wave.Cycles * Max(32, Ceil(8 * Sqrt(Amplitude)))
+  Else
+    Steps := 32;
   CuspCount := 0;
   LookupIndex := 0;
   Radius := 0;
@@ -486,7 +498,19 @@ Begin
   Result := False;
 End;
 
-Procedure RasterArea(Var Samples: TSampleBuffer; ASize: Integer; Area: TGfxArea;
+Function ChordDistanceSquared(PX, PY, DX, DY, LengthSquared: Double): Double; forward;
+
+Function HasVisibleColor(Const AColor: TGfxColor; Const AGradient: TGfxGradient): Boolean;
+Var
+  Stop: TGfxGradientStop;
+Begin
+  If Length(AGradient) = 0 Then Exit(AColor.A > 0);
+  For Stop In AGradient Do
+    If Stop.Color.A > 0 Then Exit(True);
+  Result := False;
+End;
+
+Procedure RasterFill(Var Samples: TSampleBuffer; ASize: Integer; Shape: TGfxFillObject;
   APickIndex: Integer = 0);
 Var
   Contour: TContour;
@@ -495,35 +519,134 @@ Var
   Source: TPremultiplied;
   Toggles: Array Of Boolean;
   MinX, MinY, MaxX, MaxY, Crossing, PY, FillDX, FillDY, AxisSquared, Percent, DX, DY: Double;
+  Phase, Width, Distance: Double;
   I, J, X, Y: Integer;
   Inside: Boolean;
   Gradient: TGfxGradient;
   Kind: TGfxFillKind;
+  DistanceNodes: Array Of TContourDistanceNode;
+  NodeCount, Root: Integer;
+
+  Function BuildDistanceTree(AFirst, ALast: Integer): Integer;
+  Var
+    I, Previous, ChildLeft, ChildRight: Integer;
+  Begin
+    Result := NodeCount;
+    Inc(NodeCount);
+    With DistanceNodes[Result] Do Begin
+      First := AFirst;
+      Last := ALast;
+      If ALast - AFirst < 8 Then Begin
+        Previous := AFirst - 1;
+        If Previous < 0 Then Previous := High(Contour);
+        MinX := Contour[Previous].X;
+        MinY := Contour[Previous].Y;
+        MaxX := MinX;
+        MaxY := MinY;
+        For I := AFirst To ALast Do Begin
+          MinX := Min(MinX, Contour[I].X);
+          MinY := Min(MinY, Contour[I].Y);
+          MaxX := Max(MaxX, Contour[I].X);
+          MaxY := Max(MaxY, Contour[I].Y);
+        End;
+      End
+      Else Begin
+        ChildLeft := BuildDistanceTree(AFirst, (AFirst + ALast) Div 2);
+        ChildRight := BuildDistanceTree((AFirst + ALast) Div 2 + 1, ALast);
+        Left := ChildLeft;
+        Right := ChildRight;
+        MinX := Min(DistanceNodes[Left].MinX, DistanceNodes[Right].MinX);
+        MaxX := Max(DistanceNodes[Left].MaxX, DistanceNodes[Right].MaxX);
+        MinY := Min(DistanceNodes[Left].MinY, DistanceNodes[Right].MinY);
+        MaxY := Max(DistanceNodes[Left].MaxY, DistanceNodes[Right].MaxY);
+      End;
+    End;
+  End;
+
+  Function BoxDistance(ANode: Integer; PX, PY: Double): Double;
+  Begin
+    With DistanceNodes[ANode] Do
+      Result := Sqr(Max(0.0, Max(MinX - PX, PX - MaxX))) +
+        Sqr(Max(0.0, Max(MinY - PY, PY - MaxY)));
+  End;
+
+  Procedure FindDistance(ANode: Integer; PX, PY: Double; Var ABest: Double);
+  Var
+    I, J: Integer;
+    DX, DY, LeftDistance, RightDistance: Double;
+  Begin
+    With DistanceNodes[ANode] Do
+      If Last - First < 8 Then Begin
+        J := First - 1;
+        If J < 0 Then J := High(Contour);
+        For I := First To Last Do Begin
+          DX := Contour[I].X - Contour[J].X;
+          DY := Contour[I].Y - Contour[J].Y;
+          ABest := Min(ABest, ChordDistanceSquared(PX - Contour[J].X,
+            PY - Contour[J].Y, DX, DY, Sqr(DX) + Sqr(DY)));
+          J := I;
+        End;
+      End
+      Else Begin
+        LeftDistance := BoxDistance(Left, PX, PY);
+        RightDistance := BoxDistance(Right, PX, PY);
+        If LeftDistance <= RightDistance Then Begin
+          If LeftDistance < ABest Then FindDistance(Left, PX, PY, ABest);
+          If RightDistance < ABest Then FindDistance(Right, PX, PY, ABest);
+        End
+        Else Begin
+          If RightDistance < ABest Then FindDistance(Right, PX, PY, ABest);
+          If LeftDistance < ABest Then FindDistance(Left, PX, PY, ABest);
+        End;
+      End;
+  End;
+
+  Function GradientColorAt(APercent: Double): TPremultiplied;
+  Begin
+    Result := Premultiply(GfxGradientColor(Gradient, APercent, Phase));
+  End;
+
 Begin
   If APickIndex > 0 Then Begin
+    If (Shape Is TGfxSegment) And
+      Not HasVisibleColor(Shape.Fill.Color, Shape.FillGradient) Then Exit;
     Source := PickSample(APickIndex);
     Kind := gfkSolid;
   End
   Else Begin
-    Source := Premultiply(Area.Fill.Color);
-    Kind := Area.FillKind;
+    Source := Premultiply(Shape.Fill.Color);
+    Kind := Shape.FillKind;
   End;
   FillStart := GfxPosition(0, 0);
   FillDX := 0;
   FillDY := 0;
   AxisSquared := 0;
+  Phase := 0;
+  Width := 0;
+  Root := -1;
   If Kind <> gfkSolid Then Begin
-    Gradient := Area.FillGradient;
-    FillStart := ToSample(Area.Layer.RequirePoint(Area.FillStartId).Position, ASize);
-    FillEnd := ToSample(Area.Layer.RequirePoint(Area.FillEndId).Position, ASize);
-    FillDX := FillEnd.X - FillStart.X;
-    FillDY := FillEnd.Y - FillStart.Y;
-    AxisSquared := Sqr(FillDX) + Sqr(FillDY);
-    // Dragging or transforming points can make both handles coincide.
-    If AxisSquared = 0 Then Source := Premultiply(Gradient[0].Color);
+    Gradient := Shape.FillGradient;
+    Phase := FMod(Shape.GradientOffset, 100);
+    If Kind = gfkEdge Then
+      Width := Shape.EdgeWidth * ASize
+    Else Begin
+      FillStart := ToSample(Shape.Layer.RequirePoint(Shape.FillStartId).Position, ASize);
+      FillEnd := ToSample(Shape.Layer.RequirePoint(Shape.FillEndId).Position, ASize);
+      FillDX := FillEnd.X - FillStart.X;
+      FillDY := FillEnd.Y - FillStart.Y;
+      AxisSquared := Sqr(FillDX) + Sqr(FillDY);
+      // Dragging or transforming points can make both handles coincide.
+      If AxisSquared = 0 Then Source := GradientColorAt(0);
+    End;
   End;
-  If (AxisSquared = 0) And (Source.A = 0) Then Exit;
-  Contour := BuildAreaContour(Area, ASize);
+  If (Kind <> gfkEdge) And (AxisSquared = 0) And (Source.A = 0) Then Exit;
+  If Shape Is TGfxArea Then
+    Contour := BuildAreaContour(TGfxArea(Shape), ASize)
+  Else Begin
+    Contour := MakeWavePath(TGfxSegment(Shape), ASize, True);
+    If Length(Contour) > 0 Then SetLength(Contour, Length(Contour) - 1);
+  End;
+  If Length(Contour) = 0 Then Exit;
   MinX := ASize;
   MinY := ASize;
   MaxX := 0;
@@ -536,6 +659,12 @@ Begin
   End;
   Bounds := SampleBounds(MinX, MinY, MaxX, MaxY, ASize);
   If (Bounds.Right < Bounds.Left) Or (Bounds.Bottom < Bounds.Top) Then Exit;
+  If Kind = gfkEdge Then Begin
+    DistanceNodes := Nil;
+    SetLength(DistanceNodes, 2 * Length(Contour));
+    NodeCount := 0;
+    Root := BuildDistanceTree(0, High(Contour));
+  End;
   Toggles := Nil;
   SetLength(Toggles, Bounds.Right - Bounds.Left + 1);
   For Y := Bounds.Top To Bounds.Bottom Do Begin
@@ -556,14 +685,24 @@ Begin
     For X := Bounds.Right Downto Bounds.Left Do Begin
       Inside := Inside Xor Toggles[X - Bounds.Left];
       If Inside Then Begin
-        If AxisSquared > 0 Then Begin
+        If Root >= 0 Then Begin
+          Distance := Sqr(Width);
+          If Distance = 0 Then Distance := MaxDouble;
+          If BoxDistance(Root, X + 0.5, PY) < Distance Then
+            FindDistance(Root, X + 0.5, PY, Distance);
+          Distance := Sqrt(Distance);
+          If Distance < Width Then Percent := 100 * (Distance / Width)
+          Else Percent := 100;
+          Source := GradientColorAt(Percent);
+        End
+        Else If AxisSquared > 0 Then Begin
           DX := X + 0.5 - FillStart.X;
           DY := PY - FillStart.Y;
           If Kind = gfkRadial Then
             Percent := 100 * Sqrt(Min(1, (Sqr(DX) + Sqr(DY)) / AxisSquared))
           Else
             Percent := 100 * ((DX * FillDX + DY * FillDY) / AxisSquared);
-          Source := Premultiply(GfxGradientColor(Gradient, Percent));
+          Source := GradientColorAt(Percent);
         End;
         Over(Samples[Y * ASize + X], Source);
       End;
@@ -593,11 +732,12 @@ Begin
       A.Y + (BX * CLengthSquared - CX * BLengthSquared) / (2 * ControlSide));
 End;
 
-Function StrokeSample(Const AGradient: TGfxGradient; Const Solid: TPremultiplied;
+Function StrokeSample(Const AGradient: TStrokeGradient; Const Solid: TPremultiplied;
   Normal, Radius: Double): TPremultiplied;
 Begin
-  If Length(AGradient) = 0 Then Exit(Solid);
-  Result := Premultiply(GfxGradientColor(AGradient, 50 * (1 + Normal / Radius)));
+  If Length(AGradient.Stops) = 0 Then Exit(Solid);
+  Result := Premultiply(GfxGradientColor(AGradient.Stops, 50 * (1 + Normal / Radius),
+    AGradient.Phase));
 End;
 
 Function BuildStrokeJoins(ALayer: TGfxLayer; ASize: Integer): TStrokeJoins;
@@ -722,7 +862,7 @@ End;
 
 Procedure RasterJoinedLine(Var Samples: TSampleBuffer; ASize: Integer;
   Const A, B: TGfxPosition; Radius: Double; Const Source: TPremultiplied;
-  Const Gradient: TGfxGradient; Const JoinA, JoinB: TStrokeJoin;
+  Const Gradient: TStrokeGradient; Const JoinA, JoinB: TStrokeJoin;
   StartCap, EndCap: TGfxCapKind);
 Var
   Bounds: TBounds;
@@ -768,7 +908,7 @@ End;
 
 Procedure RasterRoundStroke(Var Samples: TSampleBuffer; ASize: Integer;
   Const A, B, Center: TGfxPosition; CircleRadius, StrokeRadius, ControlSide: Double;
-  IsArc: Boolean; Const Source: TPremultiplied; Const Gradient: TGfxGradient;
+  IsArc: Boolean; Const Source: TPremultiplied; Const Gradient: TStrokeGradient;
   StartCap, EndCap: TGfxCapKind);
 Var
   Bounds: TBounds;
@@ -842,7 +982,7 @@ End;
 
 Procedure RasterLineStroke(Var Samples: TSampleBuffer; ASize: Integer;
   Const A, B: TGfxPosition; Radius: Double; Const Source: TPremultiplied;
-  Const Gradient: TGfxGradient; AMask: PStrokeMask;
+  Const Gradient: TStrokeGradient; AMask: PStrokeMask;
   StartCap: TGfxCapKind = gckRound; EndCap: TGfxCapKind = gckRound;
   Previous: PGfxPosition = Nil);
 Var
@@ -858,7 +998,7 @@ Begin
   LengthSquared := Sqr(DX) + Sqr(DY);
   If (LengthSquared = 0) And (StartCap <> gckRound) And (EndCap <> gckRound) Then Exit;
   InverseLength := 0;
-  If (LengthSquared > 0) And ((Length(Gradient) > 0) Or
+  If (LengthSquared > 0) And ((Length(Gradient.Stops) > 0) Or
     (StartCap <> gckRound) Or (EndCap <> gckRound) Or (Previous <> Nil)) Then
     InverseLength := 1 / Sqrt(LengthSquared);
   RadiusSquared := Sqr(Radius);
@@ -881,7 +1021,7 @@ Begin
         Over(Samples[Y * ASize + X], StrokeSample(Gradient, Source, Normal, Radius))
       Else Begin
         Index := (Y - AMask^.Bounds.Top) * AMask^.Stride + X - AMask^.Bounds.Left;
-        If (Length(Gradient) > 0) And (Not AMask^.Covered[Index] Or
+        If (Length(Gradient.Stops) > 0) And (Not AMask^.Covered[Index] Or
           (Distance < AMask^.Nearest[Index].DistanceSquared)) Then Begin
           AMask^.Nearest[Index].DistanceSquared := Distance;
           AMask^.Nearest[Index].Normal := Normal;
@@ -930,7 +1070,7 @@ End;
 
 Procedure RasterPathStroke(Var Samples: TSampleBuffer; ASize: Integer;
   Const Chords: TContour; Radius: Double; Const Source: TPremultiplied;
-  Const Gradient: TGfxGradient; StartCap, EndCap: TGfxCapKind);
+  Const Gradient: TStrokeGradient; StartCap, EndCap: TGfxCapKind);
 Var
   Mask: TStrokeMask;
   I, X, Y, Index, Last, Current, PreviousIndex: Integer;
@@ -972,7 +1112,7 @@ Begin
   Mask.Stride := Mask.Bounds.Right - Mask.Bounds.Left + 1;
   Mask.Covered := Nil;
   SetLength(Mask.Covered, Mask.Stride * (Mask.Bounds.Bottom - Mask.Bounds.Top + 1));
-  If Length(Gradient) > 0 Then SetLength(Mask.Nearest, Length(Mask.Covered));
+  If Length(Gradient.Stops) > 0 Then SetLength(Mask.Nearest, Length(Mask.Covered));
   If HasCaps Then Begin
     Current := 0;
     PreviousIndex := -1;
@@ -1001,7 +1141,7 @@ Begin
       Index := (Y - Mask.Bounds.Top) * Mask.Stride + X - Mask.Bounds.Left;
       If Not Mask.Covered[Index] Then Continue;
       Normal := 0;
-      If Length(Gradient) > 0 Then Normal := Mask.Nearest[Index].Normal;
+      If Length(Gradient.Stops) > 0 Then Normal := Mask.Nearest[Index].Normal;
       Over(Samples[Y * ASize + X], StrokeSample(Gradient, Source, Normal, Radius));
     End;
 End;
@@ -1011,7 +1151,7 @@ Procedure RasterStroke(Var Samples: TSampleBuffer; ASize: Integer;
 Var
   A, B, Center: TGfxPosition;
   Chords: TContour;
-  Gradient: TGfxGradient;
+  Gradient: TStrokeGradient;
   Count: Integer;
   Source: TPremultiplied;
   Radius, ControlSide: Double;
@@ -1021,7 +1161,7 @@ Begin
   EndCap := gckRound;
   If APickIndex > 0 Then Begin
     Source := PickSample(APickIndex);
-    Gradient := Nil;
+    Gradient := Default(TStrokeGradient);
     Radius := 4;
   End
   Else Begin
@@ -1030,8 +1170,9 @@ Begin
       EndCap := Segment.EndCap;
     End;
     Source := Premultiply(Segment.Stroke.Color);
-    Gradient := Segment.StrokeGradient;
-    If ((Source.A = 0) And (Length(Gradient) = 0)) Or (Segment.Stroke.Width = 0) Then Exit;
+    Gradient.Stops := Segment.StrokeGradient;
+    Gradient.Phase := FMod(Segment.StrokeGradientOffset, 100);
+    If ((Source.A = 0) And (Length(Gradient.Stops) = 0)) Or (Segment.Stroke.Width = 0) Then Exit;
     Radius := Min(Segment.Stroke.Width, 4.0) * (ASize / 2);
   End;
   A := ToSample(Segment.PointA.Position, ASize);
@@ -1089,7 +1230,10 @@ Begin
   Samples := Nil;
   SetLength(Samples, Sqr(SampleSize));
   For I := 0 To ALayer.AreaCount - 1 Do
-    RasterArea(Samples, SampleSize, ALayer.Areas[I]);
+    RasterFill(Samples, SampleSize, ALayer.Areas[I]);
+  For I := 0 To ALayer.SegmentCount - 1 Do
+    If ALayer.Segments[I].SupportsFill Then
+      RasterFill(Samples, SampleSize, ALayer.Segments[I]);
   Joins := BuildStrokeJoins(ALayer, SampleSize);
   For I := 0 To ALayer.SegmentCount - 1 Do
     RasterStroke(Samples, SampleSize, ALayer.Segments[I], Joins[2 * I], Joins[2 * I + 1]);
@@ -1139,16 +1283,6 @@ Var
   I, J, K: Integer;
   Extent, Radius, StrokeExtent: Double;
 
-  Function HasVisibleColor(Const AColor: TGfxColor; Const AGradient: TGfxGradient): Boolean;
-  Var
-    Stop: TGfxGradientStop;
-  Begin
-    If Length(AGradient) = 0 Then Exit(AColor.A > 0);
-    For Stop In AGradient Do
-      If Stop.Color.A > 0 Then Exit(True);
-    Result := False;
-  End;
-
   Function PointRadius(P: TGfxPoint): Double;
   Begin
     Result := Hypot(P.Position.X, P.Position.Y);
@@ -1191,6 +1325,8 @@ Begin
     Joins := BuildStrokeJoins(Layer, 1);
     For J := 0 To Layer.SegmentCount - 1 Do Begin
       Segment := Layer.Segments[J];
+      If Segment.SupportsFill And HasVisibleColor(Segment.Fill.Color, Segment.FillGradient) Then
+        Extent := Max(Extent, PathRadius(Segment));
       If (Segment.Stroke.Width = 0) Or
         Not HasVisibleColor(Segment.Stroke.Color, Segment.StrokeGradient) Then Continue;
       Radius := Segment.Stroke.Width / 2;
@@ -1243,11 +1379,14 @@ Begin
     gpkSegment: Begin
       NoJoin := Default(TStrokeJoin);
       For I := 0 To ALayer.SegmentCount - 1 Do
+        If ALayer.Segments[I].SupportsFill Then
+          RasterFill(Samples, ASize, ALayer.Segments[I], I + 1);
+      For I := 0 To ALayer.SegmentCount - 1 Do
         RasterStroke(Samples, ASize, ALayer.Segments[I], NoJoin, NoJoin, I + 1);
     End;
     gpkArea:
       For I := 0 To ALayer.AreaCount - 1 Do
-        RasterArea(Samples, ASize, ALayer.Areas[I], I + 1);
+        RasterFill(Samples, ASize, ALayer.Areas[I], I + 1);
   End;
   For I := 0 To High(Samples) Do Begin
     Sample := Samples[I];

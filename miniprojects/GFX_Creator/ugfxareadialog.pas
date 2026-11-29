@@ -20,9 +20,11 @@ Unit ugfxareadialog;
 Interface
 
 Uses
-  Classes, Forms, ExtCtrls, StdCtrls, ugfxtypes, ugfxmodel;
+  Classes, Types, Forms, Controls, ExtCtrls, StdCtrls, ugfxtypes, ugfxmodel;
 
 Type
+  TOutlinePoints = Array Of TPoint;
+
   TGfxAreaDialog = Class(TForm)
     CancelButton: TButton;
     CreateButton: TButton;
@@ -34,14 +36,19 @@ Type
     OrderLabel: TLabel;
     OrderList: TListBox;
     OutlinePreview: TPaintBox;
+    RemovePointButton: TButton;
     SecondEdgeCombo: TComboBox;
     SecondEdgeLabel: TLabel;
     Procedure EdgeSelectionChange(Sender: TObject);
     Procedure MoveDownClick(Sender: TObject);
     Procedure MoveUpClick(Sender: TObject);
     Procedure OrderListSelectionChange(Sender: TObject; User: Boolean);
+    Procedure OutlinePreviewMouseDown(Sender: TObject; Button: TMouseButton;
+      Shift: TShiftState; X, Y: Integer);
     Procedure OutlinePreviewPaint(Sender: TObject);
+    Procedure RemovePointClick(Sender: TObject);
   private
+    Function OutlinePoints: TOutlinePoints;
     Procedure MovePoint(AOffset: Integer);
     Procedure UpdateOrderControls;
   public
@@ -56,7 +63,7 @@ Type
 Implementation
 
 Uses
-  SysUtils, Controls, Graphics, Types, Math;
+  SysUtils, Graphics, Math;
 
 {$R *.lfm}
 
@@ -121,6 +128,7 @@ Begin
     Dialog.OrderList.Visible := False;
     Dialog.MoveUpButton.Visible := False;
     Dialog.MoveDownButton.Visible := False;
+    Dialog.RemovePointButton.Visible := False;
     Dialog.OutlinePreview.Visible := False;
     Dialog.EdgeHintLabel.Visible := True;
     Dialog.FirstEdgeLabel.Visible := True;
@@ -184,6 +192,8 @@ Begin
   MoveUpButton.Enabled := OrderList.ItemIndex > 0;
   MoveDownButton.Enabled := (OrderList.ItemIndex >= 0) And
     (OrderList.ItemIndex < OrderList.Count - 1);
+  RemovePointButton.Enabled := (OrderList.ItemIndex >= 0) And (OrderList.Count > 3);
+  If OrderList.Visible Then CreateButton.Enabled := OrderList.Count >= 3;
   OutlinePreview.Invalidate;
 End;
 
@@ -202,23 +212,88 @@ Begin
   UpdateOrderControls;
 End;
 
-Procedure TGfxAreaDialog.OutlinePreviewPaint(Sender: TObject);
+Procedure TGfxAreaDialog.RemovePointClick(Sender: TObject);
+Var
+  Index: Integer;
+Begin
+  Index := OrderList.ItemIndex;
+  If (Index < 0) Or (OrderList.Count <= 3) Then Exit;
+  OrderList.Items.Delete(Index);
+  OrderList.ItemIndex := Min(Index, OrderList.Count - 1);
+  UpdateOrderControls;
+End;
+
+Function TGfxAreaDialog.OutlinePoints: TOutlinePoints;
 Const
   Padding = 18;
 Var
-  Points: Array Of TPoint;
-  ModelPoint: TGfxPosition;
-  I, Side, X, Y: Integer;
+  P, MinPos, MaxPos: TGfxPosition;
+  SpanX, SpanY, FitSpan, FitPixels: Double;
+  I, FitWidth, FitHeight: Integer;
 Begin
-  Points := Nil;
-  SetLength(Points, OrderList.Count);
-  Side := Max(0, Min(OutlinePreview.Width, OutlinePreview.Height) - 2 * Padding);
-  For I := 0 To High(Points) Do Begin
-    ModelPoint := TGfxPoint(OrderList.Items.Objects[I]).Position;
-    Points[I] := Types.Point(
-      (OutlinePreview.Width - Side) Div 2 + Round((0.5 + ModelPoint.X) * Side),
-      (OutlinePreview.Height - Side) Div 2 + Round((0.5 - ModelPoint.Y) * Side));
+  Result := Nil;
+  If OrderList.Count = 0 Then Exit;
+  SetLength(Result, OrderList.Count);
+  MinPos := TGfxPoint(OrderList.Items.Objects[0]).Position;
+  MaxPos := MinPos;
+  For I := 1 To High(Result) Do Begin
+    P := TGfxPoint(OrderList.Items.Objects[I]).Position;
+    MinPos := GfxPosition(Min(MinPos.X, P.X), Min(MinPos.Y, P.Y));
+    MaxPos := GfxPosition(Max(MaxPos.X, P.X), Max(MaxPos.Y, P.Y));
   End;
+  FitWidth := Max(0, OutlinePreview.Width - 2 * Padding);
+  FitHeight := Max(0, OutlinePreview.Height - 2 * Padding);
+  SpanX := MaxPos.X - MinPos.X;
+  SpanY := MaxPos.Y - MinPos.Y;
+  If SpanX * FitHeight >= SpanY * FitWidth Then Begin
+    FitSpan := SpanX;
+    FitPixels := FitWidth;
+  End
+  Else Begin
+    FitSpan := SpanY;
+    FitPixels := FitHeight;
+  End;
+  For I := 0 To High(Result) Do Begin
+    P := TGfxPoint(OrderList.Items.Objects[I]).Position;
+    If (FitSpan > 0) And (FitWidth > 0) And (FitHeight > 0) Then
+      Result[I] := Types.Point(
+        Round(OutlinePreview.Width / 2 + ((P.X - MinPos.X) / FitSpan - SpanX / FitSpan / 2) * FitPixels),
+        Round(OutlinePreview.Height / 2 - ((P.Y - MinPos.Y) / FitSpan - SpanY / FitSpan / 2) * FitPixels))
+    Else
+      Result[I] := Types.Point(OutlinePreview.Width Div 2, OutlinePreview.Height Div 2);
+  End;
+End;
+
+Procedure TGfxAreaDialog.OutlinePreviewMouseDown(Sender: TObject; Button: TMouseButton;
+  Shift: TShiftState; X, Y: Integer);
+Const
+  HitRadius = 7;
+Var
+  Points: TOutlinePoints;
+  I, Distance, BestDistance, Selected: Integer;
+Begin
+  If Button <> mbLeft Then Exit;
+  Points := OutlinePoints;
+  BestDistance := Sqr(HitRadius) + 1;
+  Selected := -1;
+  For I := 0 To High(Points) Do Begin
+    Distance := Sqr(X - Points[I].X) + Sqr(Y - Points[I].Y);
+    If Distance < BestDistance Then Begin
+      BestDistance := Distance;
+      Selected := I;
+    End;
+  End;
+  If Selected < 0 Then Exit;
+  OrderList.ItemIndex := Selected;
+  UpdateOrderControls;
+End;
+
+Procedure TGfxAreaDialog.OutlinePreviewPaint(Sender: TObject);
+Var
+  Points: TOutlinePoints;
+  I, X, Y: Integer;
+Begin
+  Points := OutlinePoints;
   With OutlinePreview.Canvas Do Begin
     Brush.Color := clWindow;
     FillRect(OutlinePreview.ClientRect);

@@ -16,7 +16,10 @@
 Const
   GfxStaticJSONVersion = 6;
   GfxAnimationJSONVersion = 7;
-  GfxJSONVersion = 8;
+  GfxCapJSONVersion = 8;
+  GfxAreaGradientJSONVersion = 9;
+  GfxStrokeOffsetJSONVersion = 10;
+  GfxJSONVersion = 11;
   CounterKeys: Array[TGfxNameKind] Of String = ('layer', 'point', 'segment', 'area');
   SegmentKeys: Array[TGfxSegmentKind] Of String = ('line', 'arc', 'circle', 'bezier');
   CapKeys: Array[TGfxCapKind] Of String = ('round', 'flat', 'triangle');
@@ -95,10 +98,44 @@ Begin
   End;
 End;
 
+Function HasStoredCircleFill(ASegment: TGfxSegment): Boolean;
+Begin
+  Result := ASegment.SupportsFill And ((ASegment.FillKind <> gfkSolid) Or
+    Not GfxSameColor(ASegment.Fill.Color, GfxColor(0, 0, 0, 0)));
+End;
+
+Procedure WriteJSONFill(Item: TJSONNode; Shape: TGfxFillObject);
+Var
+  FillNode: TJSONNode;
+Begin
+  AddJSONColor(Item, 'fillColor', Shape.Fill.Color);
+  If Shape.FillKind = gfkSolid Then Exit;
+  FillNode := TJSONNode.Create;
+  Case Shape.FillKind Of
+    gfkEdge: Begin
+      Item.AddObj(TJSONNodeObj.Create('edgeFill', FillNode));
+      AddJSONDouble(FillNode, 'width', Shape.EdgeWidth);
+    End;
+    gfkRadial: Begin
+      Item.AddObj(TJSONNodeObj.Create('radialFill', FillNode));
+      AddJSONInteger(FillNode, 'centerPoint', Shape.FillStartId);
+      AddJSONInteger(FillNode, 'radiusPoint', Shape.FillEndId);
+    End;
+    gfkLinear: Begin
+      Item.AddObj(TJSONNodeObj.Create('linearFill', FillNode));
+      AddJSONInteger(FillNode, 'startPoint', Shape.FillStartId);
+      AddJSONInteger(FillNode, 'endPoint', Shape.FillEndId);
+    End;
+  End;
+  WriteJSONGradient(FillNode, 'stops', Shape.FillGradient);
+  If Shape.GradientOffset <> 0 Then
+    AddJSONDouble(FillNode, 'offset', Shape.GradientOffset);
+End;
+
 Procedure WriteJSONLayer(ANode: TJSONNode; ALayer: TGfxLayer);
 Var
   Items, Boundary: TJSONArray;
-  Item, Edge, WaveNode, FillNode: TJSONNode;
+  Item, Edge, WaveNode: TJSONNode;
   I, J: Integer;
   Point: TGfxPoint;
   Segment: TGfxSegment;
@@ -129,12 +166,17 @@ Begin
       AddJSONInteger(Item, 'controlPoint2', Segment.ControlPoint2Id);
     AddJSONDouble(Item, 'strokeWidth', Segment.Stroke.Width);
     AddJSONColor(Item, 'strokeColor', Segment.Stroke.Color);
+    If HasStoredCircleFill(Segment) Then WriteJSONFill(Item, Segment);
     If Segment.StartCap <> gckRound Then
       AddJSONValue(Item, 'startCap', CapKeys[Segment.StartCap], True);
     If Segment.EndCap <> gckRound Then
       AddJSONValue(Item, 'endCap', CapKeys[Segment.EndCap], True);
     Gradient := Segment.StrokeGradient;
-    If Length(Gradient) > 0 Then WriteJSONGradient(Item, 'strokeGradient', Gradient);
+    If Length(Gradient) > 0 Then Begin
+      WriteJSONGradient(Item, 'strokeGradient', Gradient);
+      If Segment.StrokeGradientOffset <> 0 Then
+        AddJSONDouble(Item, 'strokeGradientOffset', Segment.StrokeGradientOffset);
+    End;
     Wave := Segment.Wave;
     If Not GfxSameWave(Wave, GfxDefaultWave) Then Begin
       WaveNode := TJSONNode.Create;
@@ -152,21 +194,7 @@ Begin
     Area := ALayer.Areas[I];
     Item := AddJSONItem(Items);
     WriteJSONIdentity(Item, Area);
-    AddJSONColor(Item, 'fillColor', Area.Fill.Color);
-    If Area.FillKind <> gfkSolid Then Begin
-      FillNode := TJSONNode.Create;
-      If Area.FillKind = gfkRadial Then Begin
-        Item.AddObj(TJSONNodeObj.Create('radialFill', FillNode));
-        AddJSONInteger(FillNode, 'centerPoint', Area.FillStartId);
-        AddJSONInteger(FillNode, 'radiusPoint', Area.FillEndId);
-      End
-      Else Begin
-        Item.AddObj(TJSONNodeObj.Create('linearFill', FillNode));
-        AddJSONInteger(FillNode, 'startPoint', Area.FillStartId);
-        AddJSONInteger(FillNode, 'endPoint', Area.FillEndId);
-      End;
-      WriteJSONGradient(FillNode, 'stops', Area.FillGradient);
-    End;
+    WriteJSONFill(Item, Area);
     Boundary := AddJSONArray(Item, 'boundary');
     For J := 0 To Area.BoundaryCount - 1 Do Begin
       Edge := AddJSONItem(Boundary);
@@ -194,10 +222,23 @@ Begin
       Version := GfxStaticJSONVersion
     Else
       Version := GfxAnimationJSONVersion;
-    For I := 0 To LayerCount - 1 Do
-      For J := 0 To Layers[I].SegmentCount - 1 Do
-        If (Layers[I].Segments[J].StartCap <> gckRound) Or
-          (Layers[I].Segments[J].EndCap <> gckRound) Then Version := GfxJSONVersion;
+    For I := 0 To LayerCount - 1 Do Begin
+      For J := 0 To Layers[I].SegmentCount - 1 Do Begin
+        If HasStoredCircleFill(Layers[I].Segments[J]) Then
+          Version := GfxJSONVersion;
+        If Layers[I].Segments[J].HasGradientStroke And
+          (Layers[I].Segments[J].StrokeGradientOffset <> 0) Then
+          Version := Max(Version, GfxStrokeOffsetJSONVersion)
+        Else If (Layers[I].Segments[J].StartCap <> gckRound) Or
+          (Layers[I].Segments[J].EndCap <> gckRound) Then
+          Version := Max(Version, GfxCapJSONVersion);
+      End;
+      For J := 0 To Layers[I].AreaCount - 1 Do
+        If (Layers[I].Areas[J].FillKind = gfkEdge) Or
+          ((Layers[I].Areas[J].FillKind <> gfkSolid) And
+          (Layers[I].Areas[J].GradientOffset <> 0)) Then
+          Version := Max(Version, GfxAreaGradientJSONVersion);
+    End;
     AddJSONInteger(Root, 'version', Version);
     AddJSONInteger(Root, 'imageSize', ImageSize);
     AddJSONInteger(Root, 'nextId', NextId);
@@ -474,11 +515,43 @@ Var
     Result.Reversed := False;
   End;
 
+  Procedure ReadFillGradient(Entry: TJSONNode; Shape: TGfxFillObject);
+  Var
+    FillNode: TJSONNode;
+  Begin
+    FillNode := Nil;
+    If (Version >= 9) And (RequireJSONField(Entry, 'edgeFill', True) <> Nil) Then Begin
+      If (RequireJSONField(Entry, 'linearFill', True) <> Nil) Or
+        (RequireJSONField(Entry, 'radialFill', True) <> Nil) Then
+        Raise EGfxModelError.Create('An object cannot have more than one gradient fill.');
+      FillNode := ReadJSONObject(Entry, 'edgeFill');
+      Shape.SetGradientFill(gfkEdge, GfxNoId, GfxNoId, ReadJSONGradient(FillNode, 'stops'));
+      Shape.EdgeWidth := ReadJSONDouble(FillNode, 'width');
+    End
+    Else If (Version >= 6) And (RequireJSONField(Entry, 'radialFill', True) <> Nil) Then Begin
+      If RequireJSONField(Entry, 'linearFill', True) <> Nil Then
+        Raise EGfxModelError.Create('An object cannot have both linear and radial fills.');
+      FillNode := ReadJSONObject(Entry, 'radialFill');
+      Shape.SetGradientFill(gfkRadial, ReadJSONInteger(FillNode, 'centerPoint', 1, StoredNextId - 1),
+        ReadJSONInteger(FillNode, 'radiusPoint', 1, StoredNextId - 1),
+        ReadJSONGradient(FillNode, 'stops'));
+    End
+    Else If (Version >= 5) And (RequireJSONField(Entry, 'linearFill', True) <> Nil) Then Begin
+      FillNode := ReadJSONObject(Entry, 'linearFill');
+      Shape.SetGradientFill(gfkLinear, ReadJSONInteger(FillNode, 'startPoint', 1, StoredNextId - 1),
+        ReadJSONInteger(FillNode, 'endPoint', 1, StoredNextId - 1),
+        ReadJSONGradient(FillNode, 'stops'));
+    End;
+    If (Version >= 9) And (FillNode <> Nil) And
+      (RequireJSONField(FillNode, 'offset', True) <> Nil) Then
+      Shape.GradientOffset := ReadJSONDouble(FillNode, 'offset');
+  End;
+
   Procedure ReadLayer(ANode: TJSONNode);
   Var
     Layer: TGfxLayer;
     Entries, Edges: TJSONArray;
-    Entry, Edge, WaveNode, FillNode: TJSONNode;
+    Entry, Edge, WaveNode: TJSONNode;
     EdgeRefs: TGfxBoundary;
     Stroke: TGfxStroke;
     Segment: TGfxSegment;
@@ -519,6 +592,13 @@ Var
       Segment := Layer.AddSegment(Geometry.Kind, Geometry.PointAId, Geometry.PointBId,
         Geometry.ControlPointId, ControlPoint2, Stroke, Name);
       Segment.FId := Id;
+      If Version >= 11 Then Begin
+        If RequireJSONField(Entry, 'fillColor', True) <> Nil Then Begin
+          Fill.Color := ReadJSONColor(Entry, 'fillColor');
+          Segment.Fill := Fill;
+        End;
+        ReadFillGradient(Entry, Segment);
+      End;
       If Version >= 8 Then Begin
         If RequireJSONField(Entry, 'startCap', True) <> Nil Then
           Segment.StartCap := TGfxCapKind(ReadJSONChoice(Entry, 'startCap', CapKeys));
@@ -527,6 +607,12 @@ Var
       End;
       If RequireJSONField(Entry, 'strokeGradient', True) <> Nil Then
         Segment.StrokeGradient := ReadJSONGradient(Entry, 'strokeGradient');
+      If (Version >= GfxStrokeOffsetJSONVersion) And
+        (RequireJSONField(Entry, 'strokeGradientOffset', True) <> Nil) Then Begin
+        If Not Segment.HasGradientStroke Then
+          Raise EGfxModelError.Create('A stroke gradient offset requires color stops.');
+        Segment.StrokeGradientOffset := ReadJSONDouble(Entry, 'strokeGradientOffset');
+      End;
       If RequireJSONField(Entry, 'lineWave', True) <> Nil Then Begin
         WaveNode := ReadJSONObject(Entry, 'lineWave');
         Wave.Amplitude := ReadJSONDouble(WaveNode, 'amplitude');
@@ -555,20 +641,7 @@ Var
       End;
       Area := Layer.AddArea(EdgeRefs, Fill, Name);
       Area.FId := Id;
-      If (Version >= 6) And (RequireJSONField(Entry, 'radialFill', True) <> Nil) Then Begin
-        If RequireJSONField(Entry, 'linearFill', True) <> Nil Then
-          Raise EGfxModelError.Create('An area cannot have both linear and radial fills.');
-        FillNode := ReadJSONObject(Entry, 'radialFill');
-        Area.SetGradientFill(gfkRadial, ReadJSONInteger(FillNode, 'centerPoint', 1, StoredNextId - 1),
-          ReadJSONInteger(FillNode, 'radiusPoint', 1, StoredNextId - 1),
-          ReadJSONGradient(FillNode, 'stops'));
-      End
-      Else If (Version >= 5) And (RequireJSONField(Entry, 'linearFill', True) <> Nil) Then Begin
-        FillNode := ReadJSONObject(Entry, 'linearFill');
-        Area.SetGradientFill(gfkLinear, ReadJSONInteger(FillNode, 'startPoint', 1, StoredNextId - 1),
-          ReadJSONInteger(FillNode, 'endPoint', 1, StoredNextId - 1),
-          ReadJSONGradient(FillNode, 'stops'));
-      End;
+      ReadFillGradient(Entry, Area);
     End;
   End;
 

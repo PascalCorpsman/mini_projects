@@ -40,11 +40,13 @@ Type
 
   TInspectorProperty = (ipReadOnly, ipImageSize, ipAntialiasing, ipSegmentKind,
     ipSegmentStroke, ipSegmentWidth, ipSegmentPointA, ipSegmentPointB, ipSegmentControlPoint,
-    ipSegmentControlPoint2, ipAreaPoint, ipAreaFill, ipFillStart, ipFillEnd,
+    ipSegmentControlPoint2, ipAreaPoint, ipFill, ipFillStart, ipFillEnd,
+    ipGradientOffset, ipStrokeGradientOffset, ipEdgeWidth,
     ipPointX, ipPointY, ipWaveAmplitude,
     ipWaveCycles, ipWavePhase, ipWaveStart, ipWaveEnd, ipScaleGeometry, ipRotateGeometry,
     ipStartCap, ipEndCap);
   TDocumentSnapshots = Array Of TGfxDocument;
+  TPointCopyMode = (pcmNone, pcmMirrorAxis, pcmPointReflection);
   TDraggedPoint = Record
     Point: TGfxPoint;
     Origin: TGfxPosition;
@@ -104,7 +106,12 @@ Type
     MenuItem8: TMenuItem;
     MenuItem9: TMenuItem;
     CopySelectionMenuItem: TMenuItem;
+    MirrorPointsMenuItem: TMenuItem;
+    ReflectPointsMenuItem: TMenuItem;
     PasteSelectionMenuItem: TMenuItem;
+    InspectorColorMenu: TPopupMenu;
+    CopyColorMenuItem: TMenuItem;
+    PasteColorMenuItem: TMenuItem;
     DeleteSelectionMenuItem: TMenuItem;
     FormulaPointsMenuItem: TMenuItem;
     EditSelectionSeparator: TMenuItem;
@@ -113,6 +120,7 @@ Type
     Separator2: TMenuItem;
     Layer_StringGrid: TStringGrid;
     Procedure AddLayerClick(Sender: TObject);
+    Procedure FormDropFiles(Sender: TObject; Const FileNames: Array Of String);
     Procedure RenameLayerClick(Sender: TObject);
     Procedure MoveLayerClick(Sender: TObject);
     Procedure DeleteLayerClick(Sender: TObject);
@@ -125,6 +133,7 @@ Type
     Procedure FormCloseQuery(Sender: TObject; Var CanClose: Boolean);
     Procedure FormDestroy(Sender: TObject);
     Procedure CopySelectionClick(Sender: TObject);
+    Procedure ReflectPointsClick(Sender: TObject);
     Procedure PasteSelectionClick(Sender: TObject);
     Procedure DeleteSelectionClick(Sender: TObject);
     Procedure FormulaPointsClick(Sender: TObject);
@@ -138,6 +147,8 @@ Type
     Procedure InspectorSelectEditor(Sender: TObject; ACol, ARow: Integer;
       Var Editor: TWinControl);
     Procedure InspectorSelection(Sender: TObject; ACol, ARow: Integer);
+    Procedure InspectorContextPopup(Sender: TObject; MousePos: TPoint; Var Handled: Boolean);
+    Procedure InspectorColorClick(Sender: TObject);
     Procedure InspectorValidateEntry(Sender: TObject; ACol, ARow: Integer;
       Const OldValue: String; Var NewValue: String);
     Procedure InspectorButtonClick(Sender: TObject; ACol, ARow: Integer);
@@ -179,6 +190,8 @@ Type
     FHasPendingControl: Boolean;
     FPendingControlId: TGfxId;
     FPendingControlPosition: TGfxPosition;
+    FPointCopyMode: TPointCopyMode;
+    FPointCopyError: String;
     FUndo, FRedo: TDocumentSnapshots;
     FSelectionMenu: TRadialTreeMenu;
     FMenuTargets: Array Of TGfxObject;
@@ -195,6 +208,12 @@ Type
     FSelectionRect: TRect;
     FRectanglePointIds, FSelectedPointIds: TGfxIdArray;
     FSelectionClipboard: TGfxDocument;
+    FHasCopiedColor: Boolean;
+    FCopiedColor: TGfxColor;
+    Function FocusedPaintProperty: TInspectorProperty;
+    Function ReadSolidColor(AProperty: TInspectorProperty; Out AColor: TGfxColor): Boolean;
+    Procedure CopyInspectorColor(AProperty: TInspectorProperty);
+    Procedure PasteInspectorColor(AProperty: TInspectorProperty);
     Function SelectedPoints: TGfxIdArray;
     Procedure SetPointSelection(Const APoints: TGfxIdArray);
     Function ConfirmPartialSelection(ALayer: TGfxLayer; Const APoints: TGfxIdArray;
@@ -203,6 +222,7 @@ Type
     Procedure MarkDocumentSaved(Const AFileName: String);
     Function ConfirmDiscardChanges: Boolean;
     Procedure ReplaceDocument(Var ADocument: TGfxDocument; Const AFileName: String);
+    Procedure LoadProject(Const AFileName: String);
     Procedure SaveDocument(Const AFileName: String);
     Procedure ApplyAnimationDraft(Const ADraft: TGfxAnimationDraft; ASaveAs: Boolean);
     Function LayerIndexAtRow(ARow: Integer): Integer;
@@ -211,18 +231,29 @@ Type
     Procedure UpdateInspectorHint(ARow: Integer);
     Procedure ShowInspectorEntryError(Data: PtrInt);
     Procedure UpdatePreviewBitmap;
+    Procedure LoadDocumentPreview(Const APixels: TGfxPixels);
     Procedure RefreshDocumentPreview;
     Function InspectorProperty(ACol, ARow: Integer): TInspectorProperty;
     Function InspectorPoint(ARow: Integer): TGfxPoint;
     Function PointColorIndex(APoint: TGfxPoint): Integer;
     Procedure StartPointAssignment(ARow: Integer; AInsertAreaPoint: Boolean = False);
+    Function PickingPoint: Boolean;
+    Procedure BeginPointPicking;
     Procedure CancelPointAssignment;
     Procedure ApplyPointClick(X, Y: Integer);
+    Procedure ApplyPointCopy(ALayer: TGfxLayer; Const APosition: TGfxPosition);
     Procedure EditImageSize;
     Procedure EditGlobalGeometry(AProperty: TInspectorProperty);
     Procedure ShowInspectorMenu(AMenu: TPopupMenu; ACol, ARow, AChecked: Integer);
     Procedure EditSegmentStroke;
-    Procedure EditAreaFill;
+    Procedure EditShapeFill;
+    Procedure PositionPaintEditor;
+    Procedure PreviewPaintEdit(Const AColor: TGfxColor; Const AStops: TGfxGradient;
+      AKind: TGfxFillKind; AStroke: Boolean);
+    Procedure PreviewStrokeEdit(Const AColor: TGfxColor; Const AStops: TGfxGradient;
+      AKind: TGfxFillKind);
+    Procedure PreviewFillEdit(Const AColor: TGfxColor; Const AStops: TGfxGradient;
+      AKind: TGfxFillKind);
     Procedure RememberDocument;
     Procedure PushUndoSnapshot(Var Snapshot: TGfxDocument);
     Procedure MoveDragPoint(X, Y: Integer);
@@ -237,7 +268,7 @@ Type
     Function PreviewBounds: TRect;
     Function PreviewPoint(Const Bounds: TRect; APoint: TGfxPoint): TPoint;
     Function PreviewPosition(Const Bounds: TRect; Const APosition: TGfxPosition): TPoint;
-    Function PickPoint(X, Y: Integer): TGfxPoint;
+    Function PickPoint(X, Y: Integer; PreferSelected: Boolean = False): TGfxPoint;
     Procedure DrawPreviewBitmap(Const Bounds: TRect);
     Procedure DrawPointMarkers(Const Bounds: TRect);
     Procedure DrawBezierGuides(Const Bounds: TRect);
@@ -313,6 +344,16 @@ Begin
   SelectObject(Nil);
   UpdateLayerGrid(Index);
   RefreshDocumentPreview;
+End;
+
+Procedure TForm1.FormDropFiles(Sender: TObject; Const FileNames: Array Of String);
+Begin
+  If Length(FileNames) <> 1 Then Begin
+    MessageDlg('Load failed', 'Drop exactly one file to open a project.',
+      mtError, [mbOK], 0);
+    Exit;
+  End;
+  LoadProject(FileNames[0]);
 End;
 
 Procedure TForm1.RenameLayerClick(Sender: TObject);
@@ -460,6 +501,7 @@ Begin
   *)
   Constraints.MinWidth := Width;
   Constraints.MinHeight := Height;
+  Objektinspektor_Stringgrid.EditorByStyle(cbsAuto).AutoSize := False;
   Defcaption := 'GFX Creator ver. 0.01, by Corpsman, www.Corpsman.de';
   FDocument := TGfxDocument.Create;
   FPreview := TBitmap.Create;
@@ -510,6 +552,7 @@ Var
   P: TGfxPoint;
   Segment: TGfxSegment;
   Area: TGfxArea;
+  Shape: TGfxFillObject;
   Wave: TGfxWave;
   StrokeText: String;
   Layer: TGfxLayer;
@@ -612,13 +655,17 @@ Begin
     AddProperty('Width (px)', FloatToStr(Segment.Stroke.Width * FDocument.ImageSize),
       'Stroke thickness in pixels at the current image size. Zero hides the stroke.',
       ipSegmentWidth);
-    If Length(Segment.StrokeGradient) > 0 Then
+    If Segment.HasGradientStroke Then
       StrokeText := 'Gradient'
     Else
       StrokeText := ColorText(Segment.Stroke.Color);
     AddProperty('Stroke', StrokeText,
       'Edit the solid color or a gradient across the stroke width, including opacity.',
       ipSegmentStroke);
+    If Segment.HasGradientStroke Then
+      AddProperty('Stroke gradient offset (%)', FloatToStr(Segment.StrokeGradientOffset),
+        'Shifts the gradient across the stroke: 0% is original, 50% is reversed, 100% repeats.',
+        ipStrokeGradientOffset);
     If Segment.Kind <> gskCircle Then Begin
       AddProperty('Start cap', SegmentCapMenu.Items[Ord(Segment.StartCap)].Caption,
         'Round, flat at the endpoint, or triangular with a half-width tip. Joined corners stay unchanged.',
@@ -649,25 +696,40 @@ Begin
     AddProperty('Type', 'Area', 'A filled shape with a closed boundary.');
     AddProperty('Edges', IntToStr(Area.BoundaryCount),
       'Number of edges around the boundary. An edge can follow a linked segment.');
-    Case Area.FillKind Of
+  End;
+  If (FSelectedObject Is TGfxFillObject) And TGfxFillObject(FSelectedObject).SupportsFill Then Begin
+    Shape := TGfxFillObject(FSelectedObject);
+    Case Shape.FillKind Of
       gfkSolid:
-        AddProperty('Fill', ColorText(Area.Fill.Color), 'Edit the solid RGBA fill or choose a gradient.',
-          ipAreaFill);
+        AddProperty('Fill', ColorText(Shape.Fill.Color), 'Edit the solid RGBA fill or choose a gradient.',
+          ipFill);
       gfkLinear: Begin
-          AddProperty('Fill', 'Linear gradient', 'Edit the gradient colors and opacity.', ipAreaFill);
+          AddProperty('Fill', 'Linear gradient', 'Edit the gradient colors and opacity.', ipFill);
           AddPointProperty('Fill start', '0% color. Drag this point or choose a new one.',
-            Area.Layer.RequirePoint(Area.FillStartId), ipFillStart);
+            Shape.Layer.RequirePoint(Shape.FillStartId), ipFillStart);
           AddPointProperty('Fill end', '100% color. Drag this point or choose a new one.',
-            Area.Layer.RequirePoint(Area.FillEndId), ipFillEnd);
+            Shape.Layer.RequirePoint(Shape.FillEndId), ipFillEnd);
         End;
       gfkRadial: Begin
-          AddProperty('Fill', 'Radial gradient', 'Edit the gradient colors and opacity.', ipAreaFill);
+          AddProperty('Fill', 'Radial gradient', 'Edit the gradient colors and opacity.', ipFill);
           AddPointProperty('Fill center', '0% color. Drag this point or choose a new one.',
-            Area.Layer.RequirePoint(Area.FillStartId), ipFillStart);
+            Shape.Layer.RequirePoint(Shape.FillStartId), ipFillStart);
           AddPointProperty('Fill radius point', '100% color. Its distance from the center sets the radius.',
-            Area.Layer.RequirePoint(Area.FillEndId), ipFillEnd);
+            Shape.Layer.RequirePoint(Shape.FillEndId), ipFillEnd);
+        End;
+      gfkEdge: Begin
+          AddProperty('Fill', 'Edge-distance gradient', 'Edit the gradient colors and opacity.', ipFill);
+          AddProperty('Edge width (px)', FloatToStr(Shape.EdgeWidth * FDocument.ImageSize),
+            'Distance from the nearest contour at which the last color is reached.', ipEdgeWidth);
         End;
     End;
+    If Shape.FillKind <> gfkSolid Then
+      AddProperty('Gradient offset (%)', FloatToStr(Shape.GradientOffset),
+        'Shifts the gradient smoothly: 0% is original, 50% is reversed, 100% repeats.',
+        ipGradientOffset);
+  End;
+  If FSelectedObject Is TGfxArea Then Begin
+    Area := TGfxArea(FSelectedObject);
     Ids := Area.PointIds(False);
     For I := 0 To High(Ids) Do
       AddPointProperty(Format('Point %d', [I + 1]),
@@ -690,6 +752,38 @@ Begin
   UpdateInspectorHint(ARow);
 End;
 
+Procedure TForm1.InspectorContextPopup(Sender: TObject; MousePos: TPoint; Var Handled: Boolean);
+Var
+  Cell: TPoint;
+  Bounds: TRect;
+  Field: TInspectorProperty;
+  PaintColor: TGfxColor;
+Begin
+  If MousePos.X < 0 Then Begin
+    Cell := Point(Objektinspektor_Stringgrid.Col, Objektinspektor_Stringgrid.Row);
+    Bounds := Objektinspektor_Stringgrid.CellRect(Cell.X, Cell.Y);
+    MousePos := Point(Bounds.Left, Bounds.Bottom);
+  End
+  Else
+    Cell := Objektinspektor_Stringgrid.MouseToCell(MousePos);
+  Field := InspectorProperty(Cell.X, Cell.Y);
+  If Not (Field In [ipSegmentStroke, ipFill]) Then Exit;
+  Handled := True;
+  InspectorColorMenu.Tag := Ord(Field);
+  CopyColorMenuItem.Enabled := ReadSolidColor(Field, PaintColor);
+  PasteColorMenuItem.Enabled := FHasCopiedColor;
+  MousePos := Objektinspektor_Stringgrid.ClientToScreen(MousePos);
+  InspectorColorMenu.PopUp(MousePos.X, MousePos.Y);
+End;
+
+Procedure TForm1.InspectorColorClick(Sender: TObject);
+Begin
+  If Sender = CopyColorMenuItem Then
+    CopyInspectorColor(TInspectorProperty(InspectorColorMenu.Tag))
+  Else
+    PasteInspectorColor(TInspectorProperty(InspectorColorMenu.Tag));
+End;
+
 Function TForm1.InspectorProperty(ACol, ARow: Integer): TInspectorProperty;
 Begin
   Result := ipReadOnly;
@@ -703,8 +797,11 @@ Procedure TForm1.InspectorSelectEditor(Sender: TObject; ACol, ARow: Integer;
 Begin
   Case InspectorProperty(ACol, ARow) Of
     ipReadOnly: Editor := Nil;
-    ipPointX, ipPointY, ipSegmentWidth, ipWaveAmplitude, ipWaveCycles, ipWavePhase:
-      Editor := Objektinspektor_Stringgrid.EditorByStyle(cbsAuto);
+    ipPointX, ipPointY, ipSegmentWidth, ipWaveAmplitude, ipWaveCycles, ipWavePhase,
+      ipGradientOffset, ipStrokeGradientOffset, ipEdgeWidth: Begin
+        Editor := Objektinspektor_Stringgrid.EditorByStyle(cbsAuto);
+        Editor.Constraints.MaxHeight := Objektinspektor_Stringgrid.RowHeights[ARow] - 1;
+      End;
   End;
 End;
 
@@ -715,6 +812,7 @@ Var
   Value: Double;
   P: TGfxPoint;
   Segment: TGfxSegment;
+  Shape: TGfxFillObject;
   Stroke: TGfxStroke;
   Wave: TGfxWave;
   NewPosition: TGfxPosition;
@@ -739,6 +837,30 @@ Begin
   If NewValue = OldValue Then Exit;
   Try
     Case Field Of
+      ipGradientOffset, ipStrokeGradientOffset, ipEdgeWidth: Begin
+          Value := ReadDecimal('Enter a finite number for the gradient setting.');
+          NewValue := FloatToStr(Value);
+          If Field = ipStrokeGradientOffset Then Begin
+            Segment := TGfxSegment(FSelectedObject);
+            If Value = Segment.StrokeGradientOffset Then Exit;
+            RememberDocument;
+            Segment.StrokeGradientOffset := Value;
+          End
+          Else If Field = ipGradientOffset Then Begin
+            Shape := TGfxFillObject(FSelectedObject);
+            If Value = Shape.GradientOffset Then Exit;
+            RememberDocument;
+            Shape.GradientOffset := Value;
+          End
+          Else Begin
+            Shape := TGfxFillObject(FSelectedObject);
+            Value := Value / FDocument.ImageSize;
+            GfxValidateEdgeWidth(Value);
+            If Value = Shape.EdgeWidth Then Exit;
+            RememberDocument;
+            Shape.EdgeWidth := Value;
+          End;
+        End;
       ipSegmentWidth: Begin
           Value := ReadDecimal('Enter a nonnegative stroke width in pixels.');
           If Value < 0 Then
@@ -875,7 +997,18 @@ Begin
   End;
   FAssignRow := ARow;
   FInsertingAreaPoint := AInsertAreaPoint;
+  BeginPointPicking;
+End;
+
+Function TForm1.PickingPoint: Boolean;
+Begin
+  Result := (FAssignRow <> 0) Or (FPointCopyMode <> pcmNone);
+End;
+
+Procedure TForm1.BeginPointPicking;
+Begin
   FHasPendingControl := False;
+  FPointCopyError := '';
   FPickHover := Nil;
   PointPick_Timer.Enabled := True;
   Preview_PaintBox.Cursor := crCross;
@@ -884,8 +1017,9 @@ End;
 
 Procedure TForm1.CancelPointAssignment;
 Begin
-  If FAssignRow = 0 Then Exit;
+  If Not PickingPoint Then Exit;
   FAssignRow := 0;
+  FPointCopyMode := pcmNone;
   FInsertingAreaPoint := False;
   FHasPendingControl := False;
   PointPick_Timer.Enabled := False;
@@ -899,6 +1033,7 @@ Var
   Layer: TGfxLayer;
   Segment: TGfxSegment;
   Area: TGfxArea;
+  Shape: TGfxFillObject;
   Target, OldPoint, OtherFillPoint: TGfxPoint;
   Bounds: TRect;
   Span, InsertRow: Integer;
@@ -922,6 +1057,10 @@ Begin
   Else
     PositionInImage := GfxPosition((X - Bounds.Left) / Span - 0.5,
       0.5 - (Y - Bounds.Top) / Span);
+  If FPointCopyMode <> pcmNone Then Begin
+    ApplyPointCopy(Layer, PositionInImage);
+    Exit;
+  End;
   ConvertingBezier := (Field = ipSegmentKind) And (FAssignSegmentKind = gskBezier);
   FirstControl := GfxNoId;
   ReuseFirst := False;
@@ -955,12 +1094,13 @@ Begin
   End;
   CancelPointAssignment;
   If (Target <> Nil) And (Target = OldPoint) Then Exit;
+  Shape := Nil;
   If Field In [ipFillStart, ipFillEnd] Then Begin
-    Area := TGfxArea(FSelectedObject);
+    Shape := TGfxFillObject(FSelectedObject);
     If Field = ipFillStart Then
-      OtherFillPoint := Layer.RequirePoint(Area.FillEndId)
+      OtherFillPoint := Layer.RequirePoint(Shape.FillEndId)
     Else
-      OtherFillPoint := Layer.RequirePoint(Area.FillStartId);
+      OtherFillPoint := Layer.RequirePoint(Shape.FillStartId);
     If (PositionInImage.X = OtherFillPoint.Position.X) And
       (PositionInImage.Y = OtherFillPoint.Position.Y) Then Begin
       MessageDlg('Choose a different position for the gradient point.', mtInformation, [mbOK], 0);
@@ -980,9 +1120,9 @@ Begin
     Else If Field = ipAreaPoint Then
       TGfxArea(FSelectedObject).ReplacePoint(OldPoint.Id, Target.Id)
     Else If Field = ipFillStart Then
-      Area.SetGradientFill(Area.FillKind, Target.Id, Area.FillEndId, Area.FillGradient)
+      Shape.SetGradientFill(Shape.FillKind, Target.Id, Shape.FillEndId, Shape.FillGradient)
     Else If Field = ipFillEnd Then
-      Area.SetGradientFill(Area.FillKind, Area.FillStartId, Target.Id, Area.FillGradient)
+      Shape.SetGradientFill(Shape.FillKind, Shape.FillStartId, Target.Id, Shape.FillGradient)
     Else If Field = ipSegmentKind Then Begin
       Segment := TGfxSegment(FSelectedObject);
       If ConvertingBezier Then
@@ -1014,6 +1154,41 @@ Begin
     UpdateObjectInspector;
     RefreshDocumentPreview;
   End;
+End;
+
+Procedure TForm1.ApplyPointCopy(ALayer: TGfxLayer; Const APosition: TGfxPosition);
+Var
+  Snapshot: TGfxDocument;
+  Points, Copies: TGfxIdArray;
+Begin
+  If (FPointCopyMode = pcmMirrorAxis) And Not FHasPendingControl Then Begin
+    FPendingControlPosition := APosition;
+    FHasPendingControl := True;
+    Preview_PaintBox.Invalidate;
+    Exit;
+  End;
+
+  Points := SelectedPoints;
+  Snapshot := FDocument.Clone;
+  Try
+    Try
+      If FPointCopyMode = pcmMirrorAxis Then
+        Copies := ALayer.ReflectPoints(Points, FPendingControlPosition, APosition)
+      Else
+        Copies := ALayer.ReflectPoints(Points, APosition);
+    Except
+      On E: EGfxModelError Do Begin
+        FPointCopyError := E.Message;
+        Preview_PaintBox.Invalidate;
+        Exit;
+      End;
+    End;
+    PushUndoSnapshot(Snapshot);
+  Finally
+    Snapshot.Free;
+  End;
+  SetPointSelection(Copies);
+  RefreshDocumentPreview;
 End;
 
 Procedure TForm1.InspectorButtonClick(Sender: TObject; ACol, ARow: Integer);
@@ -1059,9 +1234,9 @@ Begin
         Else
           ShowInspectorMenu(SegmentCapMenu, ACol, ARow, Ord(Segment.EndCap));
       End;
-    ipAreaFill: Begin
+    ipFill: Begin
         CancelPointAssignment;
-        EditAreaFill;
+        EditShapeFill;
       End;
     ipAreaPoint: Begin
         CancelPointAssignment;
@@ -1139,6 +1314,17 @@ Begin
   End;
 End;
 
+Procedure ApplyStrokePaint(ASegment: TGfxSegment; Const AColor: TGfxColor;
+  Const AStops: TGfxGradient);
+Var
+  Stroke: TGfxStroke;
+Begin
+  Stroke := ASegment.Stroke;
+  Stroke.Color := AColor;
+  ASegment.Stroke := Stroke;
+  ASegment.StrokeGradient := AStops;
+End;
+
 Procedure TForm1.EditSegmentStroke;
 Var
   Segment: TGfxSegment;
@@ -1149,83 +1335,262 @@ Begin
   Segment := TGfxSegment(FSelectedObject);
   Stroke := Segment.Stroke;
   Gradient := Segment.StrokeGradient;
-  If Not Form2.EditStroke(Stroke.Color, Gradient, Segment.Kind) Then Exit;
+  PositionPaintEditor;
+  Try
+    If Not Form2.EditStroke(Stroke.Color, Gradient, Segment.Kind, @PreviewStrokeEdit) Then Exit;
+  Finally
+    UpdatePreviewBitmap;
+  End;
   If GfxSameColor(Stroke.Color, Segment.Stroke.Color) And
     GfxSameGradient(Gradient, Segment.StrokeGradient) Then Exit;
   RememberDocument;
-  Segment.Stroke := Stroke;
-  Segment.StrokeGradient := Gradient;
+  ApplyStrokePaint(Segment, Stroke.Color, Gradient);
   UpdateObjectInspector;
   RefreshDocumentPreview;
 End;
 
-Procedure TForm1.EditAreaFill;
+Procedure ApplyFillPaint(Shape: TGfxFillObject; Const AColor: TGfxColor;
+  Const Gradient: TGfxGradient; Kind: TGfxFillKind);
 Var
-  Area: TGfxArea;
+  Fill: TGfxFill;
+  StartId, EndId: TGfxId;
+  AxisStart, AxisEnd: TGfxPosition;
+
+  Procedure DefaultAreaAxis(Area: TGfxArea);
+  Var
+    Ids: TGfxIdArray;
+    Id: TGfxId;
+    Pos, MinPos, MaxPos, InsidePoint: TGfxPosition;
+  Begin
+    Ids := Area.PointIds;
+    MinPos := Area.Layer.RequirePoint(Ids[0]).Position;
+    MaxPos := MinPos;
+    For Id In Ids Do Begin
+      Pos := Area.Layer.RequirePoint(Id).Position;
+      MinPos := GfxPosition(Min(MinPos.X, Pos.X), Min(MinPos.Y, Pos.Y));
+      MaxPos := GfxPosition(Max(MaxPos.X, Pos.X), Max(MaxPos.Y, Pos.Y));
+    End;
+    If MinPos.X < MaxPos.X Then Begin
+      AxisStart := GfxPosition(MinPos.X, (MinPos.Y + MaxPos.Y) / 2);
+      AxisEnd := GfxPosition(MaxPos.X, AxisStart.Y);
+    End
+    Else If MinPos.Y < MaxPos.Y Then Begin
+      AxisStart := MinPos;
+      AxisEnd := MaxPos;
+    End
+    Else Begin
+      AxisStart := GfxPosition(-0.25, MinPos.Y);
+      AxisEnd := GfxPosition(0.25, MinPos.Y);
+    End;
+    If Kind = gfkRadial Then Begin
+      If TryAreaInteriorPoint(Area, InsidePoint) Then
+        AxisStart := InsidePoint
+      Else
+        AxisStart := GfxPosition((AxisStart.X + AxisEnd.X) / 2,
+          (AxisStart.Y + AxisEnd.Y) / 2);
+      If AxisStart.X <> AxisEnd.X Then
+        AxisEnd.Y := AxisStart.Y
+      Else If AxisStart.Y = AxisEnd.Y Then
+        If AxisStart.X < 0 Then
+          AxisEnd.X := 0.25
+        Else
+          AxisEnd.X := -0.25;
+    End;
+  End;
+
+  Procedure DefaultCircleAxis(Circle: TGfxSegment);
+  Var
+    Center, RadiusPoint: TGfxPosition;
+    Radius: Double;
+  Begin
+    Center := Circle.PointA.Position;
+    RadiusPoint := Circle.PointB.Position;
+    Radius := Hypot(RadiusPoint.X - Center.X, RadiusPoint.Y - Center.Y);
+    If (Kind = gfkRadial) And (Radius > 0) Then Begin
+      AxisStart := Center;
+      AxisEnd := RadiusPoint;
+    End
+    Else Begin
+      If Radius = 0 Then Radius := 0.25;
+      AxisStart := GfxClampPosition(GfxPosition(Center.X - Radius, Center.Y));
+      AxisEnd := GfxClampPosition(GfxPosition(Center.X + Radius, Center.Y));
+      If Kind = gfkRadial Then Begin
+        If AxisEnd.X = Center.X Then AxisEnd := AxisStart;
+        AxisStart := Center;
+      End;
+    End;
+  End;
+
+Begin
+  If Kind = gfkSolid Then
+    Shape.ClearFillGradient
+  Else If Kind = gfkEdge Then
+    Shape.SetGradientFill(Kind, GfxNoId, GfxNoId, Gradient)
+  Else Begin
+    StartId := Shape.FillStartId;
+    EndId := Shape.FillEndId;
+    If StartId = GfxNoId Then Begin
+      If Shape Is TGfxArea Then
+        DefaultAreaAxis(TGfxArea(Shape))
+      Else
+        DefaultCircleAxis(TGfxSegment(Shape));
+      StartId := Shape.Layer.AddPoint(AxisStart).Id;
+      EndId := Shape.Layer.AddPoint(AxisEnd).Id;
+    End;
+    Shape.SetGradientFill(Kind, StartId, EndId, Gradient);
+  End;
+  Fill.Color := AColor;
+  Shape.Fill := Fill;
+End;
+
+Function TForm1.FocusedPaintProperty: TInspectorProperty;
+Begin
+  Result := ipReadOnly;
+  If Objektinspektor_Stringgrid.Focused Then
+    Result := InspectorProperty(Objektinspektor_Stringgrid.Col, Objektinspektor_Stringgrid.Row);
+End;
+
+Function TForm1.ReadSolidColor(AProperty: TInspectorProperty; Out AColor: TGfxColor): Boolean;
+Begin
+  Case AProperty Of
+    ipSegmentStroke:
+      With TGfxSegment(FSelectedObject) Do Begin
+        If HasGradientStroke Then Exit(False);
+        AColor := Stroke.Color;
+      End;
+    ipFill:
+      With TGfxFillObject(FSelectedObject) Do Begin
+        If FillKind <> gfkSolid Then Exit(False);
+        AColor := Fill.Color;
+      End;
+  Else
+    Exit(False);
+  End;
+  Result := True;
+End;
+
+Procedure TForm1.CopyInspectorColor(AProperty: TInspectorProperty);
+Var
+  PaintColor: TGfxColor;
+Begin
+  If Not ReadSolidColor(AProperty, PaintColor) Then Begin
+    MessageDlg('Copy color', 'Select a solid stroke or fill color, not a gradient.',
+      mtInformation, [mbOK], 0);
+    Exit;
+  End;
+  FCopiedColor := PaintColor;
+  FHasCopiedColor := True;
+End;
+
+Procedure TForm1.PasteInspectorColor(AProperty: TInspectorProperty);
+Var
+  PaintColor: TGfxColor;
+Begin
+  If Not FHasCopiedColor Then Begin
+    MessageDlg('Paste color', 'Copy a solid stroke or fill color first.',
+      mtInformation, [mbOK], 0);
+    Exit;
+  End;
+  If ReadSolidColor(AProperty, PaintColor) Then Begin
+    If GfxSameColor(PaintColor, FCopiedColor) Then Exit;
+  End
+  Else If MessageDlg('Replace gradient', 'Replace this gradient with the copied solid color?',
+    mtConfirmation, [mbYes, mbNo], 0) <> mrYes Then
+    Exit;
+  CancelPointAssignment;
+  RememberDocument;
+  If AProperty = ipSegmentStroke Then
+    ApplyStrokePaint(TGfxSegment(FSelectedObject), FCopiedColor, Nil)
+  Else
+    ApplyFillPaint(TGfxFillObject(FSelectedObject), FCopiedColor, Nil, gfkSolid);
+  UpdateObjectInspector;
+  RefreshDocumentPreview;
+End;
+
+Procedure TForm1.PositionPaintEditor;
+Const
+  Gap = 8;
+Var
+  Art, Work: TRect;
+  X, Y: Integer;
+Begin
+  Art := PreviewBounds;
+  Art.TopLeft := Preview_PaintBox.ClientToScreen(Art.TopLeft);
+  Art.BottomRight := Preview_PaintBox.ClientToScreen(Art.BottomRight);
+  Work := Monitor.WorkareaRect;
+  If Work.Right - Art.Right >= Art.Left - Work.Left Then
+    X := Art.Right + Gap
+  Else
+    X := Art.Left - Form2.Width - Gap;
+  Y := Art.Top + (Art.Height - Form2.Height) Div 2;
+  Form2.Position := poDesigned;
+  Form2.Left := EnsureRange(X, Work.Left, Max(Work.Left, Work.Right - Form2.Width));
+  Form2.Top := EnsureRange(Y, Work.Top, Max(Work.Top, Work.Bottom - Form2.Height));
+End;
+
+Procedure TForm1.PreviewPaintEdit(Const AColor: TGfxColor; Const AStops: TGfxGradient;
+  AKind: TGfxFillKind; AStroke: Boolean);
+Var
+  Candidate: TGfxDocument;
+  Target: TGfxObject;
+  I: Integer;
+Begin
+  Candidate := FDocument.Clone;
+  Try
+    For I := 0 To Candidate.LayerCount - 1 Do
+      If FDocument.Layers[I] = FSelectedObject.Layer Then Begin
+        Target := Candidate.Layers[I].FindObject(FSelectedObject.Id);
+        If AStroke And (Target Is TGfxSegment) Then
+          ApplyStrokePaint(TGfxSegment(Target), AColor, AStops)
+        Else If Not AStroke And (Target Is TGfxFillObject) Then
+          ApplyFillPaint(TGfxFillObject(Target), AColor, AStops, AKind)
+        Else
+          Break;
+        LoadDocumentPreview(RenderGfxDocument(Candidate));
+        Exit;
+      End;
+    Raise EGfxModelError.Create('The paint preview target is missing.');
+  Finally
+    Candidate.Free;
+  End;
+End;
+
+Procedure TForm1.PreviewStrokeEdit(Const AColor: TGfxColor; Const AStops: TGfxGradient;
+  AKind: TGfxFillKind);
+Begin
+  PreviewPaintEdit(AColor, AStops, AKind, True);
+End;
+
+Procedure TForm1.PreviewFillEdit(Const AColor: TGfxColor; Const AStops: TGfxGradient;
+  AKind: TGfxFillKind);
+Begin
+  PreviewPaintEdit(AColor, AStops, AKind, False);
+End;
+
+Procedure TForm1.EditShapeFill;
+Var
+  Shape: TGfxFillObject;
   Fill: TGfxFill;
   Kind: TGfxFillKind;
   Gradient: TGfxGradient;
-  Ids: TGfxIdArray;
-  Id, StartId, EndId: TGfxId;
-  Pos, MinPos, MaxPos, AxisStart, AxisEnd, InsidePoint: TGfxPosition;
   Snapshot: TGfxDocument;
 Begin
-  Area := TGfxArea(FSelectedObject);
-  Fill := Area.Fill;
-  Kind := Area.FillKind;
-  Gradient := Area.FillGradient;
-  If Not Form2.EditFill(Fill.Color, Gradient, Kind) Then Exit;
-  If (Kind = Area.FillKind) And GfxSameColor(Fill.Color, Area.Fill.Color) And
-    GfxSameGradient(Gradient, Area.FillGradient) Then Exit;
+  Shape := TGfxFillObject(FSelectedObject);
+  Fill := Shape.Fill;
+  Kind := Shape.FillKind;
+  Gradient := Shape.FillGradient;
+  PositionPaintEditor;
+  Try
+    If Not Form2.EditFill(Fill.Color, Gradient, Kind, @PreviewFillEdit) Then Exit;
+  Finally
+    UpdatePreviewBitmap;
+  End;
+  If (Kind = Shape.FillKind) And GfxSameColor(Fill.Color, Shape.Fill.Color) And
+    GfxSameGradient(Gradient, Shape.FillGradient) Then Exit;
 
   Snapshot := FDocument.Clone;
   Try
-    If Kind = gfkSolid Then
-      Area.ClearFillGradient
-    Else Begin
-      StartId := Area.FillStartId;
-      EndId := Area.FillEndId;
-      If StartId = GfxNoId Then Begin
-        Ids := Area.PointIds;
-        MinPos := Area.Layer.RequirePoint(Ids[0]).Position;
-        MaxPos := MinPos;
-        For Id In Ids Do Begin
-          Pos := Area.Layer.RequirePoint(Id).Position;
-          MinPos := GfxPosition(Min(MinPos.X, Pos.X), Min(MinPos.Y, Pos.Y));
-          MaxPos := GfxPosition(Max(MaxPos.X, Pos.X), Max(MaxPos.Y, Pos.Y));
-        End;
-        If MinPos.X < MaxPos.X Then Begin
-          AxisStart := GfxPosition(MinPos.X, (MinPos.Y + MaxPos.Y) / 2);
-          AxisEnd := GfxPosition(MaxPos.X, AxisStart.Y);
-        End
-        Else If MinPos.Y < MaxPos.Y Then Begin
-          AxisStart := MinPos;
-          AxisEnd := MaxPos;
-        End
-        Else Begin
-          AxisStart := GfxPosition(-0.25, MinPos.Y);
-          AxisEnd := GfxPosition(0.25, MinPos.Y);
-        End;
-        If Kind = gfkRadial Then Begin
-          If TryAreaInteriorPoint(Area, InsidePoint) Then
-            AxisStart := InsidePoint
-          Else
-            AxisStart := GfxPosition((AxisStart.X + AxisEnd.X) / 2,
-              (AxisStart.Y + AxisEnd.Y) / 2);
-          If AxisStart.X <> AxisEnd.X Then
-            AxisEnd.Y := AxisStart.Y
-          Else If AxisStart.Y = AxisEnd.Y Then
-            If AxisStart.X < 0 Then
-              AxisEnd.X := 0.25
-            Else
-              AxisEnd.X := -0.25;
-        End;
-        StartId := Area.Layer.AddPoint(AxisStart).Id;
-        EndId := Area.Layer.AddPoint(AxisEnd).Id;
-      End;
-      Area.SetGradientFill(Kind, StartId, EndId, Gradient);
-    End;
-    Area.Fill := Fill;
+    ApplyFillPaint(Shape, Fill.Color, Gradient, Kind);
     PushUndoSnapshot(Snapshot);
   Finally
     Snapshot.Free;
@@ -1317,10 +1682,27 @@ Begin
 End;
 
 Procedure TForm1.FormKeyDown(Sender: TObject; Var Key: Word; Shift: TShiftState);
+Var
+  Layer: TGfxLayer;
+  Points: TGfxIdArray;
+  I: Integer;
 Begin
   If (Key = VK_ESCAPE) And ((FDragPoint <> Nil) Or FSelectingRect Or
-    (FAssignRow <> 0)) Then Begin
+    PickingPoint) Then Begin
     CancelPreviewGesture;
+    Key := 0;
+  End
+  Else If (Key = VK_A) And (Shift = [ssCtrl]) Then Begin
+    If (ActiveControl Is TCustomEdit) Or
+      (Objektinspektor_Stringgrid.Focused And Objektinspektor_Stringgrid.EditorMode) Then Exit;
+    Layer := ActiveLayer;
+    If Layer = Nil Then Exit;
+    CancelPreviewGesture;
+    Points := Nil;
+    SetLength(Points, Layer.PointCount);
+    For I := 0 To High(Points) Do
+      Points[I] := Layer.Points[I].Id;
+    SetPointSelection(Points);
     Key := 0;
   End;
 End;
@@ -1356,8 +1738,13 @@ End;
 
 Procedure TForm1.UpdatePreviewBitmap;
 Begin
+  LoadDocumentPreview(FDocumentPixels);
+End;
+
+Procedure TForm1.LoadDocumentPreview(Const APixels: TGfxPixels);
+Begin
   LoadGfxPreviewBitmap(FPreview, FDocument.ImageSize, BackGround_ComboBox.ItemIndex,
-    FDocumentPixels);
+    APixels);
   FreeAndNil(FScaledPreview);
   Preview_PaintBox.Invalidate;
 End;
@@ -1404,6 +1791,10 @@ Begin
   Segment := TGfxSegment(FSelectedObject);
   Kind := TGfxSegmentKind(TMenuItem(Sender).MenuIndex);
   If Kind = Segment.Kind Then Exit;
+  If Segment.SupportsFill And ((Segment.FillKind <> gfkSolid) Or
+    Not GfxSameColor(Segment.Fill.Color, GfxColor(0, 0, 0, 0))) And
+    (MessageDlg('Remove fill', 'The new segment type does not support a fill. Continue?',
+    mtConfirmation, [mbYes, mbNo], 0) <> mrYes) Then Exit;
   If Kind In [gskArc, gskBezier] Then Begin
     FAssignSegmentKind := Kind;
     StartPointAssignment(Objektinspektor_Stringgrid.Row);
@@ -1476,36 +1867,6 @@ Begin
   Result.Y := Bounds.Top + Round((0.5 - APosition.Y) * (Bounds.Bottom - Bounds.Top - 1));
 End;
 
-Function TForm1.PickPoint(X, Y: Integer): TGfxPoint;
-Var
-  Layer: TGfxLayer;
-  Area: TGfxArea;
-  Bounds: TRect;
-  P: TPoint;
-  Candidate: TGfxPoint;
-  I, Distance, BestDistance: Integer;
-Begin
-  Result := Nil;
-  Layer := ActiveLayer;
-  If Layer = Nil Then Exit;
-  Area := Nil;
-  If (FAssignRow = 0) And (FSelectedObject Is TGfxArea) Then
-    Area := TGfxArea(FSelectedObject);
-  Bounds := PreviewBounds;
-  BestDistance := Sqr(PointHitRadius) + 1;
-  For I := 0 To Layer.PointCount - 1 Do Begin
-    Candidate := Layer.Points[I];
-    P := PreviewPoint(Bounds, Candidate);
-    Distance := Sqr(X - P.X) + Sqr(Y - P.Y);
-    If (Distance < BestDistance) Or ((Result <> Nil) And (Distance = BestDistance) And
-      (Area <> Nil) And ((Candidate.Id = Area.FillStartId) Or
-      (Candidate.Id = Area.FillEndId))) Then Begin
-      BestDistance := Distance;
-      Result := Candidate;
-    End;
-  End;
-End;
-
 Function IncludesPoint(Const Ids: TGfxIdArray; AId: TGfxId): Boolean;
 Var
   Id: TGfxId;
@@ -1513,6 +1874,39 @@ Begin
   For Id In Ids Do
     If Id = AId Then Exit(True);
   Result := False;
+End;
+
+Function TForm1.PickPoint(X, Y: Integer; PreferSelected: Boolean): TGfxPoint;
+Var
+  Layer: TGfxLayer;
+  Shape: TGfxFillObject;
+  Bounds: TRect;
+  P, BestPoint: TPoint;
+  Candidate: TGfxPoint;
+  I, Distance, BestDistance: Integer;
+Begin
+  Result := Nil;
+  Layer := ActiveLayer;
+  If Layer = Nil Then Exit;
+  Shape := Nil;
+  If Not PickingPoint And (FSelectedObject Is TGfxFillObject) Then
+    Shape := TGfxFillObject(FSelectedObject);
+  Bounds := PreviewBounds;
+  BestDistance := Sqr(PointHitRadius) + 1;
+  BestPoint := Point(0, 0);
+  For I := 0 To Layer.PointCount - 1 Do Begin
+    Candidate := Layer.Points[I];
+    P := PreviewPoint(Bounds, Candidate);
+    Distance := Sqr(X - P.X) + Sqr(Y - P.Y);
+    If (Distance < BestDistance) Or ((Result <> Nil) And (Distance = BestDistance) And
+      (((Shape <> Nil) And Shape.UsesFillPoint(Candidate.Id)) Or
+      (PreferSelected And (P = BestPoint) And IncludesPoint(FSelectedPointIds, Candidate.Id) And
+      Not IncludesPoint(FSelectedPointIds, Result.Id)))) Then Begin
+      BestDistance := Distance;
+      BestPoint := P;
+      Result := Candidate;
+    End;
+  End;
 End;
 
 Procedure TForm1.DrawPointMarkers(Const Bounds: TRect);
@@ -1526,6 +1920,8 @@ Var
 
   Function ContainsPoint(AObject: TGfxObject): Boolean;
   Begin
+    If (AObject Is TGfxFillObject) And TGfxFillObject(AObject).UsesFillPoint(P.Id) Then
+      Exit(True);
     If AObject Is TGfxSegment Then Exit(TGfxSegment(AObject).UsesPoint(P.Id));
     If AObject Is TGfxArea Then Exit(TGfxArea(AObject).UsesPoint(P.Id));
     Result := AObject = P;
@@ -1548,7 +1944,7 @@ Begin
       (FHoveringCreation And IncludesPoint(FMenuCreationPoints, P.Id)) Or
       (FHoveringAllPoints And IncludesPoint(FRectanglePointIds, P.Id)) Or
       (P = FPickedPoint) Or (P = FPickHover) Or
-      ((FAssignRow = 0) And FSelectionRectVisible And SelectionRectContains(ScreenPoint)) Then Begin
+      (Not PickingPoint And FSelectionRectVisible And SelectionRectContains(ScreenPoint)) Then Begin
       Radius := 6;
       MarkerColor := RGBToColor(RGB(255, 137, 30));
     End
@@ -1622,6 +2018,7 @@ End;
 Procedure TForm1.PreviewPaint(Sender: TObject);
 Var
   Bounds: TRect;
+  Pending: TPoint;
   HintText: String;
 Begin
   Preview_PaintBox.Canvas.Brush.Color := clBtnFace;
@@ -1630,10 +2027,10 @@ Begin
   Bounds := PreviewBounds;
   DrawPreviewBitmap(Bounds);
   If ShowPoints_CheckBox.Checked Then Begin
-    DrawBezierGuides(Bounds);
+    If FPointCopyMode = pcmNone Then DrawBezierGuides(Bounds);
     DrawPointMarkers(Bounds);
   End;
-  If FSelectionRectVisible And (FAssignRow = 0) Then
+  If FSelectionRectVisible And Not PickingPoint Then
     With Preview_PaintBox.Canvas Do Begin
       Brush.Style := bsClear;
       Pen.Color := clBlack;
@@ -1643,8 +2040,30 @@ Begin
       Pen.Style := psSolid;
       Brush.Style := bsSolid;
     End;
-  If FAssignRow <> 0 Then Begin
-    If FInsertingAreaPoint Then Begin
+  If PickingPoint Then Begin
+    If FPointCopyMode <> pcmNone Then Begin
+      If FPointCopyMode = pcmPointReflection Then
+        HintText := 'Center of rotation'
+      Else If Not FHasPendingControl Then
+        HintText := 'First axis point'
+      Else Begin
+        HintText := 'Second axis point';
+        Pending := PreviewPosition(Bounds, FPendingControlPosition);
+        With Preview_PaintBox.Canvas Do Begin
+          Brush.Style := bsClear;
+          Pen.Color := clBlack;
+          Ellipse(Pending.X - 6, Pending.Y - 6, Pending.X + 7, Pending.Y + 7);
+          Brush.Style := bsSolid;
+        End;
+      End;
+      If FPointCopyError <> '' Then
+        HintText := FPointCopyError + ' Try again (Esc to cancel).'
+      Else If FPickHover <> Nil Then
+        HintText := HintText + ': choose ' + FPickHover.Name
+      Else
+        HintText := HintText + ': click a point or empty space (Esc to cancel)';
+    End
+    Else If FInsertingAreaPoint Then Begin
       HintText := 'Insert after ' + InspectorPoint(FAssignRow).Name + ': ';
       If FPickHover <> Nil Then
         HintText := HintText + FPickHover.Name
@@ -1856,10 +2275,16 @@ End;
 
 Procedure TForm1.CopySelectionClick(Sender: TObject);
 Var
+  Field: TInspectorProperty;
   Points: TGfxIdArray;
   ClipboardDocument: TGfxDocument;
   Layer: TGfxLayer;
 Begin
+  Field := FocusedPaintProperty;
+  If Field In [ipSegmentStroke, ipFill] Then Begin
+    CopyInspectorColor(Field);
+    Exit;
+  End;
   CancelPreviewGesture;
   Layer := ActiveLayer;
   Points := SelectedPoints;
@@ -1876,13 +2301,38 @@ Begin
   End;
 End;
 
+Procedure TForm1.ReflectPointsClick(Sender: TObject);
+Begin
+  CancelPreviewGesture;
+  If (ActiveLayer = Nil) Or (Length(SelectedPoints) = 0) Then Begin
+    MessageDlg('Select points in the active layer first.', mtInformation, [mbOK], 0);
+    Exit;
+  End;
+  If Not ShowPoints_CheckBox.Checked Then Begin
+    MessageDlg('Enable Show Control Points to choose a point.',
+      mtInformation, [mbOK], 0);
+    Exit;
+  End;
+  If Sender = MirrorPointsMenuItem Then
+    FPointCopyMode := pcmMirrorAxis
+  Else
+    FPointCopyMode := pcmPointReflection;
+  BeginPointPicking;
+End;
+
 Procedure TForm1.PasteSelectionClick(Sender: TObject);
 Var
+  Field: TInspectorProperty;
   Candidate, PreviousDocument: TGfxDocument;
   Source: TGfxLayer;
   Ids, Pasted: TGfxIdArray;
   I: Integer;
 Begin
+  Field := FocusedPaintProperty;
+  If Field In [ipSegmentStroke, ipFill] Then Begin
+    PasteInspectorColor(Field);
+    Exit;
+  End;
   CancelPreviewGesture;
   If (ActiveLayer = Nil) Or (FSelectionClipboard = Nil) Then Exit;
   Source := FSelectionClipboard.Layers[0];
@@ -2027,9 +2477,10 @@ Var
   Layer: TGfxLayer;
   CreationPoints, Targets, Points: TGfxIdArray;
   I, SelectedIndex: Integer;
+  ExtendingSelection: Boolean;
 Begin
   If Button = mbRight Then Begin
-    If (FDragPoint <> Nil) Or FSelectingRect Or (FAssignRow <> 0) Then
+    If (FDragPoint <> Nil) Or FSelectingRect Or PickingPoint Then
       CancelPreviewGesture
     Else Begin
       P := Nil;
@@ -2058,8 +2509,9 @@ Begin
     Exit;
   End;
   If (Button <> mbLeft) Or Not ShowPoints_CheckBox.Checked Or (ActiveLayer = Nil) Then Exit;
-  P := PickPoint(X, Y);
-  If ((ssCtrl In Shift) Or (ssShift In Shift)) And (FAssignRow = 0) Then Begin
+  ExtendingSelection := (ssCtrl In Shift) Or (ssShift In Shift);
+  P := PickPoint(X, Y, Not ExtendingSelection And Not PickingPoint);
+  If ExtendingSelection And Not PickingPoint Then Begin
     If P = Nil Then Exit;
     Points := SelectedPoints;
     SelectedIndex := 0;
@@ -2072,7 +2524,7 @@ Begin
     SetPointSelection(Points);
     Exit;
   End;
-  If (P <> Nil) And (FAssignRow = 0) Then Begin
+  If (P <> Nil) And Not PickingPoint Then Begin
     If IncludesPoint(FSelectedPointIds, P.Id) Then Begin
       SetLength(FDraggedPoints, Length(FSelectedPointIds));
       For I := 0 To High(FDraggedPoints) Do
@@ -2082,12 +2534,12 @@ Begin
       FRectanglePointIds := Nil;
       If FSelectedObject Is TGfxArea Then Begin
         Area := TGfxArea(FSelectedObject);
-        If Area.UsesPoint(P.Id) Or (P.Id = Area.FillStartId) Or
-          (P.Id = Area.FillEndId) Then
+        If Area.UsesPoint(P.Id) Or Area.UsesFillPoint(P.Id) Then
           FDragObject := Area;
       End
       Else If (FSelectedObject Is TGfxSegment) And
-        TGfxSegment(FSelectedObject).UsesPoint(P.Id) Then
+        (TGfxSegment(FSelectedObject).UsesPoint(P.Id) Or
+        TGfxSegment(FSelectedObject).UsesFillPoint(P.Id)) Then
         FDragObject := FSelectedObject;
       If (P <> FSelectedObject) And Not
         ((FSelectedObject Is TGfxSegment) And
@@ -2298,10 +2750,10 @@ Begin
   If FSelectingRect Then Begin
     MoveSelectionRect(X, Y);
     If FSelectionRectVisible Then
-      FinishRectangleSelection(FAssignRow = 0)
+      FinishRectangleSelection(Not PickingPoint)
     Else Begin
       FinishRectangleSelection(False);
-      If (FAssignRow <> 0) Or (PickPoint(X, Y) = Nil) Then
+      If PickingPoint Or (PickPoint(X, Y) = Nil) Then
         ApplyPointClick(X, Y);
     End;
   End
@@ -2418,16 +2870,21 @@ Begin
 End;
 
 Procedure TForm1.MenuItem7Click(Sender: TObject);
+Begin
+  DocumentOpenDialog.FileName := FDocumentFileName;
+  If DocumentOpenDialog.Execute Then
+    LoadProject(DocumentOpenDialog.FileName);
+End;
+
+Procedure TForm1.LoadProject(Const AFileName: String);
 Var
   Document: TGfxDocument;
 Begin
-  DocumentOpenDialog.FileName := FDocumentFileName;
-  If Not DocumentOpenDialog.Execute Then Exit;
   If Not ConfirmDiscardChanges Then Exit;
   Try
-    Document := TGfxDocument.LoadFromFile(DocumentOpenDialog.FileName);
+    Document := TGfxDocument.LoadFromFile(AFileName);
     Try
-      ReplaceDocument(Document, DocumentOpenDialog.FileName);
+      ReplaceDocument(Document, AFileName);
     Finally
       Document.Free;
     End;

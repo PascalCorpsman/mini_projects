@@ -175,6 +175,7 @@
         <Filename Value="../ucolordialog.pas"/>
         <IsPartOfProject Value="True"/>
         <ComponentName Value="ColorDialog"/>
+        <HasResources Value="True"/>
         <ResourceBaseClass Value="Form"/>
       </Unit>
       <Unit>
@@ -193,6 +194,10 @@
         <ResourceBaseClass Value="Form"/>
       </Unit>
       <Unit>
+        <Filename Value="ugfxanimation.pas"/>
+        <IsPartOfProject Value="True"/>
+      </Unit>
+      <Unit>
         <Filename Value="../../DatenSteuerung/umathsolver.pas"/>
         <IsPartOfProject Value="True"/>
       </Unit>
@@ -202,6 +207,10 @@
       </Unit>
       <Unit>
         <Filename Value="../../DatenSteuerung/ugenmathcalc.pas"/>
+        <IsPartOfProject Value="True"/>
+      </Unit>
+      <Unit>
+        <Filename Value="Manual.md"/>
         <IsPartOfProject Value="True"/>
       </Unit>
     </Units>

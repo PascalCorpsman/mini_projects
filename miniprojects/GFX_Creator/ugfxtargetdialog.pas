@@ -19,7 +19,8 @@ Unit ugfxtargetdialog;
 Interface
 
 Uses
-  Classes, Forms, Controls, Graphics, StdCtrls, ExtCtrls, ugfxmodel, ugfxraster;
+  Classes, Forms, Controls, Graphics, StdCtrls, ExtCtrls, ugfxmodel, ugfxraster,
+  ugfxanimation;
 
 Type
   TGfxTargetDialog = Class(TForm)
@@ -47,11 +48,14 @@ Type
     FMap: TGfxPickMap;
     FBitmap: TBitmap;
     FPath: String;
+    FSelectedObject: TGfxObject;
+    FProperties: Array Of TGfxAnimationProperty;
     Function ActiveLayer: TGfxLayer;
+    Function AnimationScope: TGfxAnimationScope;
     Function PreviewBounds: TRect;
     Function ObjectAt(X, Y: Integer): TGfxObject;
+    Procedure UpdateProperties;
     Procedure UpdatePreview;
-    Procedure SelectTarget(AObject: TGfxObject);
   public
     Class Function Choose(AOwner: TComponent; ADocument: TGfxDocument;
       Out APath: String): Boolean;
@@ -109,28 +113,48 @@ Procedure TGfxTargetDialog.KindChange(Sender: TObject);
 Begin
   If (FBitmap = Nil) Or (LayerCombo.ItemIndex < 0) Then Exit;
   TargetKind.Visible := LayerCombo.ItemIndex <> DocumentIndex;
-  PropertyCombo.Items.Clear;
-  If Not TargetKind.Visible Then
-    PropertyCombo.Items.AddStrings(['Rotation', 'Scale'])
-  Else
-    Case TargetKind.ItemIndex Of
-      Ord(gpkPoint): PropertyCombo.Items.AddStrings(['X', 'Y']);
-      Ord(gpkSegment): PropertyCombo.Items.AddStrings(['StrokeWidth', 'StrokeColor']);
-      Ord(gpkArea): PropertyCombo.Items.Add('FillColor');
-      LayerKind: PropertyCombo.Items.AddStrings(['Rotation', 'Scale', 'Visible']);
-    End;
-  PropertyCombo.ItemIndex := 0;
-  SelectPropertyButton.Enabled := Not TargetKind.Visible Or (TargetKind.ItemIndex = LayerKind);
+  FSelectedObject := Nil;
+  UpdateProperties;
   UpdatePreview;
+End;
+
+Procedure TGfxTargetDialog.UpdateProperties;
+Var
+  Scope: TGfxAnimationScope;
+  Field: TGfxAnimationProperty;
+Begin
+  Scope := AnimationScope;
+  FProperties := Nil;
+  PropertyCombo.Items.BeginUpdate;
+  Try
+    PropertyCombo.Items.Clear;
+    If (Scope In [asDocument, asLayer]) Or (FSelectedObject <> Nil) Then
+      For Field := Low(Field) To High(Field) Do
+        If GfxCanAnimate(Scope, Field, FSelectedObject) Then Begin
+          SetLength(FProperties, Length(FProperties) + 1);
+          FProperties[High(FProperties)] := Field;
+          PropertyCombo.Items.Add(GfxAnimationPropertyName[Field]);
+        End;
+  Finally
+    PropertyCombo.Items.EndUpdate;
+  End;
+  PropertyCombo.Enabled := Length(FProperties) > 0;
+  SelectPropertyButton.Enabled := PropertyCombo.Enabled;
+  If PropertyCombo.Enabled Then PropertyCombo.ItemIndex := 0
+  Else PropertyCombo.ItemIndex := -1;
+End;
+
+Function TGfxTargetDialog.AnimationScope: TGfxAnimationScope;
+Const
+  Scopes: Array[0..LayerKind] Of TGfxAnimationScope = (asPoint, asSegment, asArea, asLayer);
+Begin
+  If LayerCombo.ItemIndex = DocumentIndex Then Exit(asDocument);
+  Result := Scopes[TargetKind.ItemIndex];
 End;
 
 Procedure TGfxTargetDialog.LayerChange(Sender: TObject);
 Begin
-  If (FBitmap = Nil) Or (LayerCombo.ItemIndex < 0) Then Exit;
-  If TargetKind.Visible = (LayerCombo.ItemIndex = DocumentIndex) Then
-    KindChange(Sender)
-  Else
-    UpdatePreview;
+  KindChange(Sender);
 End;
 
 Procedure TGfxTargetDialog.UpdatePreview;
@@ -217,10 +241,10 @@ Var
   Target: TGfxObject;
 Begin
   Target := ObjectAt(X, Y);
-  If Target = Nil Then PreviewMouseLeave(Sender)
+  If (Target = Nil) Or (Target = FSelectedObject) Then PreviewMouseLeave(Sender)
   Else Begin
     Preview.Cursor := crHandPoint;
-    SelectionLabel.Caption := Target.Name;
+    SelectionLabel.Caption := 'Click to select: ' + Target.Name;
   End;
 End;
 
@@ -230,6 +254,10 @@ Begin
   If (FDocument = Nil) Or (LayerCombo.ItemIndex < 0) Then Exit;
   If LayerCombo.ItemIndex = DocumentIndex Then Begin
     SelectionLabel.Caption := 'Applies to all layers.';
+    Exit;
+  End;
+  If FSelectedObject <> Nil Then Begin
+    SelectionLabel.Caption := FSelectedObject.Name + ': choose a property.';
     Exit;
   End;
   Case TargetKind.ItemIndex Of
@@ -253,22 +281,24 @@ Var
 Begin
   If Button <> mbLeft Then Exit;
   Target := ObjectAt(X, Y);
-  If Target <> Nil Then SelectTarget(Target);
-End;
-
-Procedure TGfxTargetDialog.SelectTarget(AObject: TGfxObject);
-Begin
-  FPath := PropertyCombo.Text;
-  If LayerCombo.ItemIndex <> DocumentIndex Then Begin
-    If AObject <> Nil Then FPath := AObject.Name + '.' + FPath;
-    FPath := ActiveLayer.Name + '.' + FPath;
-  End;
-  ModalResult := mrOK;
+  If (Target = Nil) Or (Target = FSelectedObject) Then Exit;
+  FSelectedObject := Target;
+  UpdateProperties;
+  PreviewMouseLeave(Sender);
 End;
 
 Procedure TGfxTargetDialog.SelectPropertyClick(Sender: TObject);
+Var
+  Index: Integer;
 Begin
-  SelectTarget(Nil);
+  Index := PropertyCombo.ItemIndex;
+  If (Index < 0) Or (Index >= Length(FProperties)) Then Exit;
+  FPath := GfxAnimationPropertyName[FProperties[Index]];
+  If LayerCombo.ItemIndex <> DocumentIndex Then Begin
+    If FSelectedObject <> Nil Then FPath := FSelectedObject.Name + '.' + FPath;
+    FPath := ActiveLayer.Name + '.' + FPath;
+  End;
+  ModalResult := mrOK;
 End;
 
 End.

@@ -1,31 +1,35 @@
 object GfxTransformDialog: TGfxTransformDialog
-  Width = 420
+  Left = 347
   Height = 436
-  ClientWidth = 420
-  ClientHeight = 436
+  Top = 108
+  Width = 420
   ActiveControl = TransformSlider
   BorderStyle = bsDialog
+  ClientHeight = 436
+  ClientWidth = 420
   Position = poOwnerFormCenter
+  LCLVersion = '5.99.0.0'
   object Preview: TImage
     Left = 82
+    Height = 256
     Top = 12
     Width = 256
-    Height = 256
     Stretch = True
   end
   object ValueLabel: TLabel
     Left = 16
+    Height = 18
     Top = 280
     Width = 388
-    Height = 18
     AutoSize = False
   end
   object TransformSlider: TTrackBar
     Left = 16
+    Height = 22
     Top = 302
     Width = 388
-    Height = 22
     PageSize = 10
+    Position = 0
     ShowSelRange = False
     TickStyle = tsNone
     OnChange = TransformChange
@@ -33,36 +37,36 @@ object GfxTransformDialog: TGfxTransformDialog
   end
   object StatusLabel: TLabel
     Left = 16
+    Height = 36
     Top = 357
     Width = 388
-    Height = 36
     AutoSize = False
     WordWrap = True
   end
   object FitRotationCheckBox: TCheckBox
     Left = 16
+    Height = 20
     Top = 330
-    Width = 388
-    Height = 22
+    Width = 287
     Caption = 'Shrink drawing to fit at every rotation angle'
-    OnChange = TransformChange
     TabOrder = 1
+    OnChange = TransformChange
   end
   object ApplyButton: TButton
-    Left = 216
-    Top = 396
-    Width = 90
+    Left = 314
     Height = 30
+    Top = 400
+    Width = 90
     Caption = 'Apply'
     Default = True
     ModalResult = 1
     TabOrder = 2
   end
   object CancelButton: TButton
-    Left = 314
-    Top = 396
-    Width = 90
+    Left = 216
     Height = 30
+    Top = 400
+    Width = 90
     Cancel = True
     Caption = 'Cancel'
     ModalResult = 2

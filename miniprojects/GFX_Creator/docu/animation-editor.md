@@ -1,0 +1,63 @@
+# Animation Editor
+
+[Manual](../Manual.md) | [Main editor](main-editor.md) | [Animate the car](car-animation.md)
+
+Open **Tools > Animation Editor** with the drawing you want to animate. The
+left side holds the animation settings, keyframe table, and export controls.
+The right side shows the selected frame or the entire sheet. The slider at the
+bottom selects an output frame.
+
+![Animation Editor showing the keyframe table, a single-frame preview, and the frame slider](animation-editor.png)
+
+## Start an animation
+
+1. Set **Frame count** (1–256) and **Sheet columns**. Use `0` columns for
+   automatic layout. A project with no animation draft opens with example
+   rotation keys; use **Clear all** if you want to start fresh.
+2. Click **Add**. The frame defaults to the current slider position. Click
+   the **Target property** cell and its `…` button. Use the picker to select
+   what the key controls:
+
+   | Target | How to select it | Example property |
+   |---|---|---|
+   | Whole drawing | **Document (all layers)** | `Rotation` |
+   | One layer | Choose the layer, then **Layer** | `Visible` |
+   | One point | Choose the layer and **Points**, then click a marker | `X` or `Y` |
+   | One stroke | Choose the layer and **Segments**, then click the stroke guide | `StrokeWidth` |
+   | One area | Choose the layer and **Areas**, then click the area | `Fill` |
+
+   Pick a property from the list and click **Select property**. The available
+   properties depend on the target. For example, `StrokeGradientOffset`
+   requires a gradient stroke configured in the main editor.
+3. Enter **Frame** and **Value**. Put another key on the same target and
+   property at a different frame. Numeric values interpolate between keys;
+   some properties, such as visibility, change in steps. Before the first
+   key, the drawing's value applies; after the last, its value is held.
+   Frame `N+1` can be used as an end key for `N` output frames but is not
+   itself exported.
+
+To reuse a cell's contents, click inside its text editor and press **Ctrl+A**
+then **Ctrl+C**. Click inside the destination cell, select its text with
+**Ctrl+A**, and press **Ctrl+V**. This works for **Target property**, **Frame**,
+and **Value**. For several keys on one target, use the picker once and paste
+the target into the other rows, then set a different frame for each key.
+
+## Check, save, and export
+
+- Use **Single frame** and the slider to inspect particular frames. Use
+  **Autoscroll** to replay from frame 1. Set a positive delay in milliseconds;
+  **Loop** repeats the entire animation, and **Stop** pauses it at the
+  current frame.
+- A red message below the table identifies the problem and, for invalid
+  keys, the affected row. Check the target, frame, and value in that row.
+  Two keys cannot control the same target property on the same frame.
+  Fix errors before exporting; **Export sheet...** is disabled while
+  the animation is invalid.
+- **Sprite sheet** lets you check the output arrangement. **Export sheet...**
+  writes a transparent PNG in frame order, left to right and then down.
+  The playback delay is a preview setting, not part of the PNG.
+- Use **Save As...** to create a `.gfx` file with the animation, or close
+  the Animation Editor to return the edits to the main editor and use
+  **File > Save** there. Exporting the sheet does not save the keyframes.
+
+Next: [Animate the tutorial car](car-animation.md), including exact keyframes and a worked validation error.

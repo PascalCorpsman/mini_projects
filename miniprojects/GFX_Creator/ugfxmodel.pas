@@ -24,6 +24,8 @@ Uses
 
 Const
   GfxMaxAnimationFrames = 256;
+  GfxMaxAnimationScale = 512;
+  GfxDefaultEdgeWidth = 0.125;
 
 Type
   TGfxDocument = Class;
@@ -60,13 +62,42 @@ Type
     Property Position: TGfxPosition read FPosition write SetPosition;
   End;
 
-  TGfxSegment = Class(TGfxObject)
+  TGfxFillObject = Class(TGfxObject)
+  private
+    FFill: TGfxFill;
+    FFillKind: TGfxFillKind;
+    FFillGradient: TGfxGradient;
+    FFillStartId, FFillEndId: TGfxId;
+    FGradientOffset, FEdgeWidth: Double;
+    Function GetFillGradient: TGfxGradient;
+    Procedure RequireFill;
+    Procedure SetFill(Const AValue: TGfxFill);
+    Procedure SetGradientOffset(AValue: Double);
+    Procedure SetEdgeWidth(AValue: Double);
+    Procedure CopyFillTo(ATarget: TGfxFillObject; AStartId, AEndId: TGfxId);
+  public
+    Function SupportsFill: Boolean; virtual;
+    Function UsesFillPoint(AId: TGfxId): Boolean;
+    Procedure SetGradientFill(AKind: TGfxFillKind; AStartId, AEndId: TGfxId;
+      Const AStops: TGfxGradient);
+    Procedure ClearFillGradient;
+    Property Fill: TGfxFill read FFill write SetFill;
+    Property FillKind: TGfxFillKind read FFillKind;
+    Property FillGradient: TGfxGradient read GetFillGradient;
+    Property FillStartId: TGfxId read FFillStartId;
+    Property FillEndId: TGfxId read FFillEndId;
+    Property GradientOffset: Double read FGradientOffset write SetGradientOffset;
+    Property EdgeWidth: Double read FEdgeWidth write SetEdgeWidth;
+  End;
+
+  TGfxSegment = Class(TGfxFillObject)
   private
     FKind: TGfxSegmentKind;
     FPointAId, FPointBId, FControlPointId, FControlPoint2Id: TGfxId;
     FStroke: TGfxStroke;
     FStartCap, FEndCap: TGfxCapKind;
     FStrokeGradient: TGfxGradient;
+    FStrokeGradientOffset: Double;
     FWave: TGfxWave;
     Function GetPointA: TGfxPoint;
     Function GetPointB: TGfxPoint;
@@ -74,9 +105,12 @@ Type
     Function GetControlPoint2: TGfxPoint;
     Procedure SetStroke(Const AValue: TGfxStroke);
     Function GetStrokeGradient: TGfxGradient;
+    Function HasStrokeGradient: Boolean;
     Procedure SetStrokeGradient(Const AValue: TGfxGradient);
+    Procedure SetStrokeGradientOffset(AValue: Double);
     Procedure SetWave(Const AValue: TGfxWave);
   public
+    Function SupportsFill: Boolean; override;
     Function UsesPoint(AId: TGfxId): Boolean;
     Procedure SetPoints(APointA, APointB, AControlPoint: TGfxId;
       AControlPoint2: TGfxId = GfxNoId);
@@ -96,20 +130,17 @@ Type
     Property StartCap: TGfxCapKind read FStartCap write FStartCap;
     Property EndCap: TGfxCapKind read FEndCap write FEndCap;
     Property StrokeGradient: TGfxGradient read GetStrokeGradient write SetStrokeGradient;
+    Property HasGradientStroke: Boolean read HasStrokeGradient;
+    Property StrokeGradientOffset: Double read FStrokeGradientOffset write SetStrokeGradientOffset;
     Property Wave: TGfxWave read FWave write SetWave;
   End;
 
-  TGfxArea = Class(TGfxObject)
+  TGfxArea = Class(TGfxFillObject)
   private
     FBoundary: TGfxBoundary;
-    FFill: TGfxFill;
-    FFillKind: TGfxFillKind;
-    FFillGradient: TGfxGradient;
-    FFillStartId, FFillEndId: TGfxId;
     Function GetBoundaryCount: Integer;
     Function GetBoundary(AIndex: Integer): TGfxBoundaryEdge;
     Function RequireContourPointIndex(AId: TGfxId): Integer;
-    Function GetFillGradient: TGfxGradient;
   public
     Procedure Reverse;
     Procedure ReplacePoint(AOldId, ANewId: TGfxId);
@@ -119,16 +150,8 @@ Type
     Function UsesPoint(AId: TGfxId; AIncludeLinkedControls: Boolean = True): Boolean;
     Function PointIds(AIncludeLinkedControls: Boolean = True): TGfxIdArray;
     Function BoundarySegment(AIndex: Integer): TGfxSegment;
-    Procedure SetGradientFill(AKind: TGfxFillKind; AStartId, AEndId: TGfxId;
-      Const AStops: TGfxGradient);
-    Procedure ClearFillGradient;
     Property BoundaryCount: Integer read GetBoundaryCount;
     Property Boundary[AIndex: Integer]: TGfxBoundaryEdge read GetBoundary;
-    Property Fill: TGfxFill read FFill write FFill;
-    Property FillKind: TGfxFillKind read FFillKind;
-    Property FillGradient: TGfxGradient read GetFillGradient;
-    Property FillStartId: TGfxId read FFillStartId;
-    Property FillEndId: TGfxId read FFillEndId;
   End;
 
   // Layers belong to the document. List indices are bottom-to-top render order.
@@ -151,6 +174,8 @@ Type
     Function GetPoint(AIndex: Integer): TGfxPoint;
     Function GetSegment(AIndex: Integer): TGfxSegment;
     Function GetArea(AIndex: Integer): TGfxArea;
+    Function CopyReflectedPoints(Const APoints: TGfxIdArray; Const AOrigin, AAxisPoint: TGfxPosition;
+      AAcrossAxis: Boolean): TGfxIdArray;
     Procedure CheckName(Const AName: String; AExcept: TGfxObject);
     Function AddSegment(AKind: TGfxSegmentKind;
       APointA, APointB, AControlPoint, AControlPoint2: TGfxId; Const AStroke: TGfxStroke;
@@ -158,6 +183,9 @@ Type
     Procedure CheckGeometryPoints(AKind: TGfxSegmentKind;
       APointA, APointB, AControlPoint: TGfxId; AControlPoint2: TGfxId = GfxNoId);
     Procedure CheckBoundary(Const ABoundary: Array Of TGfxBoundaryEdge);
+    Procedure CheckScale(AFactor: Double);
+    Function ScaleGeometry(AFactor: Double; AClampToCanvas: Boolean): Boolean;
+    Function RotateGeometry(ADegrees: Double; AClampToCanvas: Boolean): Boolean;
   public
     Destructor Destroy; override;
     // An omitted/empty creation name requests a generated name; renaming to empty is invalid.
@@ -166,6 +194,8 @@ Type
     Procedure DeletePoint(AId: TGfxId);
     Procedure CountPartialSelection(Const APoints: TGfxIdArray; Out ASegments, AAreas: Integer);
     Function CopySelectionTo(ADestination: TGfxLayer; Const APoints: TGfxIdArray): TGfxIdArray;
+    Function ReflectPoints(Const APoints: TGfxIdArray; Const ACenter: TGfxPosition): TGfxIdArray; overload;
+    Function ReflectPoints(Const APoints: TGfxIdArray; Const AAxisStart, AAxisEnd: TGfxPosition): TGfxIdArray; overload;
     Procedure DeleteSelection(Const APoints: TGfxIdArray);
     Function AddLine(APointA, APointB: TGfxId; Const AStroke: TGfxStroke;
       Const AName: String = ''): TGfxSegment;
@@ -184,6 +214,7 @@ Type
       ALinkSegments: Boolean = False): TGfxBoundary;
     Function FindObject(AId: TGfxId): TGfxObject;
     Function FindObjectByName(Const AName: String): TGfxObject;
+    Procedure TransformAnimationGeometry(AScale, ARotation: Double);
     Function RequirePoint(AId: TGfxId): TGfxPoint;
     Function RequireSegment(AId: TGfxId): TGfxSegment;
     Function IncidentSegments(APointId: TGfxId): TGfxIdArray;
@@ -372,10 +403,22 @@ Begin
   Result := Copy(FStrokeGradient);
 End;
 
+Function TGfxSegment.HasStrokeGradient: Boolean;
+Begin
+  Result := Length(FStrokeGradient) > 0;
+End;
+
 Procedure TGfxSegment.SetStrokeGradient(Const AValue: TGfxGradient);
 Begin
   GfxValidateGradient(AValue);
   FStrokeGradient := Copy(AValue);
+  If Length(AValue) = 0 Then FStrokeGradientOffset := 0;
+End;
+
+Procedure TGfxSegment.SetStrokeGradientOffset(AValue: Double);
+Begin
+  GfxRequireFinite(AValue, 'Stroke gradient offset');
+  FStrokeGradientOffset := AValue;
 End;
 
 Procedure TGfxSegment.SetWave(Const AValue: TGfxWave);
@@ -389,6 +432,11 @@ Begin
   Result := (FPointAId = AId) Or (FPointBId = AId) Or
     ((FKind In [gskArc, gskBezier]) And (FControlPointId = AId)) Or
     ((FKind = gskBezier) And (FControlPoint2Id = AId));
+End;
+
+Function TGfxSegment.SupportsFill: Boolean;
+Begin
+  Result := Kind = gskCircle;
 End;
 
 Procedure TGfxSegment.SetPoints(APointA, APointB, AControlPoint: TGfxId;
@@ -411,6 +459,10 @@ Var
   I: Integer;
 Begin
   Layer.CheckGeometryPoints(AKind, APointA, APointB, AControlPoint, AControlPoint2);
+  If (FKind = gskCircle) And (AKind <> gskCircle) Then Begin
+    ClearFillGradient;
+    FFill := Default(TGfxFill);
+  End;
   FKind := AKind;
   FPointAId := APointA;
   FPointBId := APointB;
@@ -423,20 +475,60 @@ Begin
           SegmentId := GfxNoId;
 End;
 
-Function TGfxArea.GetFillGradient: TGfxGradient;
+Function TGfxFillObject.SupportsFill: Boolean;
+Begin
+  Result := True;
+End;
+
+Function TGfxFillObject.UsesFillPoint(AId: TGfxId): Boolean;
+Begin
+  Result := (AId <> GfxNoId) And ((AId = FFillStartId) Or (AId = FFillEndId));
+End;
+
+Procedure TGfxFillObject.RequireFill;
+Begin
+  If Not SupportsFill Then
+    Raise EGfxModelError.Create('Only areas and circle segments support fills.');
+End;
+
+Procedure TGfxFillObject.SetFill(Const AValue: TGfxFill);
+Begin
+  RequireFill;
+  FFill := AValue;
+End;
+
+Procedure TGfxFillObject.CopyFillTo(ATarget: TGfxFillObject; AStartId, AEndId: TGfxId);
+Begin
+  ATarget.FFill := FFill;
+  ATarget.FFillKind := FFillKind;
+  ATarget.FFillGradient := Copy(FFillGradient);
+  ATarget.FFillStartId := AStartId;
+  ATarget.FFillEndId := AEndId;
+  ATarget.FGradientOffset := FGradientOffset;
+  ATarget.FEdgeWidth := FEdgeWidth;
+End;
+
+Function TGfxFillObject.GetFillGradient: TGfxGradient;
 Begin
   Result := Copy(FFillGradient);
 End;
 
-Procedure TGfxArea.SetGradientFill(AKind: TGfxFillKind; AStartId, AEndId: TGfxId;
+Procedure TGfxFillObject.SetGradientFill(AKind: TGfxFillKind; AStartId, AEndId: TGfxId;
   Const AStops: TGfxGradient);
 Begin
+  RequireFill;
   If AKind = gfkSolid Then
     Raise EGfxModelError.Create('Solid fills do not accept color stops.');
-  If AStartId = AEndId Then
-    Raise EGfxModelError.Create('The fill gradient requires two distinct points.');
-  Layer.RequirePoint(AStartId);
-  Layer.RequirePoint(AEndId);
+  If AKind = gfkEdge Then Begin
+    If (AStartId <> GfxNoId) Or (AEndId <> GfxNoId) Then
+      Raise EGfxModelError.Create('Edge-distance gradients do not use control points.');
+  End
+  Else Begin
+    If AStartId = AEndId Then
+      Raise EGfxModelError.Create('The fill gradient requires two distinct points.');
+    Layer.RequirePoint(AStartId);
+    Layer.RequirePoint(AEndId);
+  End;
   If Length(AStops) = 0 Then
     Raise EGfxModelError.Create('A gradient fill requires color stops.');
   GfxValidateGradient(AStops);
@@ -444,14 +536,31 @@ Begin
   FFillKind := AKind;
   FFillStartId := AStartId;
   FFillEndId := AEndId;
+  If AKind <> gfkEdge Then FEdgeWidth := GfxDefaultEdgeWidth;
 End;
 
-Procedure TGfxArea.ClearFillGradient;
+Procedure TGfxFillObject.ClearFillGradient;
 Begin
   FFillGradient := Nil;
   FFillKind := gfkSolid;
   FFillStartId := GfxNoId;
   FFillEndId := GfxNoId;
+  FGradientOffset := 0;
+  FEdgeWidth := GfxDefaultEdgeWidth;
+End;
+
+Procedure TGfxFillObject.SetGradientOffset(AValue: Double);
+Begin
+  RequireFill;
+  GfxRequireFinite(AValue, 'Gradient offset');
+  FGradientOffset := AValue;
+End;
+
+Procedure TGfxFillObject.SetEdgeWidth(AValue: Double);
+Begin
+  RequireFill;
+  GfxValidateEdgeWidth(AValue);
+  FEdgeWidth := AValue;
 End;
 
 Function TGfxArea.GetBoundaryCount: Integer;
@@ -776,7 +885,7 @@ Begin
     If FAreas[I].UsesPoint(AId) Then
       FAreas[I].Free
     Else Begin
-      If (FAreas[I].FillStartId = AId) Or (FAreas[I].FillEndId = AId) Then
+      If FAreas[I].UsesFillPoint(AId) Then
         FAreas[I].ClearFillGradient;
       FAreas[Kept] := FAreas[I];
       Inc(Kept);
@@ -787,6 +896,7 @@ Begin
     If FSegments[I].UsesPoint(AId) Then
       FSegments[I].Free
     Else Begin
+      If FSegments[I].UsesFillPoint(AId) Then FSegments[I].ClearFillGradient;
       FSegments[Kept] := FSegments[I];
       Inc(Kept);
     End;
@@ -802,6 +912,58 @@ End;
 
 Type
   TSelectionCoverage = (scNone, scPartial, scComplete);
+
+Function TGfxLayer.ReflectPoints(Const APoints: TGfxIdArray;
+  Const ACenter: TGfxPosition): TGfxIdArray;
+Begin
+  Result := CopyReflectedPoints(APoints, ACenter, ACenter, False);
+End;
+
+Function TGfxLayer.ReflectPoints(Const APoints: TGfxIdArray;
+  Const AAxisStart, AAxisEnd: TGfxPosition): TGfxIdArray;
+Begin
+  Result := CopyReflectedPoints(APoints, AAxisStart, AAxisEnd, True);
+End;
+
+Function TGfxLayer.CopyReflectedPoints(Const APoints: TGfxIdArray;
+  Const AOrigin, AAxisPoint: TGfxPosition; AAcrossAxis: Boolean): TGfxIdArray;
+Var
+  Copies: Array Of TGfxPosition;
+  P: TGfxPosition;
+  Direction, Projection: TVector2;
+  DX, DY, Distance: Double;
+  I: Integer;
+Begin
+  GfxRequireFinite(AOrigin.X, 'Reflection origin X');
+  GfxRequireFinite(AOrigin.Y, 'Reflection origin Y');
+  Direction := V2(0, 0);
+  If AAcrossAxis Then Begin
+    DX := AAxisPoint.X - AOrigin.X;
+    DY := AAxisPoint.Y - AOrigin.Y;
+    GfxRequireFinite(DX, 'Reflection axis X');
+    GfxRequireFinite(DY, 'Reflection axis Y');
+    Distance := Hypot(DX, DY);
+    If Distance = 0 Then
+      Raise EGfxModelError.Create('The reflection axis needs two distinct positions.');
+    Direction := V2(DX / Distance, DY / Distance);
+  End;
+  Copies := Nil;
+  SetLength(Copies, Length(APoints));
+  For I := 0 To High(APoints) Do Begin
+    P := RequirePoint(APoints[I]).Position;
+    If AAcrossAxis Then Begin
+      Projection := CalculatePlumbFootPoint(V2(P.X - AOrigin.X, P.Y - AOrigin.Y),
+        V2(0, 0), Direction);
+      Copies[I] := GfxClampPosition(GfxPosition(
+        2 * (AOrigin.X + Projection.X) - P.X, 2 * (AOrigin.Y + Projection.Y) - P.Y));
+    End
+    Else
+      Copies[I] := GfxClampPosition(GfxPosition(2 * AOrigin.X - P.X, 2 * AOrigin.Y - P.Y));
+  End;
+  Result := Nil;
+  SetLength(Result, Length(Copies));
+  For I := 0 To High(Copies) Do Result[I] := AddPoint(Copies[I]).Id;
+End;
 
 Function IndexOfId(Const AIds: TGfxIdArray; AId: TGfxId): Integer;
 Var
@@ -832,7 +994,7 @@ End;
 Function SegmentSelection(S: TGfxSegment; Const APoints: TGfxIdArray): TSelectionCoverage;
 Begin
   Result := SelectionCoverage(APoints, TGfxIdArray.Create(S.PointAId, S.PointBId,
-    S.ControlPointId, S.ControlPoint2Id));
+    S.ControlPointId, S.ControlPoint2Id, S.FillStartId, S.FillEndId));
 End;
 
 Function AreaSelection(A: TGfxArea; Const APoints: TGfxIdArray): TSelectionCoverage;
@@ -900,9 +1062,11 @@ Begin
       NewSegment := ADestination.AddSegment(S.Kind, NewPoint(S.PointAId), NewPoint(S.PointBId),
         NewPoint(S.ControlPointId), NewPoint(S.ControlPoint2Id), S.Stroke, AvailableName(S));
       NewSegment.StrokeGradient := S.StrokeGradient;
+      NewSegment.StrokeGradientOffset := S.StrokeGradientOffset;
       NewSegment.StartCap := S.StartCap;
       NewSegment.EndCap := S.EndCap;
       NewSegment.Wave := S.Wave;
+      S.CopyFillTo(NewSegment, NewPoint(S.FillStartId), NewPoint(S.FillEndId));
       AppendId(OldSegments, S.Id);
       AppendId(NewSegments, NewSegment.Id);
     End;
@@ -918,9 +1082,7 @@ Begin
         Boundary[J].SegmentId := Remap(Boundary[J].SegmentId, OldSegments, NewSegments);
       End;
       NewArea := ADestination.AddArea(Boundary, A.Fill, AvailableName(A));
-      If A.FillKind <> gfkSolid Then
-        NewArea.SetGradientFill(A.FillKind, NewPoint(A.FillStartId), NewPoint(A.FillEndId),
-          A.FillGradient);
+      A.CopyFillTo(NewArea, NewPoint(A.FillStartId), NewPoint(A.FillEndId));
     End;
   Result := ResultIds;
 End;
@@ -970,6 +1132,7 @@ Begin
     Result.FStartCap := gckRound;
     Result.FEndCap := gckRound;
     Result.FWave := GfxDefaultWave;
+    Result.FEdgeWidth := GfxDefaultEdgeWidth;
     SetLength(FSegments, SegmentCount + 1);
     FSegments[High(FSegments)] := Result;
   Except
@@ -1073,6 +1236,7 @@ Begin
     For I := 0 To High(ABoundary) Do
       Result.FBoundary[I] := ABoundary[I];
     Result.FFill := AFill;
+    Result.FEdgeWidth := GfxDefaultEdgeWidth;
     SetLength(FAreas, AreaCount + 1);
     FAreas[High(FAreas)] := Result;
   Except
@@ -1157,7 +1321,8 @@ Begin
   RequirePoint(APointId);
   Result := Nil;
   For I := 0 To High(FSegments) Do
-    If FSegments[I].UsesPoint(APointId) Then AppendId(Result, FSegments[I].Id);
+    If FSegments[I].UsesPoint(APointId) Or FSegments[I].UsesFillPoint(APointId) Then
+      AppendId(Result, FSegments[I].Id);
 End;
 
 Function TGfxLayer.IncidentAreas(APointId: TGfxId): TGfxIdArray;
@@ -1262,18 +1427,17 @@ Begin
       Result.FSegments[I].FStartCap := FSegments[I].FStartCap;
       Result.FSegments[I].FEndCap := FSegments[I].FEndCap;
       Result.FSegments[I].FStrokeGradient := Copy(FSegments[I].FStrokeGradient);
+      Result.FSegments[I].FStrokeGradientOffset := FSegments[I].FStrokeGradientOffset;
       Result.FSegments[I].FWave := FSegments[I].FWave;
+      FSegments[I].CopyFillTo(Result.FSegments[I], FSegments[I].FillStartId,
+        FSegments[I].FillEndId);
     End;
     SetLength(Result.FAreas, AreaCount);
     For I := 0 To High(FAreas) Do Begin
       Result.FAreas[I] := TGfxArea.Create(Result, FAreas[I].Id, FAreas[I].Name);
       Result.FAreas[I].FBoundary := Copy(FAreas[I].FBoundary, 0,
         FAreas[I].BoundaryCount);
-      Result.FAreas[I].FFill := FAreas[I].FFill;
-      Result.FAreas[I].FFillKind := FAreas[I].FFillKind;
-      Result.FAreas[I].FFillGradient := Copy(FAreas[I].FFillGradient);
-      Result.FAreas[I].FFillStartId := FAreas[I].FFillStartId;
-      Result.FAreas[I].FFillEndId := FAreas[I].FFillEndId;
+      FAreas[I].CopyFillTo(Result.FAreas[I], FAreas[I].FillStartId, FAreas[I].FillEndId);
     End;
   Except
     Result.Free;
@@ -1361,55 +1525,64 @@ Begin
   Result := True;
 End;
 
-Function TGfxDocument.ScaleGeometry(AFactor: Double): Boolean;
+Procedure TGfxLayer.CheckScale(AFactor: Double);
 Var
-  Layer: TGfxLayer;
+  Segment: TGfxSegment;
+Begin
+  If AFactor <= 1 Then Exit;
+  For Segment In FSegments Do Begin
+    If Segment.Wave.Amplitude * AFactor > 1 Then
+      Raise EGfxModelError.CreateFmt(
+        'Scaling would make the wave on "%s" exceed the image width.', [Segment.Name]);
+    If Segment.Stroke.Width >= MaxDouble / AFactor Then
+      Raise EGfxModelError.CreateFmt(
+        'Scaling would make the stroke on "%s" too wide.', [Segment.Name]);
+  End;
+End;
+
+Function TGfxLayer.ScaleGeometry(AFactor: Double; AClampToCanvas: Boolean): Boolean;
+Var
   P: TGfxPoint;
   Segment: TGfxSegment;
   Position: TGfxPosition;
   Stroke: TGfxStroke;
   Wave: TGfxWave;
 Begin
-  GfxRequireFinite(AFactor, 'Scale factor');
-  If AFactor <= 0 Then
-    Raise EGfxModelError.Create('Scale factor must be greater than zero.');
   Result := False;
   If AFactor = 1 Then Exit;
-
-  // Validate all lengths before changing any geometry.
-  If AFactor > 1 Then
-    For Layer In FLayers Do
-      For Segment In Layer.FSegments Do Begin
-        If Segment.Wave.Amplitude * AFactor > 1 Then
-          Raise EGfxModelError.CreateFmt(
-            'Scaling would make the wave on "%s" exceed the image width.', [Segment.Name]);
-        If Segment.Stroke.Width >= MaxDouble / AFactor Then
-          Raise EGfxModelError.CreateFmt(
-            'Scaling would make the stroke on "%s" too wide.', [Segment.Name]);
-      End;
-
-  For Layer In FLayers Do Begin
-    For P In Layer.FPoints Do Begin
-      Position := GfxClampPosition(GfxPosition(P.Position.X * AFactor, P.Position.Y * AFactor));
-      Result := Result Or (Position.X <> P.Position.X) Or (Position.Y <> P.Position.Y);
-      P.Position := Position;
-    End;
-    For Segment In Layer.FSegments Do Begin
-      Stroke := Segment.Stroke;
-      Wave := Segment.Wave;
-      Stroke.Width := Stroke.Width * AFactor;
-      Wave.Amplitude := Wave.Amplitude * AFactor;
-      Result := Result Or (Stroke.Width <> Segment.Stroke.Width) Or
-        (Wave.Amplitude <> Segment.Wave.Amplitude);
-      Segment.Stroke := Stroke;
-      Segment.Wave := Wave;
-    End;
+  For P In FPoints Do Begin
+    Position := GfxPosition(P.Position.X * AFactor, P.Position.Y * AFactor);
+    If AClampToCanvas Then Position := GfxClampPosition(Position);
+    Result := Result Or (Position.X <> P.Position.X) Or (Position.Y <> P.Position.Y);
+    P.FPosition := Position;
+  End;
+  For Segment In FSegments Do Begin
+    Stroke := Segment.Stroke;
+    Wave := Segment.Wave;
+    Stroke.Width := Stroke.Width * AFactor;
+    Wave.Amplitude := Wave.Amplitude * AFactor;
+    Result := Result Or (Stroke.Width <> Segment.Stroke.Width) Or
+      (Wave.Amplitude <> Segment.Wave.Amplitude);
+    Segment.Stroke := Stroke;
+    Segment.Wave := Wave;
   End;
 End;
 
-Function TGfxDocument.RotateGeometry(ADegrees: Double; AClampToCanvas: Boolean): Boolean;
+Function TGfxDocument.ScaleGeometry(AFactor: Double): Boolean;
 Var
   Layer: TGfxLayer;
+Begin
+  GfxRequireFinite(AFactor, 'Scale factor');
+  If AFactor <= 0 Then
+    Raise EGfxModelError.Create('Scale factor must be greater than zero.');
+  For Layer In FLayers Do Layer.CheckScale(AFactor);
+  Result := False;
+  For Layer In FLayers Do
+    If Layer.ScaleGeometry(AFactor, True) Then Result := True;
+End;
+
+Function TGfxLayer.RotateGeometry(ADegrees: Double; AClampToCanvas: Boolean): Boolean;
+Var
   P: TGfxPoint;
   Rotation: TMatrix2x2;
   V: TVector2;
@@ -1422,14 +1595,34 @@ Begin
 
   // The library matrix turns clockwise when applied to a Y-up vector.
   Rotation := CalculateRotationMatrix(-ADegrees);
+  For P In FPoints Do Begin
+    V := Rotation * V2(P.Position.X, P.Position.Y);
+    Position := GfxPosition(V.X, V.Y);
+    If AClampToCanvas Then Position := GfxClampPosition(Position);
+    Result := Result Or (Position.X <> P.Position.X) Or (Position.Y <> P.Position.Y);
+    P.FPosition := Position;
+  End;
+End;
+
+Function TGfxDocument.RotateGeometry(ADegrees: Double; AClampToCanvas: Boolean): Boolean;
+Var
+  Layer: TGfxLayer;
+Begin
+  Result := False;
   For Layer In FLayers Do
-    For P In Layer.FPoints Do Begin
-      V := Rotation * V2(P.Position.X, P.Position.Y);
-      Position := GfxPosition(V.X, V.Y);
-      If AClampToCanvas Then Position := GfxClampPosition(Position);
-      Result := Result Or (Position.X <> P.Position.X) Or (Position.Y <> P.Position.Y);
-      P.FPosition := Position;
-    End;
+    If Layer.RotateGeometry(ADegrees, AClampToCanvas) Then Result := True;
+End;
+
+Procedure TGfxLayer.TransformAnimationGeometry(AScale, ARotation: Double);
+Begin
+  GfxRequireFinite(AScale, 'Scale factor');
+  GfxRequireFinite(ARotation, 'Rotation angle');
+  If (AScale <= 0) Or (AScale > GfxMaxAnimationScale) Then
+    Raise EGfxModelError.CreateFmt('Combined scale must be greater than zero and at most %d.',
+      [GfxMaxAnimationScale]);
+  CheckScale(AScale);
+  ScaleGeometry(AScale, False);
+  RotateGeometry(ARotation, False);
 End;
 
 Function TGfxDocument.AllocateId: TGfxId;

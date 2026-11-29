@@ -23,6 +23,9 @@ uses
   Classes, SysUtils, Forms, Controls, Graphics, ExtCtrls, StdCtrls, Spin, ugfxtypes;
 
 type
+  TGfxPaintPreview = procedure(const AColor: TGfxColor; const AStops: TGfxGradient;
+    AKind: TGfxFillKind) of object;
+
   TForm2 = class(TForm)
     ModeLabel, StopLabel, PositionLabel, DirectionLabel: TLabel;
     ModeCombo: TComboBox;
@@ -31,6 +34,7 @@ type
     PositionEdit: TSpinEdit;
     AddButton, RemoveButton, ColorButton, OKButton, CancelButton: TButton;
     CopyButton, PasteButton, ReverseButton: TButton;
+    PreviewTimer: TTimer;
     procedure ModeChange(Sender: TObject);
     procedure SelectionChange(Sender: TObject; User: Boolean);
     procedure PositionChange(Sender: TObject);
@@ -47,6 +51,7 @@ type
     procedure CopyClick(Sender: TObject);
     procedure PasteClick(Sender: TObject);
     procedure ReverseClick(Sender: TObject);
+    procedure PreviewTimerTick(Sender: TObject);
   private
     FSolid: TGfxColor;
     FStops: TGfxGradient;
@@ -55,6 +60,8 @@ type
     FUpdating: Boolean;
     FDraggingStop: Boolean;
     FDragOffset: Integer;
+    FPreviewPaint: TGfxPaintPreview;
+    procedure SchedulePreview;
     procedure UpdateControls(AIndex: Integer);
     procedure UpdateSelection;
     procedure MoveStop(APercent: Integer);
@@ -62,12 +69,12 @@ type
     function HitHandle(X: Integer): Integer;
     function WidestGap: Integer;
     function EditColors(var AColor: TGfxColor; var AStops: TGfxGradient;
-      var AModeIndex: Integer): Boolean;
+      var AModeIndex: Integer; APreview: TGfxPaintPreview): Boolean;
   public
     function EditStroke(var AColor: TGfxColor; var AStops: TGfxGradient;
-      AKind: TGfxSegmentKind): Boolean;
+      AKind: TGfxSegmentKind; APreview: TGfxPaintPreview): Boolean;
     function EditFill(var AColor: TGfxColor; var AStops: TGfxGradient;
-      var AKind: TGfxFillKind): Boolean;
+      var AKind: TGfxFillKind; APreview: TGfxPaintPreview): Boolean;
   end;
 
 var
@@ -92,38 +99,41 @@ begin
 end;
 
 function TForm2.EditStroke(var AColor: TGfxColor; var AStops: TGfxGradient;
-  AKind: TGfxSegmentKind): Boolean;
+  AKind: TGfxSegmentKind; APreview: TGfxPaintPreview): Boolean;
 var
   ModeIndex: Integer;
 begin
   FAreaFill := False;
   Caption := 'Stroke color and gradient';
   ModeLabel.Caption := 'Stroke mode';
-  if ModeCombo.Items.Count > 2 then ModeCombo.Items.Delete(2);
+  while ModeCombo.Items.Count > 2 do ModeCombo.Items.Delete(ModeCombo.Items.Count - 1);
   ModeCombo.Items[1] := 'Across stroke width';
   if AKind = gskCircle then DirectionLabel.Caption := '0%: outside    100%: inside'
   else DirectionLabel.Caption := 'Looking from start to end: 0% right, 100% left';
   ModeIndex := Ord(Length(AStops) > 0);
-  Result := EditColors(AColor, AStops, ModeIndex);
+  Result := EditColors(AColor, AStops, ModeIndex, APreview);
 end;
 
 function TForm2.EditFill(var AColor: TGfxColor; var AStops: TGfxGradient;
-  var AKind: TGfxFillKind): Boolean;
+  var AKind: TGfxFillKind; APreview: TGfxPaintPreview): Boolean;
 var
   ModeIndex: Integer;
 begin
   FAreaFill := True;
-  Caption := 'Area fill color and gradient';
+  Caption := 'Fill color and gradient';
   ModeLabel.Caption := 'Fill mode';
   ModeCombo.Items[1] := 'Linear gradient';
-  if ModeCombo.Items.Count = 2 then ModeCombo.Items.Add('Radial gradient');
+  if ModeCombo.Items.Count = 2 then begin
+    ModeCombo.Items.Add('Radial gradient');
+    ModeCombo.Items.Add('Edge-distance gradient');
+  end;
   ModeIndex := Ord(AKind);
-  Result := EditColors(AColor, AStops, ModeIndex);
+  Result := EditColors(AColor, AStops, ModeIndex, APreview);
   if Result then AKind := TGfxFillKind(ModeIndex);
 end;
 
 function TForm2.EditColors(var AColor: TGfxColor; var AStops: TGfxGradient;
-  var AModeIndex: Integer): Boolean;
+  var AModeIndex: Integer; APreview: TGfxPaintPreview): Boolean;
 begin
   FSolid := AColor;
   FStops := Copy(AStops);
@@ -136,6 +146,7 @@ begin
   end;
   ModeCombo.ItemIndex := AModeIndex;
   UpdateControls(0);
+  FPreviewPaint := APreview;
   try
     Result := ShowModal = mrOK;
     if Result then begin
@@ -145,10 +156,25 @@ begin
       else AStops := Copy(FStops);
     end;
   finally
+    PreviewTimer.Enabled := False;
+    FPreviewPaint := nil;
     FDraggingStop := False;
     if GetCaptureControl = StopHandles then SetCaptureControl(nil);
     FStops := nil;
   end;
+end;
+
+procedure TForm2.SchedulePreview;
+begin
+  if Assigned(FPreviewPaint) then PreviewTimer.Enabled := True;
+end;
+
+procedure TForm2.PreviewTimerTick(Sender: TObject);
+begin
+  PreviewTimer.Enabled := False;
+  if not Assigned(FPreviewPaint) then Exit;
+  if ModeCombo.ItemIndex = 0 then FPreviewPaint(FSolid, nil, gfkSolid)
+  else FPreviewPaint(FSolid, FStops, TGfxFillKind(ModeCombo.ItemIndex));
 end;
 
 function TForm2.WidestGap: Integer;
@@ -186,6 +212,7 @@ begin
     FUpdating := False;
   end;
   UpdateSelection;
+  SchedulePreview;
 end;
 
 procedure TForm2.UpdateSelection;
@@ -197,10 +224,11 @@ begin
   try
     IsGradient := ModeCombo.ItemIndex > 0;
     if FAreaFill then begin
-      if ModeCombo.ItemIndex = Ord(gfkRadial) then
-        DirectionLabel.Caption := '0%: center point    100%: radius point'
-      else
-        DirectionLabel.Caption := '0%: start point    100%: end point';
+      case ModeCombo.ItemIndex of
+        Ord(gfkLinear): DirectionLabel.Caption := '0%: start point    100%: end point';
+        Ord(gfkRadial): DirectionLabel.Caption := '0%: center point    100%: radius point';
+        Ord(gfkEdge): DirectionLabel.Caption := '0%: contour    100%: edge width';
+      end;
     end;
     AIndex := StopList.ItemIndex;
     IsInterior := IsGradient and (AIndex > 0) and (AIndex < High(FStops));
@@ -265,6 +293,7 @@ begin
   finally
     FUpdating := False;
   end;
+  SchedulePreview;
 end;
 
 function TForm2.HandleX(APercent: Integer): Integer;

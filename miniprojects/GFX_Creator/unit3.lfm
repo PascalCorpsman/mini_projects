@@ -96,6 +96,26 @@ object Form3: TForm3
         TabOrder = 4
         OnClick = ClearKeyframesClick
       end
+      object MoveKeyframeUpButton: TButton
+        Left = 240
+        Height = 30
+        Top = 48
+        Width = 50
+        Caption = 'Up'
+        Enabled = False
+        TabOrder = 5
+        OnClick = MoveKeyframeUpClick
+      end
+      object MoveKeyframeDownButton: TButton
+        Left = 296
+        Height = 30
+        Top = 48
+        Width = 58
+        Caption = 'Down'
+        Enabled = False
+        TabOrder = 6
+        OnClick = MoveKeyframeDownClick
+      end
     end
     object KeyframeGrid: TStringGrid
       Left = 0
@@ -107,22 +127,26 @@ object Form3: TForm3
       Columns = <
         item
           ButtonStyle = cbsEllipsis
-          Title.Caption = 'Target property'
+          Title.Caption = 'Target property (sort)'
           Width = 214
         end
         item
-          Title.Caption = 'Frame'
-          Width = 57
+          Title.Caption = 'Frame (sort)'
+          Width = 90
         end
         item
-          Title.Caption = 'Value'
+          Title.Caption = 'Value (sort)'
           Width = 90
         end>
       FixedCols = 0
-      OnButtonClick = TargetCellButtonClick
       Options = [goFixedVertLine, goFixedHorzLine, goVertLine, goHorzLine, goColSizing, goColMoving, goEditing, goTabs, goAlwaysShowEditor, goThumbTracking]
       RowCount = 2
       TabOrder = 1
+      OnButtonClick = TargetCellButtonClick
+      OnHeaderClick = KeyframeHeaderClick
+      OnSelectEditor = KeyframeSelectEditor
+      OnSelection = KeyframeSelection
+      OnSetEditText = KeyframeEdit
     end
     object EditorFooter: TPanel
       Left = 0
@@ -134,20 +158,22 @@ object Form3: TForm3
       ClientHeight = 94
       ClientWidth = 458
       TabOrder = 2
-      object PrototypeLabel: TLabel
+      object AnimationStatus: TLabel
         Left = 0
-        Height = 32
+        Height = 16
         Top = 4
         Width = 458
         Align = alTop
         BorderSpacing.Top = 4
-        Caption = 'Demo: one full turn, ending on the first frame of the next loop. Keyframe edits are saved but not evaluated yet.'
+        Caption = 'X/Y: -0.5 to 0.5; widths and amplitudes: pixels; angles: degrees.'
+        ParentShowHint = False
+        ShowHint = True
         WordWrap = True
       end
       object SaveAsButton: TButton
-        Left = 188
+        Left = 185
         Height = 30
-        Top = 59
+        Top = 32
         Width = 132
         Anchors = [akRight, akBottom]
         Caption = 'Save As...'
@@ -155,22 +181,48 @@ object Form3: TForm3
         OnClick = SaveAsClick
       end
       object ExportButton: TButton
-        Left = 326
+        Left = 323
         Height = 30
-        Top = 59
+        Top = 32
         Width = 132
         Anchors = [akRight, akBottom]
         Caption = 'Export sheet...'
         TabOrder = 1
         OnClick = ExportClick
       end
-      object SpriteSheetSaveDialog: TSaveDialog
-        Title = 'Export sprite sheet'
-        DefaultExt = '.png'
-        Filter = 'PNG image (*.png)|*.png'
-        Options = [ofHideReadOnly, ofPathMustExist, ofEnableSizing]
-        Left = 320
-        Top = 144
+      object AutoscrollButton: TButton
+        Left = 0
+        Height = 30
+        Top = 63
+        Width = 98
+        Caption = 'Autoscroll'
+        TabOrder = 2
+        OnClick = Button1Click
+      end
+      object AutoscrollDelayEdit: TEdit
+        Left = 104
+        Height = 30
+        Top = 63
+        Width = 80
+        NumbersOnly = True
+        TabOrder = 3
+        Text = '100'
+      end
+      object AutoscrollDelayLabel: TLabel
+        Left = 192
+        Height = 16
+        Top = 72
+        Width = 24
+        Caption = '[ms]'
+        FocusControl = AutoscrollDelayEdit
+      end
+      object AutoscrollLoopCheckBox: TCheckBox
+        Left = 232
+        Height = 24
+        Top = 66
+        Width = 62
+        Caption = 'Loop'
+        TabOrder = 4
       end
     end
   end
@@ -255,5 +307,27 @@ object Form3: TForm3
         OnPaint = SheetPreviewPaint
       end
     end
+  end
+  object SpriteSheetSaveDialog: TSaveDialog
+    Title = 'Export sprite sheet'
+    DefaultExt = '.png'
+    Filter = 'PNG image (*.png)|*.png'
+    Options = [ofHideReadOnly, ofPathMustExist, ofEnableSizing]
+    Left = 320
+    Top = 144
+  end
+  object PreviewTimer: TTimer
+    Enabled = False
+    Interval = 250
+    OnTimer = PreviewTimerTick
+    Left = 16
+    Top = 16
+  end
+  object Autoscroll_timer: TTimer
+    Enabled = False
+    Interval = 100
+    OnTimer = AutoscrollTick
+    Left = 96
+    Top = 384
   end
 end

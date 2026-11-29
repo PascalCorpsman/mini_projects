@@ -66,7 +66,7 @@ Const
   GfxMaxWaveCycles = 64;
 
 Type
-  TGfxFillKind = (gfkSolid, gfkLinear, gfkRadial);
+  TGfxFillKind = (gfkSolid, gfkLinear, gfkRadial, gfkEdge);
   TGfxFill = Record
     Color: TGfxColor;
   End;
@@ -94,7 +94,8 @@ Function GfxColor(AR, AG, AB, AA: Byte): TGfxColor;
 Function GfxSameColor(Const A, B: TGfxColor): Boolean;
 Procedure GfxValidateGradient(Const AStops: TGfxGradient);
 Function GfxSameGradient(Const A, B: TGfxGradient): Boolean;
-Function GfxGradientColor(Const AStops: TGfxGradient; APercent: Double): TGfxColor;
+Function GfxGradientColor(Const AStops: TGfxGradient; APercent: Double;
+  AOffset: Double = 0): TGfxColor;
 Function GfxBoundaryEdge(AKind: TGfxSegmentKind; APointA, APointB: TGfxId;
   AControlPoint: TGfxId = GfxNoId; AReversed: Boolean = False): TGfxBoundaryEdge;
 Function GfxEdgeStartId(Const AEdge: TGfxBoundaryEdge): TGfxId;
@@ -102,6 +103,7 @@ Procedure GfxRequireFinite(AValue: Double; Const AField: String);
 Function GfxClampPosition(Const APosition: TGfxPosition): TGfxPosition;
 Function GfxNormalizeStroke(Const AStroke: TGfxStroke): TGfxStroke;
 Procedure GfxValidateWave(Const AWave: TGfxWave);
+Procedure GfxValidateEdgeWidth(AWidth: Double);
 Function GfxSameWave(Const A, B: TGfxWave): Boolean;
 
 Implementation
@@ -138,12 +140,19 @@ Begin
   Result := True;
 End;
 
-Function GfxGradientColor(Const AStops: TGfxGradient; APercent: Double): TGfxColor;
+Function GfxGradientColor(Const AStops: TGfxGradient; APercent: Double;
+  AOffset: Double): TGfxColor;
 Var
   L, R, M: Integer;
   T, WeightA, WeightB, Alpha: Double;
   A, B: TGfxColor;
 Begin
+  If AOffset <> 0 Then Begin
+    // One period follows the stops forward and then backward.
+    APercent := FMod(EnsureRange(APercent, 0.0, 100.0) + 2 * AOffset, 200);
+    If APercent < 0 Then APercent := APercent + 200;
+    If APercent > 100 Then APercent := 200 - APercent;
+  End;
   If APercent <= 0 Then Exit(AStops[0].Color);
   If APercent >= 100 Then Exit(AStops[High(AStops)].Color);
   L := 0;
@@ -177,6 +186,13 @@ Begin
     Raise EGfxModelError.Create('Wave phase must be between -360 and 360 degrees.');
   If (AWave.Cycles < 1) Or (AWave.Cycles > GfxMaxWaveCycles) Then
     Raise EGfxModelError.CreateFmt('Wave cycles must be between 1 and %d.', [GfxMaxWaveCycles]);
+End;
+
+Procedure GfxValidateEdgeWidth(AWidth: Double);
+Begin
+  GfxRequireFinite(AWidth, 'Edge width');
+  If (AWidth <= 0) Or (AWidth > 1) Then
+    Raise EGfxModelError.Create('Edge width must be positive and no greater than the image width.');
 End;
 
 Function GfxSameWave(Const A, B: TGfxWave): Boolean;

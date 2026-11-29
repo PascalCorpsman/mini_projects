@@ -3,6 +3,7 @@ object Form1: TForm1
   Height = 580
   Top = 108
   Width = 800
+  AllowDropFiles = True
   Caption = 'Form1'
   ClientHeight = 580
   ClientWidth = 800
@@ -14,6 +15,7 @@ object Form1: TForm1
   OnCreate = FormCreate
   OnDeactivate = FormDeactivate
   OnDestroy = FormDestroy
+  OnDropFiles = FormDropFiles
   OnKeyDown = FormKeyDown
   object BackGround_ComboBox: TComboBox
     Left = 648
@@ -174,6 +176,7 @@ object Form1: TForm1
             FixedCols = 0
             Options = [goFixedVertLine, goFixedHorzLine, goVertLine, goHorzLine, goEditing, goAlwaysShowEditor, goSmoothScroll]
             TabOrder = 0
+            OnContextPopup = InspectorContextPopup
             OnDrawCell = InspectorDrawCell
             OnButtonClick = InspectorButtonClick
             OnMouseLeave = InspectorMouseLeave
@@ -299,6 +302,16 @@ object Form1: TForm1
       OnClick = SegmentCapClick
     end
   end
+  object InspectorColorMenu: TPopupMenu
+    object CopyColorMenuItem: TMenuItem
+      Caption = 'Copy color'
+      OnClick = InspectorColorClick
+    end
+    object PasteColorMenuItem: TMenuItem
+      Caption = 'Paste as solid color'
+      OnClick = InspectorColorClick
+    end
+  end
   object AreaPointMenu: TPopupMenu
     Left = 232
     Top = 248
@@ -402,6 +415,14 @@ object Form1: TForm1
         Caption = 'Delete'
         ShortCut = 46
         OnClick = DeleteSelectionClick
+      end
+      object MirrorPointsMenuItem: TMenuItem
+        Caption = 'Mirror Points...'
+        OnClick = ReflectPointsClick
+      end
+      object ReflectPointsMenuItem: TMenuItem
+        Caption = 'Rotate Copies 180 Degrees...'
+        OnClick = ReflectPointsClick
       end
       object FormulaPointsMenuItem: TMenuItem
         Caption = 'Formula points...'
