@@ -1690,7 +1690,7 @@ Var
   SumR, SumG, SumB, PixelCount: QWord;
   Color: TFPColor;
 Begin
-  If (Dest = nil) Or (Source = nil) Then
+  If (Dest = Nil) Or (Source = Nil) Then
     Raise EArgumentException.Create('DownsampleOpaque requires two bitmaps');
   If Factor <= 0 Then
     Raise EArgumentException.Create('DownsampleOpaque requires a positive factor');
@@ -1741,7 +1741,7 @@ Var
   Alpha, SumAlpha, SumR, SumG, SumB, PixelCount: QWord;
   Color: TFPColor;
 Begin
-  If (Dest = nil) Or (Source = nil) Or (Mask = nil) Then
+  If (Dest = Nil) Or (Source = Nil) Or (Mask = Nil) Then
     Raise EArgumentException.Create('DownsampleMasked requires three bitmaps');
   If Factor <= 0 Then
     Raise EArgumentException.Create('DownsampleMasked requires a positive factor');
@@ -1802,10 +1802,10 @@ Var
   SourceColor, DestColor, BackgroundColor: TFPColor;
   Alpha, InverseAlpha: QWord;
 Begin
-  If (Dest = nil) Or (Dest.Width = 0) Or (Dest.Height = 0) Then
+  If (Dest = Nil) Or (Dest.Width = 0) Or (Dest.Height = 0) Then
     Raise EArgumentException.Create('ComposeBitmapLayers requires a nonempty destination');
   For I := 0 To High(Layers) Do
-    If (Layers[I].Bitmap = nil) Or (Layers[I].Bitmap = Dest) Then
+    If (Layers[I].Bitmap = Nil) Or (Layers[I].Bitmap = Dest) Then
       Raise EArgumentException.Create('ComposeBitmapLayers requires nonnil, separate layers');
   DestImage := Dest.CreateIntfImage;
   Try

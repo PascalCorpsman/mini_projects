@@ -13,157 +13,163 @@
 (*                                                                            *)
 (******************************************************************************)
 
-unit ugfxtransformdialog;
+Unit ugfxtransformdialog;
 
-{$mode objfpc}{$H+}
+{$MODE objfpc}{$H+}
 
-interface
+Interface
 
-uses
+Uses
   Classes, Forms, StdCtrls, ExtCtrls, ComCtrls, Graphics, ugfxmodel, ugfxraster;
 
-type
-  TGfxTransformDialog = class(TForm)
+Type
+  TGfxTransformDialog = Class(TForm)
     ApplyButton: TButton;
     CancelButton: TButton;
     Preview: TImage;
     TransformSlider: TTrackBar;
     ValueLabel: TLabel;
     StatusLabel: TLabel;
-    procedure TransformChange(Sender: TObject);
+    Procedure TransformChange(Sender: TObject);
   private
     FDocument: TGfxDocument;
     FScale: Boolean;
     FBackground: Integer;
     FMaxCoordinate: Double;
-    function TransformValue: Double;
+    Function TransformValue: Double;
   public
-    class function ChooseTransform(AOwner: TComponent; ADocument: TGfxDocument;
-      AScale: Boolean; ABackground: Integer; out AValue: Double): Boolean;
-  end;
+    Class Function ChooseTransform(AOwner: TComponent; ADocument: TGfxDocument;
+      AScale: Boolean; ABackground: Integer; Out AValue: Double): Boolean;
+  End;
 
-procedure LoadGfxPreviewBitmap(ABitmap: TBitmap; ASize, ABackground: Integer;
-  const APixels: TGfxPixels);
+Procedure LoadGfxPreviewBitmap(ABitmap: TBitmap; ASize, ABackground: Integer;
+  Const APixels: TGfxPixels);
 
-implementation
+Implementation
 
-uses
+Uses
   SysUtils, Math, Controls, IntfGraphics, FPImage, ugfxtypes;
 
 {$R *.lfm}
 
-procedure LoadGfxPreviewBitmap(ABitmap: TBitmap; ASize, ABackground: Integer;
-  const APixels: TGfxPixels);
-var
+Procedure LoadGfxPreviewBitmap(ABitmap: TBitmap; ASize, ABackground: Integer;
+  Const APixels: TGfxPixels);
+Var
   Image: TLazIntfImage;
   Pixel: TGfxColor;
   X, Y, Gray, Background: Integer;
 
-  function Blend(Channel: Byte): Byte;
-  begin
-    Result := (Channel * Pixel.A + Background + 127) div 255;
-  end;
+  Function Blend(Channel: Byte): Byte;
+  Begin
+    Result := (Channel * Pixel.A + Background + 127) Div 255;
+  End;
 
-begin
+Begin
   ABitmap.PixelFormat := pf24bit;
   ABitmap.SetSize(ASize, ASize);
   Image := ABitmap.CreateIntfImage;
-  try
-    for Y := 0 to ASize - 1 do
-      for X := 0 to ASize - 1 do begin
-        case ABackground of
+  Try
+    For Y := 0 To ASize - 1 Do
+      For X := 0 To ASize - 1 Do Begin
+        Case ABackground Of
           1: Gray := 245;
           2: Gray := 48;
-        else
-          if Odd((X div 8) + (Y div 8)) then Gray := 192 else Gray := 232;
-        end;
+        Else
+          If Odd((X Div 8) + (Y Div 8)) Then
+            Gray := 192
+          Else
+            Gray := 232;
+        End;
         Pixel := APixels[Y * ASize + X];
         Background := Gray * (255 - Pixel.A);
         Image.Colors[X, Y] := FPColor(257 * Blend(Pixel.R),
           257 * Blend(Pixel.G), 257 * Blend(Pixel.B), 65535);
-      end;
+      End;
     ABitmap.LoadFromIntfImage(Image);
-  finally
+  Finally
     Image.Free;
-  end;
-end;
+  End;
+End;
 
-class function TGfxTransformDialog.ChooseTransform(AOwner: TComponent;
-  ADocument: TGfxDocument; AScale: Boolean; ABackground: Integer; out AValue: Double): Boolean;
-var
+Class Function TGfxTransformDialog.ChooseTransform(AOwner: TComponent;
+  ADocument: TGfxDocument; AScale: Boolean; ABackground: Integer; Out AValue: Double): Boolean;
+Var
   Dialog: TGfxTransformDialog;
   PointPosition: TGfxPosition;
   I, J: Integer;
-begin
+Begin
   Dialog := TGfxTransformDialog.Create(AOwner);
-  try
+  Try
     Dialog.FScale := AScale;
     Dialog.FBackground := ABackground;
-    if AScale then begin
+    If AScale Then Begin
       Dialog.Caption := 'Scale all geometry';
       Dialog.TransformSlider.SetParams(100, 10, 200);
-      for I := 0 to ADocument.LayerCount - 1 do
-        for J := 0 to ADocument.Layers[I].PointCount - 1 do begin
+      For I := 0 To ADocument.LayerCount - 1 Do
+        For J := 0 To ADocument.Layers[I].PointCount - 1 Do Begin
           PointPosition := ADocument.Layers[I].Points[J].Position;
           Dialog.FMaxCoordinate := Max(Dialog.FMaxCoordinate,
             Max(Abs(PointPosition.X), Abs(PointPosition.Y)));
-        end;
-    end
-    else begin
+        End;
+    End
+    Else Begin
       Dialog.Caption := 'Rotate all geometry';
       Dialog.TransformSlider.SetParams(0, 0, 360);
-    end;
+    End;
     Dialog.FDocument := ADocument;
-    Dialog.TransformChange(nil);
+    Dialog.TransformChange(Nil);
     Result := Dialog.ShowModal = mrOk;
-    if Result then AValue := Dialog.TransformValue;
-  finally
+    If Result Then AValue := Dialog.TransformValue;
+  Finally
     Dialog.Free;
-  end;
-end;
+  End;
+End;
 
-function TGfxTransformDialog.TransformValue: Double;
-begin
+Function TGfxTransformDialog.TransformValue: Double;
+Begin
   Result := TransformSlider.Position;
-  if FScale then Result := Result / 100;
-end;
+  If FScale Then Result := Result / 100;
+End;
 
-procedure TGfxTransformDialog.TransformChange(Sender: TObject);
-const
+Procedure TGfxTransformDialog.TransformChange(Sender: TObject);
+Const
   MaxPreviewSize = 128;
-var
+Var
   Candidate: TGfxDocument;
   Value: Double;
-begin
-  if FDocument = nil then Exit;
+Begin
+  If FDocument = Nil Then Exit;
   Value := TransformValue;
   StatusLabel.Caption := '';
-  if FScale then begin
+  If FScale Then Begin
     ValueLabel.Caption := 'Scale factor: ' + FormatFloat('0.00', Value);
-    if FMaxCoordinate * Value > 0.5 then
+    If FMaxCoordinate * Value > 0.5 Then
       StatusLabel.Caption := 'Some points are clamped to the canvas edge.';
-  end
-  else
+  End
+  Else
     ValueLabel.Caption := Format('Angle: %d degrees counterclockwise', [TransformSlider.Position]);
   Candidate := FDocument.Clone;
-  try
-    try
-      if FScale then Candidate.ScaleGeometry(Value)
-      else Candidate.RotateGeometry(Value);
+  Try
+    Try
+      If FScale Then
+        Candidate.ScaleGeometry(Value)
+      Else
+        Candidate.RotateGeometry(Value);
       ApplyButton.Enabled := True;
-    except
-      on E: EGfxModelError do begin
+    Except
+      On E: EGfxModelError Do Begin
         StatusLabel.Caption := E.Message;
         ApplyButton.Enabled := False;
-      end;
-    end;
+      End;
+    End;
     Candidate.ImageSize := Min(Candidate.ImageSize, MaxPreviewSize);
     LoadGfxPreviewBitmap(Preview.Picture.Bitmap, Candidate.ImageSize, FBackground,
       RenderGfxDocument(Candidate));
     Preview.Invalidate;
-  finally
+  Finally
     Candidate.Free;
-  end;
-end;
+  End;
+End;
 
-end.
+End.
+

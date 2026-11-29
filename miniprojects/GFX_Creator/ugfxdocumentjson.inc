@@ -13,87 +13,87 @@
 (*                                                                            *)
 (******************************************************************************)
 
-const
+Const
   GfxJSONVersion = 6;
-  CounterKeys: array[TGfxNameKind] of String = ('layer', 'point', 'segment', 'area');
-  SegmentKeys: array[TGfxSegmentKind] of String = ('line', 'arc', 'circle', 'bezier');
-  AntialiasingKeys: array[TGfxAntialiasing] of String = ('none', '2x2', '4x4', '8x8');
-  BooleanTokens: array[Boolean] of String = ('false', 'true');
+  CounterKeys: Array[TGfxNameKind] Of String = ('layer', 'point', 'segment', 'area');
+  SegmentKeys: Array[TGfxSegmentKind] Of String = ('line', 'arc', 'circle', 'bezier');
+  AntialiasingKeys: Array[TGfxAntialiasing] Of String = ('none', '2x2', '4x4', '8x8');
+  BooleanTokens: Array[Boolean] Of String = ('false', 'true');
 
-function JSONNumberFormat: TFormatSettings;
-begin
+Function JSONNumberFormat: TFormatSettings;
+Begin
   Result := DefaultFormatSettings;
   Result.DecimalSeparator := '.';
   Result.ThousandSeparator := #0;
-end;
+End;
 
-procedure AddJSONValue(ANode: TJSONNode; const AKey, AValue: String;
+Procedure AddJSONValue(ANode: TJSONNode; Const AKey, AValue: String;
   AIsString: Boolean = False);
-begin
+Begin
   ANode.AddObj(TJSONValue.Create(AKey, AValue, AIsString));
-end;
+End;
 
-procedure AddJSONInteger(ANode: TJSONNode; const AKey: String; AValue: Int64);
-begin
+Procedure AddJSONInteger(ANode: TJSONNode; Const AKey: String; AValue: Int64);
+Begin
   AddJSONValue(ANode, AKey, IntToStr(AValue));
-end;
+End;
 
-procedure AddJSONDouble(ANode: TJSONNode; const AKey: String; AValue: Double);
-begin
+Procedure AddJSONDouble(ANode: TJSONNode; Const AKey: String; AValue: Double);
+Begin
   AddJSONValue(ANode, AKey, FloatToStrF(AValue, ffGeneral, 17, 0,
     JSONNumberFormat));
-end;
+End;
 
-procedure AddJSONColor(ANode: TJSONNode; const AKey: String; const AColor: TGfxColor);
-begin
+Procedure AddJSONColor(ANode: TJSONNode; Const AKey: String; Const AColor: TGfxColor);
+Begin
   AddJSONValue(ANode, AKey, '#' + IntToHex(AColor.R, 2) + IntToHex(AColor.G, 2) +
     IntToHex(AColor.B, 2) + IntToHex(AColor.A, 2), True);
-end;
+End;
 
-function AddJSONArray(ANode: TJSONNode; const AKey: String): TJSONArray;
-begin
+Function AddJSONArray(ANode: TJSONNode; Const AKey: String): TJSONArray;
+Begin
   Result := TJSONArray.Create;
   ANode.AddObj(TJSONNodeObj.Create(AKey, Result));
-end;
+End;
 
-function AddJSONItem(AArray: TJSONArray): TJSONNode;
-begin
+Function AddJSONItem(AArray: TJSONArray): TJSONNode;
+Begin
   Result := TJSONNode.Create;
   AArray.AddObj(Result);
-end;
+End;
 
-procedure WriteJSONIdentity(ANode: TJSONNode; AObject: TGfxObject);
-begin
+Procedure WriteJSONIdentity(ANode: TJSONNode; AObject: TGfxObject);
+Begin
   AddJSONInteger(ANode, 'id', AObject.Id);
   AddJSONValue(ANode, 'name', AObject.Name, True);
-end;
+End;
 
-procedure WriteJSONGeometry(ANode: TJSONNode; AKind: TGfxSegmentKind;
+Procedure WriteJSONGeometry(ANode: TJSONNode; AKind: TGfxSegmentKind;
   APointA, APointB, AControlPoint: TGfxId);
-begin
+Begin
   AddJSONValue(ANode, 'kind', SegmentKeys[AKind], True);
   AddJSONInteger(ANode, 'pointA', APointA);
   AddJSONInteger(ANode, 'pointB', APointB);
-  if AKind in [gskArc, gskBezier] then AddJSONInteger(ANode, 'controlPoint', AControlPoint);
-end;
+  If AKind In [gskArc, gskBezier] Then AddJSONInteger(ANode, 'controlPoint', AControlPoint);
+End;
 
-procedure WriteJSONGradient(ANode: TJSONNode; const AKey: String;
-  const AGradient: TGfxGradient);
-var
+Procedure WriteJSONGradient(ANode: TJSONNode; Const AKey: String;
+  Const AGradient: TGfxGradient);
+Var
   Stops: TJSONArray;
   StopNode: TJSONNode;
   Stop: TGfxGradientStop;
-begin
+Begin
   Stops := AddJSONArray(ANode, AKey);
-  for Stop in AGradient do begin
+  For Stop In AGradient Do Begin
     StopNode := AddJSONItem(Stops);
     AddJSONInteger(StopNode, 'percent', Stop.Percent);
     AddJSONColor(StopNode, 'color', Stop.Color);
-  end;
-end;
+  End;
+End;
 
-procedure WriteJSONLayer(ANode: TJSONNode; ALayer: TGfxLayer);
-var
+Procedure WriteJSONLayer(ANode: TJSONNode; ALayer: TGfxLayer);
+Var
   Items, Boundary: TJSONArray;
   Item, Edge, WaveNode, FillNode: TJSONNode;
   I, J: Integer;
@@ -103,33 +103,33 @@ var
   Geometry: TGfxBoundaryEdge;
   Wave: TGfxWave;
   Gradient: TGfxGradient;
-begin
+Begin
   AddJSONValue(ANode, 'name', ALayer.Name, True);
   AddJSONValue(ANode, 'visible', BooleanTokens[ALayer.Visible]);
   AddJSONValue(ANode, 'antialiasing', AntialiasingKeys[ALayer.Antialiasing], True);
   Items := AddJSONArray(ANode, 'points');
-  for I := 0 to ALayer.PointCount - 1 do begin
+  For I := 0 To ALayer.PointCount - 1 Do Begin
     Point := ALayer.Points[I];
     Item := AddJSONItem(Items);
     WriteJSONIdentity(Item, Point);
     AddJSONDouble(Item, 'x', Point.Position.X);
     AddJSONDouble(Item, 'y', Point.Position.Y);
-  end;
+  End;
   Items := AddJSONArray(ANode, 'segments');
-  for I := 0 to ALayer.SegmentCount - 1 do begin
+  For I := 0 To ALayer.SegmentCount - 1 Do Begin
     Segment := ALayer.Segments[I];
     Item := AddJSONItem(Items);
     WriteJSONIdentity(Item, Segment);
     WriteJSONGeometry(Item, Segment.Kind, Segment.PointAId, Segment.PointBId,
       Segment.ControlPointId);
-    if Segment.Kind = gskBezier then
+    If Segment.Kind = gskBezier Then
       AddJSONInteger(Item, 'controlPoint2', Segment.ControlPoint2Id);
     AddJSONDouble(Item, 'strokeWidth', Segment.Stroke.Width);
     AddJSONColor(Item, 'strokeColor', Segment.Stroke.Color);
     Gradient := Segment.StrokeGradient;
-    if Length(Gradient) > 0 then WriteJSONGradient(Item, 'strokeGradient', Gradient);
+    If Length(Gradient) > 0 Then WriteJSONGradient(Item, 'strokeGradient', Gradient);
     Wave := Segment.Wave;
-    if not GfxSameWave(Wave, GfxDefaultWave) then begin
+    If Not GfxSameWave(Wave, GfxDefaultWave) Then Begin
       WaveNode := TJSONNode.Create;
       // Keep the v3 field name used by the original straight-segment waves.
       Item.AddObj(TJSONNodeObj.Create('lineWave', WaveNode));
@@ -138,277 +138,280 @@ begin
       AddJSONDouble(WaveNode, 'phase', Wave.Phase);
       AddJSONValue(WaveNode, 'hardStart', BooleanTokens[Wave.HardStart]);
       AddJSONValue(WaveNode, 'hardEnd', BooleanTokens[Wave.HardEnd]);
-    end;
-  end;
+    End;
+  End;
   Items := AddJSONArray(ANode, 'areas');
-  for I := 0 to ALayer.AreaCount - 1 do begin
+  For I := 0 To ALayer.AreaCount - 1 Do Begin
     Area := ALayer.Areas[I];
     Item := AddJSONItem(Items);
     WriteJSONIdentity(Item, Area);
     AddJSONColor(Item, 'fillColor', Area.Fill.Color);
-    if Area.FillKind <> gfkSolid then begin
+    If Area.FillKind <> gfkSolid Then Begin
       FillNode := TJSONNode.Create;
-      if Area.FillKind = gfkRadial then begin
+      If Area.FillKind = gfkRadial Then Begin
         Item.AddObj(TJSONNodeObj.Create('radialFill', FillNode));
         AddJSONInteger(FillNode, 'centerPoint', Area.FillStartId);
         AddJSONInteger(FillNode, 'radiusPoint', Area.FillEndId);
-      end
-      else begin
+      End
+      Else Begin
         Item.AddObj(TJSONNodeObj.Create('linearFill', FillNode));
         AddJSONInteger(FillNode, 'startPoint', Area.FillStartId);
         AddJSONInteger(FillNode, 'endPoint', Area.FillEndId);
-      end;
+      End;
       WriteJSONGradient(FillNode, 'stops', Area.FillGradient);
-    end;
+    End;
     Boundary := AddJSONArray(Item, 'boundary');
-    for J := 0 to Area.BoundaryCount - 1 do begin
+    For J := 0 To Area.BoundaryCount - 1 Do Begin
       Edge := AddJSONItem(Boundary);
       Geometry := Area.Boundary[J];
       WriteJSONGeometry(Edge, Geometry.Kind, Geometry.PointAId,
         Geometry.PointBId, Geometry.ControlPointId);
-      if Geometry.SegmentId <> GfxNoId then
+      If Geometry.SegmentId <> GfxNoId Then
         AddJSONInteger(Edge, 'segment', Geometry.SegmentId);
       AddJSONValue(Edge, 'reversed', BooleanTokens[Geometry.Reversed]);
-    end;
-  end;
-end;
+    End;
+  End;
+End;
 
-function TGfxDocument.ToJSON: String;
-var
+Function TGfxDocument.ToJSON: String;
+Var
   Root, Counters, Item: TJSONNode;
   Items: TJSONArray;
   Kind: TGfxNameKind;
   I: Integer;
-begin
+Begin
   Root := TJSONNode.Create;
-  try
+  Try
     AddJSONInteger(Root, 'version', GfxJSONVersion);
     AddJSONInteger(Root, 'imageSize', ImageSize);
     AddJSONInteger(Root, 'nextId', NextId);
     AddJSONInteger(Root, 'activeLayer', ActiveLayerIndex);
     Counters := TJSONNode.Create;
     Root.AddObj(TJSONNodeObj.Create('nameCounters', Counters));
-    for Kind := Low(TGfxNameKind) to High(TGfxNameKind) do
+    For Kind := Low(TGfxNameKind) To High(TGfxNameKind) Do
       AddJSONInteger(Counters, CounterKeys[Kind], NameCounters[Kind]);
     Items := AddJSONArray(Root, 'layers');
-    for I := 0 to LayerCount - 1 do
+    For I := 0 To LayerCount - 1 Do
       WriteJSONLayer(AddJSONItem(Items), Layers[I]);
     Items := AddJSONArray(Root, 'references');
-    for I := 0 to ReferenceCount - 1 do begin
+    For I := 0 To ReferenceCount - 1 Do Begin
       Item := AddJSONItem(Items);
       AddJSONInteger(Item, 'layer', References[I].LayerIndex);
       AddJSONInteger(Item, 'object', References[I].ObjectId);
-    end;
+    End;
     Result := Root.ToString;
-  finally
+  Finally
     Root.Free;
-  end;
-end;
+  End;
+End;
 
-function RequireJSONField(ANode: TJSONNode; const AKey: String;
+Function RequireJSONField(ANode: TJSONNode; Const AKey: String;
   AOptional: Boolean = False): TJSONObj;
-var
+Var
   I: Integer;
   Item: TJSONObj;
   Key: String;
-begin
-  Result := nil;
-  for I := 0 to ANode.ObjCount - 1 do begin
+Begin
+  Result := Nil;
+  For I := 0 To ANode.ObjCount - 1 Do Begin
     Item := ANode.Obj[I];
-    if Item is TJSONValue then
+    If Item Is TJSONValue Then
       Key := TJSONValue(Item).Name
-    else if Item is TJSONNodeObj then
+    Else If Item Is TJSONNodeObj Then
       Key := TJSONNodeObj(Item).Name
-    else
+    Else
       Continue;
-    if Key <> AKey then Continue;
-    if Result <> nil then
-      raise EGfxModelError.CreateFmt('Duplicate JSON field "%s".', [AKey]);
+    If Key <> AKey Then Continue;
+    If Result <> Nil Then
+      Raise EGfxModelError.CreateFmt('Duplicate JSON field "%s".', [AKey]);
     Result := Item;
-  end;
-  if (Result = nil) and not AOptional then
-    raise EGfxModelError.CreateFmt('Missing JSON field "%s".', [AKey]);
-end;
+  End;
+  If (Result = Nil) And Not AOptional Then
+    Raise EGfxModelError.CreateFmt('Missing JSON field "%s".', [AKey]);
+End;
 
-function RequireJSONNode(AValue: TJSONObj; const AContext: String): TJSONNode;
-begin
-  if not (AValue is TJSONNode) then
-    raise EGfxModelError.CreateFmt('"%s" must be a JSON object.', [AContext]);
+Function RequireJSONNode(AValue: TJSONObj; Const AContext: String): TJSONNode;
+Begin
+  If Not (AValue Is TJSONNode) Then
+    Raise EGfxModelError.CreateFmt('"%s" must be a JSON object.', [AContext]);
   Result := TJSONNode(AValue);
-end;
+End;
 
-function ReadJSONObject(ANode: TJSONNode; const AKey: String): TJSONNode;
-var
+Function ReadJSONObject(ANode: TJSONNode; Const AKey: String): TJSONNode;
+Var
   Item: TJSONObj;
-begin
+Begin
   Item := RequireJSONField(ANode, AKey);
-  if not (Item is TJSONNodeObj) then
-    raise EGfxModelError.CreateFmt('"%s" must be a JSON object.', [AKey]);
+  If Not (Item Is TJSONNodeObj) Then
+    Raise EGfxModelError.CreateFmt('"%s" must be a JSON object.', [AKey]);
   Result := RequireJSONNode(TJSONNodeObj(Item).Value, AKey);
-end;
+End;
 
-function ReadJSONArray(ANode: TJSONNode; const AKey: String): TJSONArray;
-var
+Function ReadJSONArray(ANode: TJSONNode; Const AKey: String): TJSONArray;
+Var
   Item: TJSONObj;
-begin
+Begin
   Item := RequireJSONField(ANode, AKey);
-  if Item is TJSONNodeObj then begin
+  If Item Is TJSONNodeObj Then Begin
     Item := TJSONNodeObj(Item).Value;
-    if Item is TJSONArray then Exit(TJSONArray(Item));
-  end;
-  raise EGfxModelError.CreateFmt('"%s" must be a JSON array.', [AKey]);
-end;
+    If Item Is TJSONArray Then Exit(TJSONArray(Item));
+  End;
+  Raise EGfxModelError.CreateFmt('"%s" must be a JSON array.', [AKey]);
+End;
 
-function IsJSONString(AValue: TJSONValue): Boolean;
-var
+Function IsJSONString(AValue: TJSONValue): Boolean;
+Var
   Encoded: String;
-begin
+Begin
   // uJSON does not expose TJSONValue's scalar type; its own output retains it.
   Encoded := AValue.ToString('', True);
-  Result := (Encoded <> '') and (Encoded[Length(Encoded)] = '"');
-end;
+  Result := (Encoded <> '') And (Encoded[Length(Encoded)] = '"');
+End;
 
-function ReadJSONScalar(ANode: TJSONNode; const AKey: String;
+Function ReadJSONScalar(ANode: TJSONNode; Const AKey: String;
   AIsString: Boolean): String;
-var
+Var
   Item: TJSONObj;
-begin
+Begin
   Item := RequireJSONField(ANode, AKey);
-  if not (Item is TJSONValue) or (IsJSONString(TJSONValue(Item)) <> AIsString) then
-    raise EGfxModelError.CreateFmt('Unexpected JSON type for "%s".', [AKey]);
+  If Not (Item Is TJSONValue) Or (IsJSONString(TJSONValue(Item)) <> AIsString) Then
+    Raise EGfxModelError.CreateFmt('Unexpected JSON type for "%s".', [AKey]);
   Result := TJSONValue(Item).Value;
-end;
+End;
 
-function IsJSONNumber(const S: String; AIntegerOnly: Boolean): Boolean;
-var
+Function IsJSONNumber(Const S: String; AIntegerOnly: Boolean): Boolean;
+Var
   I, N: SizeInt;
 
-  function Digit: Boolean;
-  begin
-    Result := (I <= N) and (S[I] in ['0'..'9']);
-  end;
+  Function Digit: Boolean;
+  Begin
+    Result := (I <= N) And (S[I] In ['0'..'9']);
+  End;
 
-begin
+Begin
   Result := False;
   N := Length(S);
-  if N = 0 then Exit;
+  If N = 0 Then Exit;
   I := 1;
-  if S[I] = '-' then Inc(I);
-  if not Digit then Exit;
-  if S[I] = '0' then
+  If S[I] = '-' Then Inc(I);
+  If Not Digit Then Exit;
+  If S[I] = '0' Then
     Inc(I)
-  else
-    while Digit do Inc(I);
-  if not AIntegerOnly then begin
-    if (I <= N) and (S[I] = '.') then begin
+  Else
+    While Digit Do
       Inc(I);
-      if not Digit then Exit;
-      while Digit do Inc(I);
-    end;
-    if (I <= N) and (S[I] in ['e', 'E']) then begin
+  If Not AIntegerOnly Then Begin
+    If (I <= N) And (S[I] = '.') Then Begin
       Inc(I);
-      if (I <= N) and (S[I] in ['+', '-']) then Inc(I);
-      if not Digit then Exit;
-      while Digit do Inc(I);
-    end;
-  end;
+      If Not Digit Then Exit;
+      While Digit Do
+        Inc(I);
+    End;
+    If (I <= N) And (S[I] In ['e', 'E']) Then Begin
+      Inc(I);
+      If (I <= N) And (S[I] In ['+', '-']) Then Inc(I);
+      If Not Digit Then Exit;
+      While Digit Do
+        Inc(I);
+    End;
+  End;
   Result := I > N;
-end;
+End;
 
-function TryJSONInteger(AValue: TJSONObj; out AInteger: Int64): Boolean;
-var
+Function TryJSONInteger(AValue: TJSONObj; Out AInteger: Int64): Boolean;
+Var
   S: String;
-begin
+Begin
   Result := False;
-  if not (AValue is TJSONValue) or IsJSONString(TJSONValue(AValue)) then Exit;
+  If Not (AValue Is TJSONValue) Or IsJSONString(TJSONValue(AValue)) Then Exit;
   S := TJSONValue(AValue).Value;
-  Result := IsJSONNumber(S, True) and TryStrToInt64(S, AInteger);
-end;
+  Result := IsJSONNumber(S, True) And TryStrToInt64(S, AInteger);
+End;
 
-function ReadJSONInteger(ANode: TJSONNode; const AKey: String;
+Function ReadJSONInteger(ANode: TJSONNode; Const AKey: String;
   AMin, AMax: Int64): Int64;
-begin
-  if not TryJSONInteger(RequireJSONField(ANode, AKey), Result) or
-    (Result < AMin) or (Result > AMax) then
-    raise EGfxModelError.CreateFmt('"%s" must be an integer in %d..%d.',
+Begin
+  If Not TryJSONInteger(RequireJSONField(ANode, AKey), Result) Or
+    (Result < AMin) Or (Result > AMax) Then
+    Raise EGfxModelError.CreateFmt('"%s" must be an integer in %d..%d.',
       [AKey, AMin, AMax]);
-end;
+End;
 
-function ReadJSONDouble(ANode: TJSONNode; const AKey: String): Double;
-var
+Function ReadJSONDouble(ANode: TJSONNode; Const AKey: String): Double;
+Var
   S: String;
-begin
+Begin
   S := ReadJSONScalar(ANode, AKey, False);
-  if not IsJSONNumber(S, False) or
-    not TryStrToFloat(S, Result, JSONNumberFormat) then
-    raise EGfxModelError.CreateFmt('"%s" must be a number.', [AKey]);
+  If Not IsJSONNumber(S, False) Or
+    Not TryStrToFloat(S, Result, JSONNumberFormat) Then
+    Raise EGfxModelError.CreateFmt('"%s" must be a number.', [AKey]);
   GfxRequireFinite(Result, AKey);
-end;
+End;
 
-function ReadJSONCoordinate(ANode: TJSONNode; const AKey: String): Double;
-begin
+Function ReadJSONCoordinate(ANode: TJSONNode; Const AKey: String): Double;
+Begin
   Result := ReadJSONDouble(ANode, AKey);
-  if (Result < -0.5) or (Result > 0.5) then
-    raise EGfxModelError.CreateFmt('"%s" must be in -0.5..0.5.', [AKey]);
-end;
+  If (Result < -0.5) Or (Result > 0.5) Then
+    Raise EGfxModelError.CreateFmt('"%s" must be in -0.5..0.5.', [AKey]);
+End;
 
-function ReadJSONBoolean(ANode: TJSONNode; const AKey: String): Boolean;
-var
+Function ReadJSONBoolean(ANode: TJSONNode; Const AKey: String): Boolean;
+Var
   S: String;
-begin
+Begin
   S := ReadJSONScalar(ANode, AKey, False);
-  if S = 'true' then Exit(True);
-  if S = 'false' then Exit(False);
-  raise EGfxModelError.CreateFmt('"%s" must be a boolean.', [AKey]);
-end;
+  If S = 'true' Then Exit(True);
+  If S = 'false' Then Exit(False);
+  Raise EGfxModelError.CreateFmt('"%s" must be a boolean.', [AKey]);
+End;
 
-function ReadJSONColor(ANode: TJSONNode; const AKey: String): TGfxColor;
-var
+Function ReadJSONColor(ANode: TJSONNode; Const AKey: String): TGfxColor;
+Var
   S: String;
   I: Integer;
-begin
+Begin
   S := ReadJSONScalar(ANode, AKey, True);
-  if (Length(S) <> 9) or (S[1] <> '#') then
-    raise EGfxModelError.CreateFmt('"%s" must be a #RRGGBBAA color.', [AKey]);
-  for I := 2 to 9 do
-    if not (S[I] in ['0'..'9', 'a'..'f', 'A'..'F']) then
-      raise EGfxModelError.CreateFmt('"%s" must be a #RRGGBBAA color.', [AKey]);
+  If (Length(S) <> 9) Or (S[1] <> '#') Then
+    Raise EGfxModelError.CreateFmt('"%s" must be a #RRGGBBAA color.', [AKey]);
+  For I := 2 To 9 Do
+    If Not (S[I] In ['0'..'9', 'a'..'f', 'A'..'F']) Then
+      Raise EGfxModelError.CreateFmt('"%s" must be a #RRGGBBAA color.', [AKey]);
   Result := GfxColor(StrToInt('$' + Copy(S, 2, 2)), StrToInt('$' + Copy(S, 4, 2)),
     StrToInt('$' + Copy(S, 6, 2)), StrToInt('$' + Copy(S, 8, 2)));
-end;
+End;
 
-function ReadJSONChoice(ANode: TJSONNode; const AKey: String;
-  const AChoices: array of String): Integer;
-var
+Function ReadJSONChoice(ANode: TJSONNode; Const AKey: String;
+  Const AChoices: Array Of String): Integer;
+Var
   I: Integer;
   S: String;
-begin
+Begin
   S := ReadJSONScalar(ANode, AKey, True);
-  for I := Low(AChoices) to High(AChoices) do
-    if S = AChoices[I] then Exit(I);
-  raise EGfxModelError.CreateFmt('Unknown value "%s" for "%s".', [S, AKey]);
-end;
+  For I := Low(AChoices) To High(AChoices) Do
+    If S = AChoices[I] Then Exit(I);
+  Raise EGfxModelError.CreateFmt('Unknown value "%s" for "%s".', [S, AKey]);
+End;
 
-function ReadJSONGradient(ANode: TJSONNode; const AKey: String): TGfxGradient;
-var
+Function ReadJSONGradient(ANode: TJSONNode; Const AKey: String): TGfxGradient;
+Var
   Stops: TJSONArray;
   StopNode: TJSONNode;
   I: Integer;
-begin
+Begin
   Stops := ReadJSONArray(ANode, AKey);
-  if (Stops.ObjCount < 2) or (Stops.ObjCount > 101) then
-    raise EGfxModelError.CreateFmt('"%s" requires two to 101 color stops.', [AKey]);
-  Result := nil;
+  If (Stops.ObjCount < 2) Or (Stops.ObjCount > 101) Then
+    Raise EGfxModelError.CreateFmt('"%s" requires two to 101 color stops.', [AKey]);
+  Result := Nil;
   SetLength(Result, Stops.ObjCount);
-  for I := 0 to High(Result) do begin
+  For I := 0 To High(Result) Do Begin
     StopNode := RequireJSONNode(Stops[I], 'gradient stop');
     Result[I].Percent := ReadJSONInteger(StopNode, 'percent', 0, 100);
     Result[I].Color := ReadJSONColor(StopNode, 'color');
-  end;
-end;
+  End;
+End;
 
-class function TGfxDocument.FromJSON(const AJSON: String): TGfxDocument;
-var
+Class Function TGfxDocument.FromJSON(Const AJSON: String): TGfxDocument;
+Var
   Parser: TJSONParser;
   Tree: TJSONObj;
   Root, Counters, Item: TJSONNode;
@@ -419,30 +422,30 @@ var
   I, LayerIndex: Integer;
   Ref: TGfxReference;
 
-  function ReadObjectId(ANode: TJSONNode): TGfxId;
-  var
+  Function ReadObjectId(ANode: TJSONNode): TGfxId;
+  Var
     L: Integer;
-  begin
+  Begin
     Result := ReadJSONInteger(ANode, 'id', 1, StoredNextId - 1);
-    for L := 0 to Document.LayerCount - 1 do
-      if Document.Layers[L].FindObject(Result) <> nil then
-        raise EGfxModelError.CreateFmt('Duplicate object ID %d.', [Result]);
-  end;
+    For L := 0 To Document.LayerCount - 1 Do
+      If Document.Layers[L].FindObject(Result) <> Nil Then
+        Raise EGfxModelError.CreateFmt('Duplicate object ID %d.', [Result]);
+  End;
 
-  function ReadGeometry(ANode: TJSONNode): TGfxBoundaryEdge;
-  begin
+  Function ReadGeometry(ANode: TJSONNode): TGfxBoundaryEdge;
+  Begin
     Result.Kind := TGfxSegmentKind(ReadJSONChoice(ANode, 'kind', SegmentKeys));
     Result.PointAId := ReadJSONInteger(ANode, 'pointA', 1, StoredNextId - 1);
     Result.PointBId := ReadJSONInteger(ANode, 'pointB', 1, StoredNextId - 1);
     Result.ControlPointId := GfxNoId;
     Result.SegmentId := GfxNoId;
-    if Result.Kind in [gskArc, gskBezier] then
+    If Result.Kind In [gskArc, gskBezier] Then
       Result.ControlPointId := ReadJSONInteger(ANode, 'controlPoint', 1, StoredNextId - 1);
     Result.Reversed := False;
-  end;
+  End;
 
-  procedure ReadLayer(ANode: TJSONNode);
-  var
+  Procedure ReadLayer(ANode: TJSONNode);
+  Var
     Layer: TGfxLayer;
     Entries, Edges: TJSONArray;
     Entry, Edge, WaveNode, FillNode: TJSONNode;
@@ -456,39 +459,39 @@ var
     Id, ControlPoint2: TGfxId;
     Name: String;
     J, K: Integer;
-  begin
+  Begin
     Layer := Document.InsertLayer(Document.LayerCount,
       NormalizeGfxName(ReadJSONScalar(ANode, 'name', True)));
     Layer.Visible := ReadJSONBoolean(ANode, 'visible');
     Layer.Antialiasing := TGfxAntialiasing(ReadJSONChoice(ANode, 'antialiasing',
       AntialiasingKeys));
     Entries := ReadJSONArray(ANode, 'points');
-    for J := 0 to Entries.ObjCount - 1 do begin
+    For J := 0 To Entries.ObjCount - 1 Do Begin
       Entry := RequireJSONNode(Entries[J], 'points item');
       Id := ReadObjectId(Entry);
       Name := NormalizeGfxName(ReadJSONScalar(Entry, 'name', True));
       Layer.AddPoint(GfxPosition(ReadJSONCoordinate(Entry, 'x'),
         ReadJSONCoordinate(Entry, 'y')), Name).FId := Id;
-    end;
+    End;
     Entries := ReadJSONArray(ANode, 'segments');
-    for J := 0 to Entries.ObjCount - 1 do begin
+    For J := 0 To Entries.ObjCount - 1 Do Begin
       Entry := RequireJSONNode(Entries[J], 'segments item');
       Id := ReadObjectId(Entry);
       Name := NormalizeGfxName(ReadJSONScalar(Entry, 'name', True));
       Geometry := ReadGeometry(Entry);
       Stroke.Width := ReadJSONDouble(Entry, 'strokeWidth');
-      if Stroke.Width < 0 then
-        raise EGfxModelError.Create('Stored stroke width cannot be negative.');
+      If Stroke.Width < 0 Then
+        Raise EGfxModelError.Create('Stored stroke width cannot be negative.');
       Stroke.Color := ReadJSONColor(Entry, 'strokeColor');
       ControlPoint2 := GfxNoId;
-      if Geometry.Kind = gskBezier then
+      If Geometry.Kind = gskBezier Then
         ControlPoint2 := ReadJSONInteger(Entry, 'controlPoint2', 1, StoredNextId - 1);
       Segment := Layer.AddSegment(Geometry.Kind, Geometry.PointAId, Geometry.PointBId,
         Geometry.ControlPointId, ControlPoint2, Stroke, Name);
       Segment.FId := Id;
-      if RequireJSONField(Entry, 'strokeGradient', True) <> nil then
+      If RequireJSONField(Entry, 'strokeGradient', True) <> Nil Then
         Segment.StrokeGradient := ReadJSONGradient(Entry, 'strokeGradient');
-      if RequireJSONField(Entry, 'lineWave', True) <> nil then begin
+      If RequireJSONField(Entry, 'lineWave', True) <> Nil Then Begin
         WaveNode := ReadJSONObject(Entry, 'lineWave');
         Wave.Amplitude := ReadJSONDouble(WaveNode, 'amplitude');
         Wave.Cycles := ReadJSONInteger(WaveNode, 'cycles', 1, GfxMaxWaveCycles);
@@ -496,153 +499,154 @@ var
         Wave.HardStart := ReadJSONBoolean(WaveNode, 'hardStart');
         Wave.HardEnd := ReadJSONBoolean(WaveNode, 'hardEnd');
         Segment.Wave := Wave;
-      end;
-    end;
+      End;
+    End;
     Entries := ReadJSONArray(ANode, 'areas');
-    for J := 0 to Entries.ObjCount - 1 do begin
+    For J := 0 To Entries.ObjCount - 1 Do Begin
       Entry := RequireJSONNode(Entries[J], 'areas item');
       Id := ReadObjectId(Entry);
       Name := NormalizeGfxName(ReadJSONScalar(Entry, 'name', True));
       Fill.Color := ReadJSONColor(Entry, 'fillColor');
       Edges := ReadJSONArray(Entry, 'boundary');
-      EdgeRefs := nil;
+      EdgeRefs := Nil;
       SetLength(EdgeRefs, Edges.ObjCount);
-      for K := 0 to High(EdgeRefs) do begin
+      For K := 0 To High(EdgeRefs) Do Begin
         Edge := RequireJSONNode(Edges[K], 'boundary item');
         EdgeRefs[K] := ReadGeometry(Edge);
-        if RequireJSONField(Edge, 'segment', True) <> nil then
+        If RequireJSONField(Edge, 'segment', True) <> Nil Then
           EdgeRefs[K].SegmentId := ReadJSONInteger(Edge, 'segment', 1, StoredNextId - 1);
         EdgeRefs[K].Reversed := ReadJSONBoolean(Edge, 'reversed');
-      end;
+      End;
       Area := Layer.AddArea(EdgeRefs, Fill, Name);
       Area.FId := Id;
-      if (Version >= 6) and (RequireJSONField(Entry, 'radialFill', True) <> nil) then begin
-        if RequireJSONField(Entry, 'linearFill', True) <> nil then
-          raise EGfxModelError.Create('An area cannot have both linear and radial fills.');
+      If (Version >= 6) And (RequireJSONField(Entry, 'radialFill', True) <> Nil) Then Begin
+        If RequireJSONField(Entry, 'linearFill', True) <> Nil Then
+          Raise EGfxModelError.Create('An area cannot have both linear and radial fills.');
         FillNode := ReadJSONObject(Entry, 'radialFill');
         Area.SetGradientFill(gfkRadial, ReadJSONInteger(FillNode, 'centerPoint', 1, StoredNextId - 1),
           ReadJSONInteger(FillNode, 'radiusPoint', 1, StoredNextId - 1),
           ReadJSONGradient(FillNode, 'stops'));
-      end
-      else if (Version >= 5) and (RequireJSONField(Entry, 'linearFill', True) <> nil) then begin
+      End
+      Else If (Version >= 5) And (RequireJSONField(Entry, 'linearFill', True) <> Nil) Then Begin
         FillNode := ReadJSONObject(Entry, 'linearFill');
         Area.SetGradientFill(gfkLinear, ReadJSONInteger(FillNode, 'startPoint', 1, StoredNextId - 1),
           ReadJSONInteger(FillNode, 'endPoint', 1, StoredNextId - 1),
           ReadJSONGradient(FillNode, 'stops'));
-      end;
-    end;
-  end;
+      End;
+    End;
+  End;
 
-begin
+Begin
   Parser := TJSONParser.Create;
-  try
-    try
+  Try
+    Try
       Tree := Parser.Parse(AJSON);
-    except
-      on E: Exception do
-        if E.ClassType = Exception then
-          raise EGfxModelError.Create(E.Message)
-        else
-          raise;
-    end;
-  finally
+    Except
+      On E: Exception Do
+        If E.ClassType = Exception Then
+          Raise EGfxModelError.Create(E.Message)
+        Else
+          Raise;
+    End;
+  Finally
     Parser.Free;
-  end;
-  try
+  End;
+  Try
     Root := RequireJSONNode(Tree, 'document');
     Version := ReadJSONInteger(Root, 'version', 1, High(Int64));
-    if (Version < 2) or (Version > GfxJSONVersion) then
-      raise EGfxModelError.Create('Unsupported GFX document version.');
+    If (Version < 2) Or (Version > GfxJSONVersion) Then
+      Raise EGfxModelError.Create('Unsupported GFX document version.');
     StoredNextId := ReadJSONInteger(Root, 'nextId', 1, High(TGfxId));
     Document := TGfxDocument.CreateEmpty;
-    try
+    Try
       Document.ImageSize := ReadJSONInteger(Root, 'imageSize',
         GfxMinImageSize, GfxMaxImageSize);
       Counters := ReadJSONObject(Root, 'nameCounters');
-      for Kind := Low(TGfxNameKind) to High(TGfxNameKind) do
+      For Kind := Low(TGfxNameKind) To High(TGfxNameKind) Do
         Document.FNameCounters[Kind] := ReadJSONInteger(Counters,
           CounterKeys[Kind], 1, High(Int64));
       Items := ReadJSONArray(Root, 'layers');
-      if Items.ObjCount = 0 then
-        raise EGfxModelError.Create('A document must contain at least one layer.');
+      If Items.ObjCount = 0 Then
+        Raise EGfxModelError.Create('A document must contain at least one layer.');
       // Factories validate the graph; restore each persisted ID before reading dependents.
-      for I := 0 to Items.ObjCount - 1 do
+      For I := 0 To Items.ObjCount - 1 Do
         ReadLayer(RequireJSONNode(Items[I], 'layers item'));
       Document.FNextId := StoredNextId;
-      if not TryJSONInteger(RequireJSONField(Root, 'activeLayer'), StoredActive) then
+      If Not TryJSONInteger(RequireJSONField(Root, 'activeLayer'), StoredActive) Then
         StoredActive := GfxNoLayer;
-      if StoredActive < 0 then
+      If StoredActive < 0 Then
         LayerIndex := GfxNoLayer
-      else if StoredActive >= Document.LayerCount then
+      Else If StoredActive >= Document.LayerCount Then
         LayerIndex := Document.LayerCount
-      else
+      Else
         LayerIndex := StoredActive;
-      if (LayerIndex >= 0) and (LayerIndex < Document.LayerCount) and
-        Document.Layers[LayerIndex].Visible then
+      If (LayerIndex >= 0) And (LayerIndex < Document.LayerCount) And
+        Document.Layers[LayerIndex].Visible Then
         Document.FActiveLayerIndex := LayerIndex
-      else
+      Else
         Document.FActiveLayerIndex := Document.VisibleNeighbor(LayerIndex);
       Items := ReadJSONArray(Root, 'references');
       SetLength(Document.FReferences, Items.ObjCount);
-      for I := 0 to Items.ObjCount - 1 do begin
+      For I := 0 To Items.ObjCount - 1 Do Begin
         Item := RequireJSONNode(Items[I], 'references item');
         Ref.LayerIndex := ReadJSONInteger(Item, 'layer', GfxNoLayer,
           Document.LayerCount - 1);
         Ref.ObjectId := ReadJSONInteger(Item, 'object', 1, StoredNextId - 1);
-        if (Ref.LayerIndex <> GfxNoLayer) and
-          (Document.Layers[Ref.LayerIndex].FindObject(Ref.ObjectId) = nil) then
-          raise EGfxModelError.CreateFmt('Reference %d targets a missing object.', [I]);
+        If (Ref.LayerIndex <> GfxNoLayer) And
+          (Document.Layers[Ref.LayerIndex].FindObject(Ref.ObjectId) = Nil) Then
+          Raise EGfxModelError.CreateFmt('Reference %d targets a missing object.', [I]);
         Document.FReferences[I] := Ref;
-      end;
+      End;
       Result := Document;
-    except
+    Except
       Document.Free;
-      raise;
-    end;
-  finally
+      Raise;
+    End;
+  Finally
     Tree.Free;
-  end;
-end;
+  End;
+End;
 
-procedure TGfxDocument.SaveToFile(const AFileName: String);
-var
+Procedure TGfxDocument.SaveToFile(Const AFileName: String);
+Var
   JSON, TempName: String;
   TempId: TGUID;
   Stream: TFileStream;
-begin
+Begin
   JSON := ToJSON;
-  if CreateGUID(TempId) <> 0 then
-    raise EInOutError.Create('Cannot generate a temporary document file name.');
+  If CreateGUID(TempId) <> 0 Then
+    Raise EInOutError.Create('Cannot generate a temporary document file name.');
   TempName := ExtractFilePath(AFileName) + 'gfx-' + GUIDToString(TempId) + '.tmp';
-  try
+  Try
     Stream := TFileStream.Create(TempName, fmCreate);
-    try
+    Try
       Stream.WriteBuffer(JSON[1], Length(JSON));
-    finally
+    Finally
       Stream.Free;
-    end;
-    {$IFDEF Windows}
-    if not Windows.MoveFileExW(PWideChar(UTF8Decode(TempName)),
-      PWideChar(UTF8Decode(AFileName)), MOVEFILE_REPLACE_EXISTING) then
-    {$ELSE}
-    if not SysUtils.RenameFile(TempName, AFileName) then
-    {$ENDIF}
+    End;
+{$IFDEF Windows}
+    If Not Windows.MoveFileExW(PWideChar(UTF8Decode(TempName)),
+      PWideChar(UTF8Decode(AFileName)), MOVEFILE_REPLACE_EXISTING) Then
+{$ELSE}
+    If Not SysUtils.RenameFile(TempName, AFileName) Then
+{$ENDIF}
       RaiseLastOSError;
-  finally
-    if FileExists(TempName) and not SysUtils.DeleteFile(TempName) then
+  Finally
+    If FileExists(TempName) And Not SysUtils.DeleteFile(TempName) Then
       RaiseLastOSError;
-  end;
-end;
+  End;
+End;
 
-class function TGfxDocument.LoadFromFile(const AFileName: String): TGfxDocument;
-var
+Class Function TGfxDocument.LoadFromFile(Const AFileName: String): TGfxDocument;
+Var
   Stream: TStringStream;
-begin
+Begin
   Stream := TStringStream.Create('');
-  try
+  Try
     Stream.LoadFromFile(AFileName);
     Result := FromJSON(Stream.DataString);
-  finally
+  Finally
     Stream.Free;
-  end;
-end;
+  End;
+End;
+

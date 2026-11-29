@@ -13,79 +13,80 @@
 (*                                                                            *)
 (******************************************************************************)
 
-unit ugfxexport;
+Unit ugfxexport;
 
-{$mode objfpc}{$H+}
+{$MODE objfpc}{$H+}
 
-interface
+Interface
 
-uses
+Uses
   ugfxraster;
 
-procedure ExportGfxImage(const AFileName: String; ASize: Integer;
-  const APixels: TGfxPixels);
+Procedure ExportGfxImage(Const AFileName: String; ASize: Integer;
+  Const APixels: TGfxPixels);
 
-implementation
+Implementation
 
-uses
+Uses
   SysUtils, FPImage, FPWritePNG, FPWriteBMP, ugfxtypes;
 
-procedure ExportGfxImage(const AFileName: String; ASize: Integer;
-  const APixels: TGfxPixels);
-var
+Procedure ExportGfxImage(Const AFileName: String; ASize: Integer;
+  Const APixels: TGfxPixels);
+Var
   Image: TFPMemoryImage;
   Writer: TFPCustomImageWriter;
   IsBMP: Boolean;
   Ext: String;
   Pixel: TGfxColor;
   X, Y: Integer;
-begin
-  if (ASize < GfxMinImageSize) or (ASize > GfxMaxImageSize) or
-    (Length(APixels) <> ASize * ASize) then
-    raise EGfxModelError.Create('The rendered image does not match the document size.');
+Begin
+  If (ASize < GfxMinImageSize) Or (ASize > GfxMaxImageSize) Or
+    (Length(APixels) <> ASize * ASize) Then
+    Raise EGfxModelError.Create('The rendered image does not match the document size.');
   Ext := LowerCase(ExtractFileExt(AFileName));
   IsBMP := Ext = '.bmp';
-  if not IsBMP and (Ext <> '.png') then
-    raise EGfxModelError.Create('Choose a .png or .bmp file.');
+  If Not IsBMP And (Ext <> '.png') Then
+    Raise EGfxModelError.Create('Choose a .png or .bmp file.');
 
   Image := TFPMemoryImage.Create(ASize, ASize);
-  try
-    for Y := 0 to ASize - 1 do
-      for X := 0 to ASize - 1 do begin
+  Try
+    For Y := 0 To ASize - 1 Do
+      For X := 0 To ASize - 1 Do Begin
         Pixel := APixels[Y * ASize + X];
-        if IsBMP then begin
-          case Pixel.A of
+        If IsBMP Then Begin
+          Case Pixel.A Of
             0: Pixel := GfxColor(255, 0, 255, 255);
             255:
-              if (Pixel.R = 255) and (Pixel.G = 0) and (Pixel.B = 255) then
-                raise EGfxModelError.Create(
+              If (Pixel.R = 255) And (Pixel.G = 0) And (Pixel.B = 255) Then
+                Raise EGfxModelError.Create(
                   'BMP reserves magenta (#FF00FF) for transparency. Use PNG or change the visible color.');
-            else
-              raise EGfxModelError.Create(
-                'BMP cannot export partial transparency. Use PNG, or disable antialiasing and use opaque colors.');
-          end;
-        end;
+          Else
+            Raise EGfxModelError.Create(
+              'BMP cannot export partial transparency. Use PNG, or disable antialiasing and use opaque colors.');
+          End;
+        End;
         Image.Colors[X, Y] := FPColor(Pixel.R * 257, Pixel.G * 257,
           Pixel.B * 257, Pixel.A * 257);
-      end;
-    if IsBMP then
+      End;
+    If IsBMP Then
       Writer := TFPWriterBMP.Create
-    else
+    Else
       Writer := TFPWriterPNG.Create;
-    try
-      if IsBMP then
+    Try
+      If IsBMP Then
         TFPWriterBMP(Writer).BitsPerPixel := 24
-      else begin
+      Else Begin
         TFPWriterPNG(Writer).UseAlpha := True;
         TFPWriterPNG(Writer).WordSized := False;
-      end;
+      End;
       Image.SaveToFile(AFileName, Writer);
-    finally
+    Finally
       Writer.Free;
-    end;
-  finally
+    End;
+  Finally
     Image.Free;
-  end;
-end;
+  End;
+End;
 
-end.
+End.
+

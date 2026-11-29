@@ -688,8 +688,10 @@ Begin
       c1 := v3(cr / Span1, cg / Span1, cb / Span1);
       Direction := c1 - c0;
       Denominator := DotV3(Direction, Direction);
-      If Denominator = 0 Then t := 0
-      Else t := max(0, min(1, DotV3(Target - c0, Direction) / Denominator));
+      If Denominator = 0 Then
+        t := 0
+      Else
+        t := max(0, min(1, DotV3(Target - c0, Direction) / Denominator));
       Candidate := c0 + t * Direction;
       Error := DotV3(Target - Candidate, Target - Candidate);
       If Error < BestError Then Begin
@@ -751,7 +753,10 @@ Begin
   LabelAlpha.Visible := AValue;
   SpinEditAlpha.Visible := AValue;
   ScrollBarAlpha.Visible := AValue;
-  If AValue Then Edit1.MaxLength := 9 Else Edit1.MaxLength := 7;
+  If AValue Then
+    Edit1.MaxLength := 9
+  Else
+    Edit1.MaxLength := 7;
   UpdateControls;
   PaintBox2.Invalidate;
 End;
@@ -773,8 +778,10 @@ End;
 Procedure TColorDialog.AlphaChange(Sender: TObject);
 Begin
   If FUpdatingControls Or Not FAlphaEnabled Then Exit;
-  If Sender = ScrollBarAlpha Then SetAlpha(ScrollBarAlpha.Position)
-  Else SetAlpha(SpinEditAlpha.Value);
+  If Sender = ScrollBarAlpha Then
+    SetAlpha(ScrollBarAlpha.Position)
+  Else
+    SetAlpha(SpinEditAlpha.Value);
 End;
 
 Procedure TColorDialog.ColorNameEditingDone(Sender: TObject);

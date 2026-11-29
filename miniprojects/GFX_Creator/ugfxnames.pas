@@ -13,72 +13,73 @@
 (*                                                                            *)
 (******************************************************************************)
 
-unit ugfxnames;
+Unit ugfxnames;
 
-{$mode objfpc}{$H+}
+{$MODE objfpc}{$H+}
 
-interface
+Interface
 
-function NormalizeGfxName(const AName: String): String;
-function GfxNameKey(const AName: String): String;
-procedure SplitGfxPath(const APath: String; out ALayerName, AObjectName: String);
+Function NormalizeGfxName(Const AName: String): String;
+Function GfxNameKey(Const AName: String): String;
+Procedure SplitGfxPath(Const APath: String; Out ALayerName, AObjectName: String);
 
-implementation
+Implementation
 
-uses
+Uses
   SysUtils, ugfxtypes;
 
-function NormalizeGfxName(const AName: String): String;
-var
+Function NormalizeGfxName(Const AName: String): String;
+Var
   I, Count: SizeInt;
   PendingSpace: Boolean;
-begin
+Begin
   Result := '';
   SetLength(Result, Length(AName));
   Count := 0;
   PendingSpace := False;
-  for I := 1 to Length(AName) do begin
-    case AName[I] of
+  For I := 1 To Length(AName) Do Begin
+    Case AName[I] Of
       ' ':
         PendingSpace := Count > 0;
-      'A'..'Z', 'a'..'z', '0'..'9', '_': begin
-          if PendingSpace then begin
+      'A'..'Z', 'a'..'z', '0'..'9', '_': Begin
+          If PendingSpace Then Begin
             Inc(Count);
             Result[Count] := ' ';
-          end;
+          End;
           Inc(Count);
           Result[Count] := AName[I];
           PendingSpace := False;
-        end;
-      else
-        raise EGfxModelError.CreateFmt(
-          'Invalid name character at position %d.', [I]);
-    end;
-  end;
-  if Count = 0 then
-    raise EGfxModelError.Create('A name must not be empty.');
+        End;
+    Else
+      Raise EGfxModelError.CreateFmt(
+        'Invalid name character at position %d.', [I]);
+    End;
+  End;
+  If Count = 0 Then
+    Raise EGfxModelError.Create('A name must not be empty.');
   SetLength(Result, Count);
-end;
+End;
 
-function GfxNameKey(const AName: String): String;
-var
+Function GfxNameKey(Const AName: String): String;
+Var
   I: SizeInt;
-begin
+Begin
   Result := NormalizeGfxName(AName);
-  for I := 1 to Length(Result) do
-    if Result[I] in ['a'..'z'] then
+  For I := 1 To Length(Result) Do
+    If Result[I] In ['a'..'z'] Then
       Result[I] := Chr(Ord(Result[I]) - Ord('a') + Ord('A'));
-end;
+End;
 
-procedure SplitGfxPath(const APath: String; out ALayerName, AObjectName: String);
-var
+Procedure SplitGfxPath(Const APath: String; Out ALayerName, AObjectName: String);
+Var
   Separator: SizeInt;
-begin
+Begin
   Separator := Pos('.', APath);
-  if Separator = 0 then
-    raise EGfxModelError.Create('An object path must have the form Layer.Object.');
+  If Separator = 0 Then
+    Raise EGfxModelError.Create('An object path must have the form Layer.Object.');
   ALayerName := NormalizeGfxName(Copy(APath, 1, Separator - 1));
   AObjectName := NormalizeGfxName(Copy(APath, Separator + 1, Length(APath)));
-end;
+End;
 
-end.
+End.
+

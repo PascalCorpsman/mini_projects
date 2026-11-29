@@ -18,4 +18,5 @@ Const
 
 Type
 
-  TBaseType = Double; // Alle Komponenten bestehen aus BaseType, zur Nutzung von OpenGL ist Single zwingend !!      
+  TBaseType = Double; // Alle Komponenten bestehen aus BaseType, zur Nutzung von OpenGL ist Single zwingend !!
+

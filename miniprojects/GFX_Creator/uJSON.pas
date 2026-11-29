@@ -317,6 +317,7 @@ Type
   End;
 
 Function StringToJsonString(Data: String): String;
+Function StringToJSONObject(aJSONString: String; SupportJSON5Comments: Boolean = true): TJSONObj; // Nil, wenn aJSONString ungültig
 
 Implementation
 
@@ -345,17 +346,32 @@ Begin
         #10: Builder.Append('\n');
         #12: Builder.Append('\f');
         #13: Builder.Append('\r');
+      Else
+        If C < #32 Then
+          Builder.Append('\u00').Append(IntToHex(Ord(C), 2))
         Else
-          If C < #32 Then
-            Builder.Append('\u00').Append(IntToHex(Ord(C), 2))
-          Else
-            Builder.Append(C);
+          Builder.Append(C);
       End;
     End;
     Builder.Append('"');
     Result := Builder.ToString;
   Finally
     Builder.Free;
+  End;
+End;
+
+Function StringToJSONObject(aJSONString: String; SupportJSON5Comments: Boolean
+  ): TJSONObj;
+Var
+  p: TJSONParser;
+Begin
+  Result := Nil;
+  p := TJSONParser.Create;
+  p.SupportJSON5Comments := SupportJSON5Comments;
+  Try
+    result := p.Parse(aJSONString);
+  Finally
+    p.free;
   End;
 End;
 
@@ -791,7 +807,8 @@ Var
         '0'..'9': Inc(Value, Ord(Digit) - Ord('0'));
         'a'..'f': Inc(Value, Ord(Digit) - Ord('a') + 10);
         'A'..'F': Inc(Value, Ord(Digit) - Ord('A') + 10);
-        Else InvalidEscape;
+      Else
+        InvalidEscape;
       End;
     End;
     Result := WideChar(Value);
@@ -808,7 +825,8 @@ Begin
     Units[2] := ReadCodeUnit;
     If (Units[2] < #$DC00) Or (Units[2] > #$DFFF) Then InvalidEscape;
   End
-  Else If (Units[1] >= #$DC00) And (Units[1] <= #$DFFF) Then InvalidEscape;
+  Else If (Units[1] >= #$DC00) And (Units[1] <= #$DFFF) Then
+    InvalidEscape;
   Result := UTF8Encode(Units);
 End;
 
@@ -888,16 +906,16 @@ Begin
           'r': achar := #13;
           't': achar := #9;
           'u': Begin
-            Inc(aindex);
-            Encoded := ReadUnicodeEscape(aindex);
-            // Append UTF-8 bytes without converting to the system code page.
-            For I := 1 To Length(Encoded) Do
-              res := res + Encoded[I];
-            Dec(aindex);
-            skipnext := true;
-          End;
-          Else
-            Raise Exception.Create('Invalid string escape [Line: ' + IntToStr(faLine) + ']');
+              Inc(aindex);
+              Encoded := ReadUnicodeEscape(aindex);
+              // Append UTF-8 bytes without converting to the system code page.
+              For I := 1 To Length(Encoded) Do
+                res := res + Encoded[I];
+              Dec(aindex);
+              skipnext := true;
+            End;
+        Else
+          Raise Exception.Create('Invalid string escape [Line: ' + IntToStr(faLine) + ']');
         End;
         interpretnext := false;
       End;
@@ -1045,7 +1063,8 @@ Var
     Start: SizeInt;
   Begin
     Start := I;
-    While (I <= Length(Token)) And (Token[I] In ['0'..'9']) Do Inc(I);
+    While (I <= Length(Token)) And (Token[I] In ['0'..'9']) Do
+      Inc(I);
     Result := I > Start;
   End;
 
@@ -1054,7 +1073,8 @@ Begin
   If (I <= Length(Token)) And (Token[I] = '-') Then Inc(I);
   If (I <= Length(Token)) And (Token[I] = '0') Then
     Inc(I)
-  Else If Not ConsumeDigits Then Exit(False);
+  Else If Not ConsumeDigits Then
+    Exit(False);
   If (I <= Length(Token)) And (Token[I] = '.') Then Begin
     Inc(I);
     If Not ConsumeDigits Then Exit(False);

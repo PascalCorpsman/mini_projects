@@ -305,7 +305,7 @@ object Form1: TForm1
   end
   object DocumentSaveDialog: TSaveDialog
     Title = 'Save GFX document'
-    DefaultExt = 'gfx'
+    DefaultExt = '.gfx'
     Filter = 'GFX Creator documents (*.gfx)|*.gfx|All files (*.*)|*'
     Options = [ofHideReadOnly, ofPathMustExist, ofEnableSizing]
     Left = 328

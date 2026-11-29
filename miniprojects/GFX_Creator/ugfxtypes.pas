@@ -13,237 +13,241 @@
 (*                                                                            *)
 (******************************************************************************)
 
-unit ugfxtypes;
+Unit ugfxtypes;
 
-{$mode objfpc}{$H+}
+{$MODE objfpc}{$H+}
 
-interface
+Interface
 
-uses
+Uses
   SysUtils;
 
-const
+Const
   GfxMinImageSize = 8;
   GfxMaxImageSize = 512;
   GfxDefaultImageSize = 128;
   GfxNoLayer = -1;
   GfxNoId = 0;
 
-type
-  EGfxModelError = class(Exception);
+Type
+  EGfxModelError = Class(Exception);
   TGfxId = Int64;
-  TGfxIdArray = array of TGfxId;
+  TGfxIdArray = Array Of TGfxId;
 
-  TGfxPosition = record
+  TGfxPosition = Record
     X, Y: Double;
-  end;
+  End;
 
   // Straight alpha: 0 is transparent, 255 is opaque; no platform pixel layout.
-  TGfxColor = record
+  TGfxColor = Record
     R, G, B, A: Byte;
-  end;
+  End;
 
-  TGfxGradientStop = record
+  TGfxGradientStop = Record
     Percent: Integer;
     Color: TGfxColor;
-  end;
-  TGfxGradient = array of TGfxGradientStop;
+  End;
+  TGfxGradient = Array Of TGfxGradientStop;
 
-  TGfxStroke = record
+  TGfxStroke = Record
     Color: TGfxColor;
     Width: Double;
-  end;
+  End;
 
-  TGfxWave = record
+  TGfxWave = Record
     Amplitude, Phase: Double;
     Cycles: Integer;
     HardStart, HardEnd: Boolean;
-  end;
+  End;
 
-const
+Const
   GfxDefaultWave: TGfxWave =
-    (Amplitude: 0; Phase: 0; Cycles: 1; HardStart: False; HardEnd: False);
+  (Amplitude: 0; Phase: 0; Cycles: 1; HardStart: False; HardEnd: False);
   GfxMaxWaveCycles = 64;
 
-type
+Type
   TGfxFillKind = (gfkSolid, gfkLinear, gfkRadial);
-  TGfxFill = record
+  TGfxFill = Record
     Color: TGfxColor;
-  end;
+  End;
 
   TGfxSegmentKind = (gskLine, gskArc, gskCircle, gskBezier);
   TGfxNameKind = (gnLayer, gnPoint, gnSegment, gnArea);
   TGfxAntialiasing = (gaaNone, gaa2x2, gaa4x4, gaa8x8);
 
-  TGfxBoundaryEdge = record
+  TGfxBoundaryEdge = Record
     Kind: TGfxSegmentKind;
     PointAId, PointBId, ControlPointId: TGfxId;
     SegmentId: TGfxId;
     Reversed: Boolean;
-  end;
-  TGfxBoundary = array of TGfxBoundaryEdge;
+  End;
+  TGfxBoundary = Array Of TGfxBoundaryEdge;
 
-  TGfxReference = record
+  TGfxReference = Record
     LayerIndex: Integer;
     ObjectId: TGfxId;
-  end;
+  End;
 
-function GfxPosition(AX, AY: Double): TGfxPosition;
-function GfxColor(AR, AG, AB, AA: Byte): TGfxColor;
-function GfxSameColor(const A, B: TGfxColor): Boolean;
-procedure GfxValidateGradient(const AStops: TGfxGradient);
-function GfxSameGradient(const A, B: TGfxGradient): Boolean;
-function GfxGradientColor(const AStops: TGfxGradient; APercent: Double): TGfxColor;
-function GfxBoundaryEdge(AKind: TGfxSegmentKind; APointA, APointB: TGfxId;
+Function GfxPosition(AX, AY: Double): TGfxPosition;
+Function GfxColor(AR, AG, AB, AA: Byte): TGfxColor;
+Function GfxSameColor(Const A, B: TGfxColor): Boolean;
+Procedure GfxValidateGradient(Const AStops: TGfxGradient);
+Function GfxSameGradient(Const A, B: TGfxGradient): Boolean;
+Function GfxGradientColor(Const AStops: TGfxGradient; APercent: Double): TGfxColor;
+Function GfxBoundaryEdge(AKind: TGfxSegmentKind; APointA, APointB: TGfxId;
   AControlPoint: TGfxId = GfxNoId; AReversed: Boolean = False): TGfxBoundaryEdge;
-function GfxEdgeStartId(const AEdge: TGfxBoundaryEdge): TGfxId;
-procedure GfxRequireFinite(AValue: Double; const AField: String);
-function GfxClampPosition(const APosition: TGfxPosition): TGfxPosition;
-function GfxNormalizeStroke(const AStroke: TGfxStroke): TGfxStroke;
-procedure GfxValidateWave(const AWave: TGfxWave);
-function GfxSameWave(const A, B: TGfxWave): Boolean;
+Function GfxEdgeStartId(Const AEdge: TGfxBoundaryEdge): TGfxId;
+Procedure GfxRequireFinite(AValue: Double; Const AField: String);
+Function GfxClampPosition(Const APosition: TGfxPosition): TGfxPosition;
+Function GfxNormalizeStroke(Const AStroke: TGfxStroke): TGfxStroke;
+Procedure GfxValidateWave(Const AWave: TGfxWave);
+Function GfxSameWave(Const A, B: TGfxWave): Boolean;
 
-implementation
+Implementation
 
-uses
+Uses
   Math;
 
-function GfxSameColor(const A, B: TGfxColor): Boolean;
-begin
-  Result := (A.R = B.R) and (A.G = B.G) and (A.B = B.B) and (A.A = B.A);
-end;
+Function GfxSameColor(Const A, B: TGfxColor): Boolean;
+Begin
+  Result := (A.R = B.R) And (A.G = B.G) And (A.B = B.B) And (A.A = B.A);
+End;
 
-procedure GfxValidateGradient(const AStops: TGfxGradient);
-var
+Procedure GfxValidateGradient(Const AStops: TGfxGradient);
+Var
   I: Integer;
-begin
-  if Length(AStops) = 0 then Exit;
-  if (Length(AStops) < 2) or (AStops[0].Percent <> 0) or
-    (AStops[High(AStops)].Percent <> 100) then
-    raise EGfxModelError.Create('A gradient must start at 0% and end at 100%.');
-  for I := 1 to High(AStops) do
-    if AStops[I].Percent <= AStops[I - 1].Percent then
-      raise EGfxModelError.Create('Gradient stops must be in strictly increasing order.');
-end;
+Begin
+  If Length(AStops) = 0 Then Exit;
+  If (Length(AStops) < 2) Or (AStops[0].Percent <> 0) Or
+    (AStops[High(AStops)].Percent <> 100) Then
+    Raise EGfxModelError.Create('A gradient must start at 0% and end at 100%.');
+  For I := 1 To High(AStops) Do
+    If AStops[I].Percent <= AStops[I - 1].Percent Then
+      Raise EGfxModelError.Create('Gradient stops must be in strictly increasing order.');
+End;
 
-function GfxSameGradient(const A, B: TGfxGradient): Boolean;
-var
+Function GfxSameGradient(Const A, B: TGfxGradient): Boolean;
+Var
   I: Integer;
-begin
+Begin
   Result := False;
-  if Length(A) <> Length(B) then Exit;
-  for I := 0 to High(A) do
-    if (A[I].Percent <> B[I].Percent) or not GfxSameColor(A[I].Color, B[I].Color) then Exit;
+  If Length(A) <> Length(B) Then Exit;
+  For I := 0 To High(A) Do
+    If (A[I].Percent <> B[I].Percent) Or Not GfxSameColor(A[I].Color, B[I].Color) Then Exit;
   Result := True;
-end;
+End;
 
-function GfxGradientColor(const AStops: TGfxGradient; APercent: Double): TGfxColor;
-var
+Function GfxGradientColor(Const AStops: TGfxGradient; APercent: Double): TGfxColor;
+Var
   L, R, M: Integer;
   T, WeightA, WeightB, Alpha: Double;
   A, B: TGfxColor;
-begin
-  if APercent <= 0 then Exit(AStops[0].Color);
-  if APercent >= 100 then Exit(AStops[High(AStops)].Color);
+Begin
+  If APercent <= 0 Then Exit(AStops[0].Color);
+  If APercent >= 100 Then Exit(AStops[High(AStops)].Color);
   L := 0;
   R := High(AStops);
-  while R - L > 1 do begin
-    M := (L + R) div 2;
-    if APercent < AStops[M].Percent then R := M else L := M;
-  end;
+  While R - L > 1 Do Begin
+    M := (L + R) Div 2;
+    If APercent < AStops[M].Percent Then
+      R := M
+    Else
+      L := M;
+  End;
   T := (APercent - AStops[L].Percent) / (AStops[R].Percent - AStops[L].Percent);
   A := AStops[L].Color;
   B := AStops[R].Color;
   WeightA := (1 - T) * A.A;
   WeightB := T * B.A;
   Alpha := WeightA + WeightB;
-  if Alpha = 0 then Exit(GfxColor(0, 0, 0, 0));
+  If Alpha = 0 Then Exit(GfxColor(0, 0, 0, 0));
   Result := GfxColor(Round((A.R * WeightA + B.R * WeightB) / Alpha),
     Round((A.G * WeightA + B.G * WeightB) / Alpha),
     Round((A.B * WeightA + B.B * WeightB) / Alpha), Round(Alpha));
-end;
+End;
 
-procedure GfxValidateWave(const AWave: TGfxWave);
-begin
+Procedure GfxValidateWave(Const AWave: TGfxWave);
+Begin
   GfxRequireFinite(AWave.Amplitude, 'Wave amplitude');
   GfxRequireFinite(AWave.Phase, 'Wave phase');
-  if (AWave.Amplitude < 0) or (AWave.Amplitude > 1) then
-    raise EGfxModelError.Create('Wave amplitude must be between zero and the image width.');
-  if Abs(AWave.Phase) > 360 then
-    raise EGfxModelError.Create('Wave phase must be between -360 and 360 degrees.');
-  if (AWave.Cycles < 1) or (AWave.Cycles > GfxMaxWaveCycles) then
-    raise EGfxModelError.CreateFmt('Wave cycles must be between 1 and %d.', [GfxMaxWaveCycles]);
-end;
+  If (AWave.Amplitude < 0) Or (AWave.Amplitude > 1) Then
+    Raise EGfxModelError.Create('Wave amplitude must be between zero and the image width.');
+  If Abs(AWave.Phase) > 360 Then
+    Raise EGfxModelError.Create('Wave phase must be between -360 and 360 degrees.');
+  If (AWave.Cycles < 1) Or (AWave.Cycles > GfxMaxWaveCycles) Then
+    Raise EGfxModelError.CreateFmt('Wave cycles must be between 1 and %d.', [GfxMaxWaveCycles]);
+End;
 
-function GfxSameWave(const A, B: TGfxWave): Boolean;
-begin
-  Result := (A.Amplitude = B.Amplitude) and (A.Phase = B.Phase) and
-    (A.Cycles = B.Cycles) and (A.HardStart = B.HardStart) and (A.HardEnd = B.HardEnd);
-end;
+Function GfxSameWave(Const A, B: TGfxWave): Boolean;
+Begin
+  Result := (A.Amplitude = B.Amplitude) And (A.Phase = B.Phase) And
+    (A.Cycles = B.Cycles) And (A.HardStart = B.HardStart) And (A.HardEnd = B.HardEnd);
+End;
 
-function GfxPosition(AX, AY: Double): TGfxPosition;
-begin
+Function GfxPosition(AX, AY: Double): TGfxPosition;
+Begin
   Result.X := AX;
   Result.Y := AY;
-end;
+End;
 
-function GfxColor(AR, AG, AB, AA: Byte): TGfxColor;
-begin
+Function GfxColor(AR, AG, AB, AA: Byte): TGfxColor;
+Begin
   Result.R := AR;
   Result.G := AG;
   Result.B := AB;
   Result.A := AA;
-end;
+End;
 
-function GfxBoundaryEdge(AKind: TGfxSegmentKind; APointA, APointB: TGfxId;
+Function GfxBoundaryEdge(AKind: TGfxSegmentKind; APointA, APointB: TGfxId;
   AControlPoint: TGfxId; AReversed: Boolean): TGfxBoundaryEdge;
-begin
+Begin
   Result.Kind := AKind;
   Result.PointAId := APointA;
   Result.PointBId := APointB;
   Result.ControlPointId := AControlPoint;
   Result.SegmentId := GfxNoId;
   Result.Reversed := AReversed;
-end;
+End;
 
-function GfxEdgeStartId(const AEdge: TGfxBoundaryEdge): TGfxId;
-begin
-  if AEdge.Reversed and (AEdge.Kind <> gskCircle) then
+Function GfxEdgeStartId(Const AEdge: TGfxBoundaryEdge): TGfxId;
+Begin
+  If AEdge.Reversed And (AEdge.Kind <> gskCircle) Then
     Result := AEdge.PointBId
-  else
+  Else
     Result := AEdge.PointAId;
-end;
+End;
 
-procedure GfxRequireFinite(AValue: Double; const AField: String);
-begin
-  if IsNan(AValue) or IsInfinite(AValue) then
-    raise EGfxModelError.Create(AField + ' must be finite.');
-end;
+Procedure GfxRequireFinite(AValue: Double; Const AField: String);
+Begin
+  If IsNan(AValue) Or IsInfinite(AValue) Then
+    Raise EGfxModelError.Create(AField + ' must be finite.');
+End;
 
-function ClampCoordinate(AValue: Double): Double;
-begin
-  if AValue < -0.5 then
+Function ClampCoordinate(AValue: Double): Double;
+Begin
+  If AValue < -0.5 Then
     Result := -0.5
-  else if AValue > 0.5 then
+  Else If AValue > 0.5 Then
     Result := 0.5
-  else
+  Else
     Result := AValue;
-end;
+End;
 
-function GfxClampPosition(const APosition: TGfxPosition): TGfxPosition;
-begin
+Function GfxClampPosition(Const APosition: TGfxPosition): TGfxPosition;
+Begin
   GfxRequireFinite(APosition.X, 'X');
   GfxRequireFinite(APosition.Y, 'Y');
   Result.X := ClampCoordinate(APosition.X);
   Result.Y := ClampCoordinate(APosition.Y);
-end;
+End;
 
-function GfxNormalizeStroke(const AStroke: TGfxStroke): TGfxStroke;
-begin
+Function GfxNormalizeStroke(Const AStroke: TGfxStroke): TGfxStroke;
+Begin
   GfxRequireFinite(AStroke.Width, 'Stroke width');
   Result := AStroke;
-  if Result.Width < 0 then
+  If Result.Width < 0 Then
     Result.Width := 0;
-end;
+End;
 
-end.
+End.
+

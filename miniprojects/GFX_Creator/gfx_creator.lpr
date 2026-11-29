@@ -26,19 +26,20 @@ Uses
 {$ENDIF}
   Interfaces, // this includes the LCL widgetset
   Forms, Unit1, ugfxmodel, Unit2, uradialtreemenu, ugraphics, ucolordialog,
-  uvectormath, uJSON, uncommenter, ufifo;
+  uvectormath, uJSON, uncommenter, ufifo, Unit3;
 
 {$R *.res}
 
 Begin
   RequireDerivedFormResource := True;
-  Application.Scaled:=True;
+  Application.Scaled := True;
 {$PUSH}{$WARN 5044 OFF}
   Application.MainFormOnTaskbar := True;
 {$POP}
   Application.Initialize;
   Application.CreateForm(TForm1, Form1);
   Application.CreateForm(TForm2, Form2);
+  Application.CreateForm(TForm3, Form3);
   Application.Run;
 End.
 

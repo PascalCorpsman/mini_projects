@@ -13,17 +13,17 @@
 (*                                                                            *)
 (******************************************************************************)
 
-unit ugfxareadialog;
+Unit ugfxareadialog;
 
-{$mode objfpc}{$H+}
+{$MODE objfpc}{$H+}
 
-interface
+Interface
 
-uses
+Uses
   Classes, Forms, ExtCtrls, StdCtrls, ugfxtypes, ugfxmodel;
 
-type
-  TGfxAreaDialog = class(TForm)
+Type
+  TGfxAreaDialog = Class(TForm)
     CancelButton: TButton;
     CreateButton: TButton;
     EdgeHintLabel: TLabel;
@@ -36,87 +36,87 @@ type
     OutlinePreview: TPaintBox;
     SecondEdgeCombo: TComboBox;
     SecondEdgeLabel: TLabel;
-    procedure EdgeSelectionChange(Sender: TObject);
-    procedure MoveDownClick(Sender: TObject);
-    procedure MoveUpClick(Sender: TObject);
-    procedure OrderListSelectionChange(Sender: TObject; User: Boolean);
-    procedure OutlinePreviewPaint(Sender: TObject);
+    Procedure EdgeSelectionChange(Sender: TObject);
+    Procedure MoveDownClick(Sender: TObject);
+    Procedure MoveUpClick(Sender: TObject);
+    Procedure OrderListSelectionChange(Sender: TObject; User: Boolean);
+    Procedure OutlinePreviewPaint(Sender: TObject);
   private
-    procedure MovePoint(AOffset: Integer);
-    procedure UpdateOrderControls;
+    Procedure MovePoint(AOffset: Integer);
+    Procedure UpdateOrderControls;
   public
-    class function ChooseBoundary(AOwner: TComponent; ALayer: TGfxLayer;
-      const APointIds: TGfxIdArray; out ABoundary: TGfxBoundary): Boolean;
-    class function CanChooseTwoSegmentBoundary(ALayer: TGfxLayer;
+    Class Function ChooseBoundary(AOwner: TComponent; ALayer: TGfxLayer;
+      Const APointIds: TGfxIdArray; Out ABoundary: TGfxBoundary): Boolean;
+    Class Function CanChooseTwoSegmentBoundary(ALayer: TGfxLayer;
       APointA, APointB: TGfxId): Boolean;
-    class function ChooseTwoSegmentBoundary(AOwner: TComponent; ALayer: TGfxLayer;
-      APointA, APointB: TGfxId; out ABoundary: TGfxBoundary): Boolean;
-  end;
+    Class Function ChooseTwoSegmentBoundary(AOwner: TComponent; ALayer: TGfxLayer;
+      APointA, APointB: TGfxId; Out ABoundary: TGfxBoundary): Boolean;
+  End;
 
-implementation
+Implementation
 
-uses
+Uses
   SysUtils, Controls, Graphics, Types, Math;
 
 {$R *.lfm}
 
-class function TGfxAreaDialog.ChooseBoundary(AOwner: TComponent; ALayer: TGfxLayer;
-  const APointIds: TGfxIdArray; out ABoundary: TGfxBoundary): Boolean;
-var
+Class Function TGfxAreaDialog.ChooseBoundary(AOwner: TComponent; ALayer: TGfxLayer;
+  Const APointIds: TGfxIdArray; Out ABoundary: TGfxBoundary): Boolean;
+Var
   Dialog: TGfxAreaDialog;
   Point: TGfxPoint;
   Id: TGfxId;
   OrderedIds: TGfxIdArray;
   I: Integer;
-begin
-  ABoundary := nil;
+Begin
+  ABoundary := Nil;
   Dialog := TGfxAreaDialog.Create(AOwner);
-  try
-    for Id in APointIds do begin
+  Try
+    For Id In APointIds Do Begin
       Point := ALayer.RequirePoint(Id);
       Dialog.OrderList.Items.AddObject(Point.Name, Point);
-    end;
+    End;
     Dialog.OrderList.ItemIndex := 0;
     Dialog.UpdateOrderControls;
     Result := Dialog.ShowModal = mrOk;
-    if not Result then Exit;
-    OrderedIds := nil;
+    If Not Result Then Exit;
+    OrderedIds := Nil;
     SetLength(OrderedIds, Dialog.OrderList.Count);
-    for I := 0 to High(OrderedIds) do
+    For I := 0 To High(OrderedIds) Do
       OrderedIds[I] := TGfxPoint(Dialog.OrderList.Items.Objects[I]).Id;
     ABoundary := ALayer.PolygonBoundary(OrderedIds, True);
-  finally
+  Finally
     Dialog.Free;
-  end;
-end;
+  End;
+End;
 
-class function TGfxAreaDialog.CanChooseTwoSegmentBoundary(ALayer: TGfxLayer;
+Class Function TGfxAreaDialog.CanChooseTwoSegmentBoundary(ALayer: TGfxLayer;
   APointA, APointB: TGfxId): Boolean;
-var
+Var
   Ids: TGfxIdArray;
   Id: TGfxId;
-begin
+Begin
   Ids := ALayer.OpenSegmentsBetween(APointA, APointB);
-  if Length(Ids) >= 2 then
-    for Id in Ids do
-      if ALayer.RequireSegment(Id).Kind <> gskLine then Exit(True);
+  If Length(Ids) >= 2 Then
+    For Id In Ids Do
+      If ALayer.RequireSegment(Id).Kind <> gskLine Then Exit(True);
   Result := False;
-end;
+End;
 
-class function TGfxAreaDialog.ChooseTwoSegmentBoundary(AOwner: TComponent;
-  ALayer: TGfxLayer; APointA, APointB: TGfxId; out ABoundary: TGfxBoundary): Boolean;
-const
-  KindNames: array[TGfxSegmentKind] of String = ('Line', 'Arc', 'Circle', 'Bezier');
-var
+Class Function TGfxAreaDialog.ChooseTwoSegmentBoundary(AOwner: TComponent;
+  ALayer: TGfxLayer; APointA, APointB: TGfxId; Out ABoundary: TGfxBoundary): Boolean;
+Const
+  KindNames: Array[TGfxSegmentKind] Of String = ('Line', 'Arc', 'Circle', 'Bezier');
+Var
   Dialog: TGfxAreaDialog;
   Id: TGfxId;
   Segment: TGfxSegment;
   Entry: String;
   I: Integer;
-begin
-  ABoundary := nil;
+Begin
+  ABoundary := Nil;
   Dialog := TGfxAreaDialog.Create(AOwner);
-  try
+  Try
     Dialog.OrderLabel.Visible := False;
     Dialog.OrderList.Visible := False;
     Dialog.MoveUpButton.Visible := False;
@@ -131,114 +131,117 @@ begin
     Dialog.CreateButton.Top := 164;
     Dialog.CancelButton.Top := 164;
     Dialog.ClientHeight := 206;
-    for Id in ALayer.OpenSegmentsBetween(APointA, APointB) do begin
+    For Id In ALayer.OpenSegmentsBetween(APointA, APointB) Do Begin
       Segment := ALayer.RequireSegment(Id);
       Entry := Segment.Name + ' (' + KindNames[Segment.Kind] + ')';
       Dialog.FirstEdgeCombo.Items.AddObject(Entry, Segment);
       Dialog.SecondEdgeCombo.Items.AddObject(Entry, Segment);
-    end;
+    End;
     Dialog.FirstEdgeCombo.ItemIndex := 0;
-    Dialog.EdgeSelectionChange(nil);
-    for I := 1 to Dialog.SecondEdgeCombo.Items.Count - 1 do begin
+    Dialog.EdgeSelectionChange(Nil);
+    For I := 1 To Dialog.SecondEdgeCombo.Items.Count - 1 Do Begin
       Dialog.SecondEdgeCombo.ItemIndex := I;
-      Dialog.EdgeSelectionChange(nil);
-      if Dialog.CreateButton.Enabled then Break;
-    end;
+      Dialog.EdgeSelectionChange(Nil);
+      If Dialog.CreateButton.Enabled Then Break;
+    End;
     Result := Dialog.ShowModal = mrOk;
-    if not Result then Exit;
+    If Not Result Then Exit;
     ABoundary := ALayer.TwoSegmentBoundary(
       TGfxSegment(Dialog.FirstEdgeCombo.Items.Objects[Dialog.FirstEdgeCombo.ItemIndex]).Id,
       TGfxSegment(Dialog.SecondEdgeCombo.Items.Objects[Dialog.SecondEdgeCombo.ItemIndex]).Id);
-  finally
+  Finally
     Dialog.Free;
-  end;
-end;
+  End;
+End;
 
-procedure TGfxAreaDialog.EdgeSelectionChange(Sender: TObject);
-var
+Procedure TGfxAreaDialog.EdgeSelectionChange(Sender: TObject);
+Var
   First, Second: TGfxSegment;
-begin
-  if (CreateButton = nil) or (FirstEdgeCombo = nil) or (SecondEdgeCombo = nil) then Exit;
+Begin
+  If (CreateButton = Nil) Or (FirstEdgeCombo = Nil) Or (SecondEdgeCombo = Nil) Then Exit;
   CreateButton.Enabled := False;
-  if (FirstEdgeCombo.ItemIndex < 0) or (SecondEdgeCombo.ItemIndex < 0) then Exit;
+  If (FirstEdgeCombo.ItemIndex < 0) Or (SecondEdgeCombo.ItemIndex < 0) Then Exit;
   First := TGfxSegment(FirstEdgeCombo.Items.Objects[FirstEdgeCombo.ItemIndex]);
   Second := TGfxSegment(SecondEdgeCombo.Items.Objects[SecondEdgeCombo.ItemIndex]);
-  CreateButton.Enabled := (First <> Second) and
-    ((First.Kind <> gskLine) or (Second.Kind <> gskLine));
-end;
+  CreateButton.Enabled := (First <> Second) And
+    ((First.Kind <> gskLine) Or (Second.Kind <> gskLine));
+End;
 
-procedure TGfxAreaDialog.MovePoint(AOffset: Integer);
-var
+Procedure TGfxAreaDialog.MovePoint(AOffset: Integer);
+Var
   FromIndex, ToIndex: Integer;
-begin
+Begin
   FromIndex := OrderList.ItemIndex;
   ToIndex := FromIndex + AOffset;
-  if (FromIndex < 0) or (ToIndex < 0) or (ToIndex >= OrderList.Count) then Exit;
+  If (FromIndex < 0) Or (ToIndex < 0) Or (ToIndex >= OrderList.Count) Then Exit;
   OrderList.Items.Move(FromIndex, ToIndex);
   OrderList.ItemIndex := ToIndex;
   UpdateOrderControls;
-end;
+End;
 
-procedure TGfxAreaDialog.UpdateOrderControls;
-begin
+Procedure TGfxAreaDialog.UpdateOrderControls;
+Begin
   MoveUpButton.Enabled := OrderList.ItemIndex > 0;
-  MoveDownButton.Enabled := (OrderList.ItemIndex >= 0) and
+  MoveDownButton.Enabled := (OrderList.ItemIndex >= 0) And
     (OrderList.ItemIndex < OrderList.Count - 1);
   OutlinePreview.Invalidate;
-end;
+End;
 
-procedure TGfxAreaDialog.MoveUpClick(Sender: TObject);
-begin
+Procedure TGfxAreaDialog.MoveUpClick(Sender: TObject);
+Begin
   MovePoint(-1);
-end;
+End;
 
-procedure TGfxAreaDialog.MoveDownClick(Sender: TObject);
-begin
+Procedure TGfxAreaDialog.MoveDownClick(Sender: TObject);
+Begin
   MovePoint(1);
-end;
+End;
 
-procedure TGfxAreaDialog.OrderListSelectionChange(Sender: TObject; User: Boolean);
-begin
+Procedure TGfxAreaDialog.OrderListSelectionChange(Sender: TObject; User: Boolean);
+Begin
   UpdateOrderControls;
-end;
+End;
 
-procedure TGfxAreaDialog.OutlinePreviewPaint(Sender: TObject);
-const
+Procedure TGfxAreaDialog.OutlinePreviewPaint(Sender: TObject);
+Const
   Padding = 18;
-var
-  Points: array of TPoint;
+Var
+  Points: Array Of TPoint;
   ModelPoint: TGfxPosition;
   I, Side, X, Y: Integer;
-begin
-  Points := nil;
+Begin
+  Points := Nil;
   SetLength(Points, OrderList.Count);
   Side := Max(0, Min(OutlinePreview.Width, OutlinePreview.Height) - 2 * Padding);
-  for I := 0 to High(Points) do begin
+  For I := 0 To High(Points) Do Begin
     ModelPoint := TGfxPoint(OrderList.Items.Objects[I]).Position;
     Points[I] := Types.Point(
-      (OutlinePreview.Width - Side) div 2 + Round((0.5 + ModelPoint.X) * Side),
-      (OutlinePreview.Height - Side) div 2 + Round((0.5 - ModelPoint.Y) * Side));
-  end;
-  with OutlinePreview.Canvas do begin
+      (OutlinePreview.Width - Side) Div 2 + Round((0.5 + ModelPoint.X) * Side),
+      (OutlinePreview.Height - Side) Div 2 + Round((0.5 - ModelPoint.Y) * Side));
+  End;
+  With OutlinePreview.Canvas Do Begin
     Brush.Color := clWindow;
     FillRect(OutlinePreview.ClientRect);
     Pen.Color := clWindowText;
-    for I := 0 to High(Points) do begin
+    For I := 0 To High(Points) Do Begin
       MoveTo(Points[I].X, Points[I].Y);
-      LineTo(Points[(I + 1) mod Length(Points)].X,
-        Points[(I + 1) mod Length(Points)].Y);
-    end;
-    for I := 0 to High(Points) do begin
+      LineTo(Points[(I + 1) Mod Length(Points)].X,
+        Points[(I + 1) Mod Length(Points)].Y);
+    End;
+    For I := 0 To High(Points) Do Begin
       X := Points[I].X;
       Y := Points[I].Y;
-      if I = OrderList.ItemIndex then Brush.Color := clHighlight
-      else Brush.Color := clWindowText;
+      If I = OrderList.ItemIndex Then
+        Brush.Color := clHighlight
+      Else
+        Brush.Color := clWindowText;
       Ellipse(X - 4, Y - 4, X + 5, Y + 5);
       Brush.Color := clWindow;
       Font.Color := clWindowText;
-      TextOut(X + 5, Y - TextHeight('0') div 2, IntToStr(I + 1));
-    end;
-  end;
-end;
+      TextOut(X + 5, Y - TextHeight('0') Div 2, IntToStr(I + 1));
+    End;
+  End;
+End;
 
-end.
+End.
+

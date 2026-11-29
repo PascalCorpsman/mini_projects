@@ -240,7 +240,7 @@ Implementation
 
 Uses
   Math, Types, IntfGraphics, FPImage, LCLType, ugraphics, ugfxexport, ugfxtransformdialog,
-  ugfxareadialog, ugfxnames, unit2;
+  ugfxareadialog, ugfxnames, unit2, unit3;
 
 Const
   PointHitRadius = 7;
@@ -433,6 +433,10 @@ End;
 
 Procedure TForm1.FormCreate(Sender: TObject);
 Begin
+  (*
+    Mal versuchen ein AUto (Layer Räder, Layer Karosserie, animierter Gradient auf den Rädern) zu machen, dass sich dann in der Animation drehen kann
+    alles was auf dem Weg dahin ist muss noch implementiert werden ;)
+  *)
   Constraints.MinWidth := Width;
   Constraints.MinHeight := Height;
   Defcaption := 'GFX Creator ver. 0.01, by Corpsman, www.Corpsman.de';
@@ -587,8 +591,10 @@ Begin
     AddProperty('Width (px)', FloatToStr(Segment.Stroke.Width * FDocument.ImageSize),
       'Stroke thickness in pixels at the current image size. Zero hides the stroke.',
       ipSegmentWidth);
-    If Length(Segment.StrokeGradient) > 0 Then StrokeText := 'Gradient'
-    Else StrokeText := ColorText(Segment.Stroke.Color);
+    If Length(Segment.StrokeGradient) > 0 Then
+      StrokeText := 'Gradient'
+    Else
+      StrokeText := ColorText(Segment.Stroke.Color);
     AddProperty('Stroke', StrokeText,
       'Edit the solid color or a gradient across the stroke width, including opacity.',
       ipSegmentStroke);
@@ -620,19 +626,19 @@ Begin
         AddProperty('Fill', ColorText(Area.Fill.Color), 'Edit the solid RGBA fill or choose a gradient.',
           ipAreaFill);
       gfkLinear: Begin
-        AddProperty('Fill', 'Linear gradient', 'Edit the gradient colors and opacity.', ipAreaFill);
-        AddPointProperty('Fill start', '0% color. Drag this point or choose a new one.',
-          Area.Layer.RequirePoint(Area.FillStartId), ipFillStart);
-        AddPointProperty('Fill end', '100% color. Drag this point or choose a new one.',
-          Area.Layer.RequirePoint(Area.FillEndId), ipFillEnd);
-      End;
+          AddProperty('Fill', 'Linear gradient', 'Edit the gradient colors and opacity.', ipAreaFill);
+          AddPointProperty('Fill start', '0% color. Drag this point or choose a new one.',
+            Area.Layer.RequirePoint(Area.FillStartId), ipFillStart);
+          AddPointProperty('Fill end', '100% color. Drag this point or choose a new one.',
+            Area.Layer.RequirePoint(Area.FillEndId), ipFillEnd);
+        End;
       gfkRadial: Begin
-        AddProperty('Fill', 'Radial gradient', 'Edit the gradient colors and opacity.', ipAreaFill);
-        AddPointProperty('Fill center', '0% color. Drag this point or choose a new one.',
-          Area.Layer.RequirePoint(Area.FillStartId), ipFillStart);
-        AddPointProperty('Fill radius point', '100% color. Its distance from the center sets the radius.',
-          Area.Layer.RequirePoint(Area.FillEndId), ipFillEnd);
-      End;
+          AddProperty('Fill', 'Radial gradient', 'Edit the gradient colors and opacity.', ipAreaFill);
+          AddPointProperty('Fill center', '0% color. Drag this point or choose a new one.',
+            Area.Layer.RequirePoint(Area.FillStartId), ipFillStart);
+          AddPointProperty('Fill radius point', '100% color. Its distance from the center sets the radius.',
+            Area.Layer.RequirePoint(Area.FillEndId), ipFillEnd);
+        End;
     End;
     Ids := Area.PointIds(False);
     For I := 0 To High(Ids) Do
@@ -706,56 +712,56 @@ Begin
   Try
     Case Field Of
       ipSegmentWidth: Begin
-        Value := ReadDecimal('Enter a nonnegative stroke width in pixels.');
-        If Value < 0 Then
-          Raise EGfxModelError.Create('Enter a nonnegative stroke width in pixels.');
-        Segment := TGfxSegment(FSelectedObject);
-        Stroke := Segment.Stroke;
-        NewValue := FloatToStr(Value);
-        Value := Value / FDocument.ImageSize;
-        If Value = Stroke.Width Then Exit;
-        RememberDocument;
-        Stroke.Width := Value;
-        Segment.Stroke := Stroke;
-      End;
-      ipWaveAmplitude, ipWaveCycles, ipWavePhase: Begin
-        Segment := TGfxSegment(FSelectedObject);
-        Wave := Segment.Wave;
-        If Field = ipWaveCycles Then Begin
-          If Not TryStrToInt(Trim(NewValue), Wave.Cycles) Then
-            Raise EGfxModelError.Create('Enter a whole number for the wave cycles.');
-          NewValue := IntToStr(Wave.Cycles);
-        End
-        Else Begin
-          Value := ReadDecimal('Enter a finite number for the wave setting.');
-          If Field = ipWaveAmplitude Then
-            Wave.Amplitude := Value / FDocument.ImageSize
-          Else
-            Wave.Phase := Value;
-          NewValue := FormatFloat(PointCoordinateFormat, Value);
+          Value := ReadDecimal('Enter a nonnegative stroke width in pixels.');
+          If Value < 0 Then
+            Raise EGfxModelError.Create('Enter a nonnegative stroke width in pixels.');
+          Segment := TGfxSegment(FSelectedObject);
+          Stroke := Segment.Stroke;
+          NewValue := FloatToStr(Value);
+          Value := Value / FDocument.ImageSize;
+          If Value = Stroke.Width Then Exit;
+          RememberDocument;
+          Stroke.Width := Value;
+          Segment.Stroke := Stroke;
         End;
-        GfxValidateWave(Wave);
-        If GfxSameWave(Wave, Segment.Wave) Then Exit;
-        RememberDocument;
-        Segment.Wave := Wave;
-      End;
+      ipWaveAmplitude, ipWaveCycles, ipWavePhase: Begin
+          Segment := TGfxSegment(FSelectedObject);
+          Wave := Segment.Wave;
+          If Field = ipWaveCycles Then Begin
+            If Not TryStrToInt(Trim(NewValue), Wave.Cycles) Then
+              Raise EGfxModelError.Create('Enter a whole number for the wave cycles.');
+            NewValue := IntToStr(Wave.Cycles);
+          End
+          Else Begin
+            Value := ReadDecimal('Enter a finite number for the wave setting.');
+            If Field = ipWaveAmplitude Then
+              Wave.Amplitude := Value / FDocument.ImageSize
+            Else
+              Wave.Phase := Value;
+            NewValue := FormatFloat(PointCoordinateFormat, Value);
+          End;
+          GfxValidateWave(Wave);
+          If GfxSameWave(Wave, Segment.Wave) Then Exit;
+          RememberDocument;
+          Segment.Wave := Wave;
+        End;
       ipPointX, ipPointY: Begin
-        Value := ReadDecimal('Enter a finite number for the point coordinate.');
-        P := InspectorPoint(ARow);
-        NewPosition := P.Position;
-        If Field = ipPointX Then
-          NewPosition.X := Value
-        Else
-          NewPosition.Y := Value;
-        NewPosition := GfxClampPosition(NewPosition);
-        If Field = ipPointX Then
-          NewValue := FormatFloat(PointCoordinateFormat, NewPosition.X)
-        Else
-          NewValue := FormatFloat(PointCoordinateFormat, NewPosition.Y);
-        If (NewPosition.X = P.Position.X) And (NewPosition.Y = P.Position.Y) Then Exit;
-        RememberDocument;
-        P.Position := NewPosition;
-      End;
+          Value := ReadDecimal('Enter a finite number for the point coordinate.');
+          P := InspectorPoint(ARow);
+          NewPosition := P.Position;
+          If Field = ipPointX Then
+            NewPosition.X := Value
+          Else
+            NewPosition.Y := Value;
+          NewPosition := GfxClampPosition(NewPosition);
+          If Field = ipPointX Then
+            NewValue := FormatFloat(PointCoordinateFormat, NewPosition.X)
+          Else
+            NewValue := FormatFloat(PointCoordinateFormat, NewPosition.Y);
+          If (NewPosition.X = P.Position.X) And (NewPosition.Y = P.Position.Y) Then Exit;
+          RememberDocument;
+          P.Position := NewPosition;
+        End;
     Else
       Exit;
     End;
@@ -1028,7 +1034,7 @@ Begin
         ShowInspectorMenu(AreaPointMenu, ACol, ARow, -1);
       End;
     ipSegmentPointA, ipSegmentPointB, ipSegmentControlPoint, ipSegmentControlPoint2,
-    ipFillStart, ipFillEnd:
+      ipFillStart, ipFillEnd:
       StartPointAssignment(ARow);
   End;
 End;
@@ -1170,8 +1176,10 @@ Begin
           If AxisStart.X <> AxisEnd.X Then
             AxisEnd.Y := AxisStart.Y
           Else If AxisStart.Y = AxisEnd.Y Then
-            If AxisStart.X < 0 Then AxisEnd.X := 0.25
-            Else AxisEnd.X := -0.25;
+            If AxisStart.X < 0 Then
+              AxisEnd.X := 0.25
+            Else
+              AxisEnd.X := -0.25;
         End;
         StartId := Area.Layer.AddPoint(AxisStart).Id;
         EndId := Area.Layer.AddPoint(AxisEnd).Id;
@@ -2152,6 +2160,7 @@ End;
 Procedure TForm1.MenuItem12Click(Sender: TObject);
 Begin
   // Animation Editor
+  form3.Showmodal;
 End;
 
 Procedure TForm1.MarkDocumentSaved(Const AFileName: String);

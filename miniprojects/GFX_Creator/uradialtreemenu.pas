@@ -85,41 +85,41 @@ Type
     Hover handlers should only update the host preview, not mutate the menu. }
   TRadialTreeMenu = Class(TPopupMenu)
   private
-    Type
-      TItemState = Record
-        Item: TMenuItem;
-        Caption: String;
-        Count: Integer;
-        Enabled, Visible: Boolean;
-      End;
-    Var
+  Type
+    TItemState = Record
+      Item: TMenuItem;
+      Caption: String;
+      Count: Integer;
+      Enabled, Visible: Boolean;
+    End;
+  Var
     FWindow: TForm;
     FItemStates: Array Of TItemState;
     FRenderCache: TObject;
     FOnItemHover: TRadialItemHoverEvent;
-    Function GetCachedSectorRenderCount: QWord;
-    Function GetCachedSectorCount: Integer;
-    Procedure CancelForMutation;
-    Procedure WatchItems(AParent: TMenuItem);
-    Procedure UnwatchItems;
-    Function ItemsUnchanged(AParent: TMenuItem; Var Index: Integer): Boolean;
-    Procedure CheckForMutation(Sender: TObject; Var Done: Boolean);
-  protected
-    Procedure DoClose; override;
-    Procedure DoChange(Source: TMenuItem; Rebuild: Boolean); override;
-    Procedure Notification(AComponent: TComponent; Operation: TOperation); override;
-  public
-    Destructor Destroy; override;
-    Function Add(Const ACaption: String): TRadialTreeMenuItem;
-    Procedure Release(Item: TMenuItem);
-    Procedure Clear;
-    Procedure PopUp(X, Y: Integer); override;
-    // Counts prepared sectors (each with both color states), not hover paints.
-    Property CachedSectorRenderCount: QWord read GetCachedSectorRenderCount;
-    // Sector images currently held. Images of removed or changed items are
-    // released when the next popup is prepared, or with the menu.
-    Property CachedSectorCount: Integer read GetCachedSectorCount;
-    Property OnItemHover: TRadialItemHoverEvent read FOnItemHover write FOnItemHover;
+Function GetCachedSectorRenderCount: QWord;
+Function GetCachedSectorCount: Integer;
+Procedure CancelForMutation;
+Procedure WatchItems(AParent: TMenuItem);
+Procedure UnwatchItems;
+Function ItemsUnchanged(AParent: TMenuItem; Var Index: Integer): Boolean;
+Procedure CheckForMutation(Sender: TObject; Var Done: Boolean);
+protected
+  Procedure DoClose; override;
+Procedure DoChange(Source: TMenuItem; Rebuild: Boolean); override;
+Procedure Notification(AComponent: TComponent; Operation: TOperation); override;
+public
+  Destructor Destroy; override;
+Function Add(Const ACaption: String): TRadialTreeMenuItem;
+Procedure Release(Item: TMenuItem);
+Procedure Clear;
+Procedure PopUp(X, Y: Integer); override;
+// Counts prepared sectors (each with both color states), not hover paints.
+Property CachedSectorRenderCount: QWord read GetCachedSectorRenderCount;
+// Sector images currently held. Images of removed or changed items are
+// released when the next popup is prepared, or with the menu.
+Property CachedSectorCount: Integer read GetCachedSectorCount;
+Property OnItemHover: TRadialItemHoverEvent read FOnItemHover write FOnItemHover;
   End;
 
 Implementation
@@ -1427,7 +1427,4 @@ Begin
 End;
 
 End.
-
-
-
 

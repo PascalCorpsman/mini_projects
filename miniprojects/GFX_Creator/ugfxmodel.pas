@@ -13,774 +13,783 @@
 (*                                                                            *)
 (******************************************************************************)
 
-unit ugfxmodel;
+Unit ugfxmodel;
 
-{$mode objfpc}{$H+}
+{$MODE objfpc}{$H+}
 
-interface
+Interface
 
-uses
+Uses
   ugfxtypes;
 
-type
-  TGfxDocument = class;
-  TGfxLayer = class;
+Type
+  TGfxDocument = Class;
+  TGfxLayer = Class;
 
   // Instances belong to their layer; create them through the layer's Add methods.
-  TGfxObject = class
+  TGfxObject = Class
   private
     FLayer: TGfxLayer;
     FId: TGfxId;
     FName: String;
-    procedure SetName(const AValue: String);
-    constructor Create(ALayer: TGfxLayer; AId: TGfxId; const AName: String);
+    Procedure SetName(Const AValue: String);
+    Constructor Create(ALayer: TGfxLayer; AId: TGfxId; Const AName: String);
   public
-    property Layer: TGfxLayer read FLayer;
-    property Id: TGfxId read FId;
-    property Name: String read FName write SetName;
-  end;
+    Property Layer: TGfxLayer read FLayer;
+    Property Id: TGfxId read FId;
+    Property Name: String read FName write SetName;
+  End;
 
-  TGfxPoint = class(TGfxObject)
+  TGfxPoint = Class(TGfxObject)
   private
     FPosition: TGfxPosition;
-    procedure SetPosition(const AValue: TGfxPosition);
+    Procedure SetPosition(Const AValue: TGfxPosition);
   public
-    property Position: TGfxPosition read FPosition write SetPosition;
-  end;
+    Property Position: TGfxPosition read FPosition write SetPosition;
+  End;
 
-  TGfxSegment = class(TGfxObject)
+  TGfxSegment = Class(TGfxObject)
   private
     FKind: TGfxSegmentKind;
     FPointAId, FPointBId, FControlPointId, FControlPoint2Id: TGfxId;
     FStroke: TGfxStroke;
     FStrokeGradient: TGfxGradient;
     FWave: TGfxWave;
-    function GetPointA: TGfxPoint;
-    function GetPointB: TGfxPoint;
-    function GetControlPoint: TGfxPoint;
-    function GetControlPoint2: TGfxPoint;
-    procedure SetStroke(const AValue: TGfxStroke);
-    function GetStrokeGradient: TGfxGradient;
-    procedure SetStrokeGradient(const AValue: TGfxGradient);
-    procedure SetWave(const AValue: TGfxWave);
+    Function GetPointA: TGfxPoint;
+    Function GetPointB: TGfxPoint;
+    Function GetControlPoint: TGfxPoint;
+    Function GetControlPoint2: TGfxPoint;
+    Procedure SetStroke(Const AValue: TGfxStroke);
+    Function GetStrokeGradient: TGfxGradient;
+    Procedure SetStrokeGradient(Const AValue: TGfxGradient);
+    Procedure SetWave(Const AValue: TGfxWave);
   public
-    function UsesPoint(AId: TGfxId): Boolean;
-    procedure SetPoints(APointA, APointB, AControlPoint: TGfxId;
+    Function UsesPoint(AId: TGfxId): Boolean;
+    Procedure SetPoints(APointA, APointB, AControlPoint: TGfxId;
       AControlPoint2: TGfxId = GfxNoId);
-    procedure SetGeometry(AKind: TGfxSegmentKind; APointA, APointB,
+    Procedure SetGeometry(AKind: TGfxSegmentKind; APointA, APointB,
       AControlPoint: TGfxId; AControlPoint2: TGfxId = GfxNoId);
-    property Kind: TGfxSegmentKind read FKind;
+    Property Kind: TGfxSegmentKind read FKind;
     // For circles, A is the center and B is the radius point.
-    property PointAId: TGfxId read FPointAId;
-    property PointBId: TGfxId read FPointBId;
-    property ControlPointId: TGfxId read FControlPointId;
-    property ControlPoint2Id: TGfxId read FControlPoint2Id;
-    property PointA: TGfxPoint read GetPointA;
-    property PointB: TGfxPoint read GetPointB;
-    property ControlPoint: TGfxPoint read GetControlPoint;
-    property ControlPoint2: TGfxPoint read GetControlPoint2;
-    property Stroke: TGfxStroke read FStroke write SetStroke;
-    property StrokeGradient: TGfxGradient read GetStrokeGradient write SetStrokeGradient;
-    property Wave: TGfxWave read FWave write SetWave;
-  end;
+    Property PointAId: TGfxId read FPointAId;
+    Property PointBId: TGfxId read FPointBId;
+    Property ControlPointId: TGfxId read FControlPointId;
+    Property ControlPoint2Id: TGfxId read FControlPoint2Id;
+    Property PointA: TGfxPoint read GetPointA;
+    Property PointB: TGfxPoint read GetPointB;
+    Property ControlPoint: TGfxPoint read GetControlPoint;
+    Property ControlPoint2: TGfxPoint read GetControlPoint2;
+    Property Stroke: TGfxStroke read FStroke write SetStroke;
+    Property StrokeGradient: TGfxGradient read GetStrokeGradient write SetStrokeGradient;
+    Property Wave: TGfxWave read FWave write SetWave;
+  End;
 
-  TGfxArea = class(TGfxObject)
+  TGfxArea = Class(TGfxObject)
   private
     FBoundary: TGfxBoundary;
     FFill: TGfxFill;
     FFillKind: TGfxFillKind;
     FFillGradient: TGfxGradient;
     FFillStartId, FFillEndId: TGfxId;
-    function GetBoundaryCount: Integer;
-    function GetBoundary(AIndex: Integer): TGfxBoundaryEdge;
-    function RequireContourPointIndex(AId: TGfxId): Integer;
-    function GetFillGradient: TGfxGradient;
+    Function GetBoundaryCount: Integer;
+    Function GetBoundary(AIndex: Integer): TGfxBoundaryEdge;
+    Function RequireContourPointIndex(AId: TGfxId): Integer;
+    Function GetFillGradient: TGfxGradient;
   public
-    procedure Reverse;
-    procedure ReplacePoint(AOldId, ANewId: TGfxId);
-    function CanEditContourPoints: Boolean;
-    procedure InsertPointAfter(AAfterId, ANewId: TGfxId);
-    procedure RemoveContourPoint(AId: TGfxId);
-    function UsesPoint(AId: TGfxId; AIncludeLinkedControls: Boolean = True): Boolean;
-    function PointIds(AIncludeLinkedControls: Boolean = True): TGfxIdArray;
-    function BoundarySegment(AIndex: Integer): TGfxSegment;
-    procedure SetGradientFill(AKind: TGfxFillKind; AStartId, AEndId: TGfxId;
-      const AStops: TGfxGradient);
-    procedure ClearFillGradient;
-    property BoundaryCount: Integer read GetBoundaryCount;
-    property Boundary[AIndex: Integer]: TGfxBoundaryEdge read GetBoundary;
-    property Fill: TGfxFill read FFill write FFill;
-    property FillKind: TGfxFillKind read FFillKind;
-    property FillGradient: TGfxGradient read GetFillGradient;
-    property FillStartId: TGfxId read FFillStartId;
-    property FillEndId: TGfxId read FFillEndId;
-  end;
+    Procedure Reverse;
+    Procedure ReplacePoint(AOldId, ANewId: TGfxId);
+    Function CanEditContourPoints: Boolean;
+    Procedure InsertPointAfter(AAfterId, ANewId: TGfxId);
+    Procedure RemoveContourPoint(AId: TGfxId);
+    Function UsesPoint(AId: TGfxId; AIncludeLinkedControls: Boolean = True): Boolean;
+    Function PointIds(AIncludeLinkedControls: Boolean = True): TGfxIdArray;
+    Function BoundarySegment(AIndex: Integer): TGfxSegment;
+    Procedure SetGradientFill(AKind: TGfxFillKind; AStartId, AEndId: TGfxId;
+      Const AStops: TGfxGradient);
+    Procedure ClearFillGradient;
+    Property BoundaryCount: Integer read GetBoundaryCount;
+    Property Boundary[AIndex: Integer]: TGfxBoundaryEdge read GetBoundary;
+    Property Fill: TGfxFill read FFill write FFill;
+    Property FillKind: TGfxFillKind read FFillKind;
+    Property FillGradient: TGfxGradient read GetFillGradient;
+    Property FillStartId: TGfxId read FFillStartId;
+    Property FillEndId: TGfxId read FFillEndId;
+  End;
 
   // Layers belong to the document. List indices are bottom-to-top render order.
-  TGfxLayer = class
+  TGfxLayer = Class
   private
     FDocument: TGfxDocument;
     FName: String;
     FVisible: Boolean;
     FAntialiasing: TGfxAntialiasing;
-    FPoints: array of TGfxPoint;
-    FSegments: array of TGfxSegment;
-    FAreas: array of TGfxArea;
-    constructor Create(ADocument: TGfxDocument; const AName: String);
-    function CloneFor(ADocument: TGfxDocument): TGfxLayer;
-    procedure SetName(const AValue: String);
-    procedure SetVisible(AValue: Boolean);
-    function GetPointCount: Integer;
-    function GetSegmentCount: Integer;
-    function GetAreaCount: Integer;
-    function GetPoint(AIndex: Integer): TGfxPoint;
-    function GetSegment(AIndex: Integer): TGfxSegment;
-    function GetArea(AIndex: Integer): TGfxArea;
-    procedure CheckName(const AName: String; AExcept: TGfxObject);
-    function AddSegment(AKind: TGfxSegmentKind;
-      APointA, APointB, AControlPoint, AControlPoint2: TGfxId; const AStroke: TGfxStroke;
-      const AName: String): TGfxSegment;
-    procedure CheckGeometryPoints(AKind: TGfxSegmentKind;
+    FPoints: Array Of TGfxPoint;
+    FSegments: Array Of TGfxSegment;
+    FAreas: Array Of TGfxArea;
+    Constructor Create(ADocument: TGfxDocument; Const AName: String);
+    Function CloneFor(ADocument: TGfxDocument): TGfxLayer;
+    Procedure SetName(Const AValue: String);
+    Procedure SetVisible(AValue: Boolean);
+    Function GetPointCount: Integer;
+    Function GetSegmentCount: Integer;
+    Function GetAreaCount: Integer;
+    Function GetPoint(AIndex: Integer): TGfxPoint;
+    Function GetSegment(AIndex: Integer): TGfxSegment;
+    Function GetArea(AIndex: Integer): TGfxArea;
+    Procedure CheckName(Const AName: String; AExcept: TGfxObject);
+    Function AddSegment(AKind: TGfxSegmentKind;
+      APointA, APointB, AControlPoint, AControlPoint2: TGfxId; Const AStroke: TGfxStroke;
+      Const AName: String): TGfxSegment;
+    Procedure CheckGeometryPoints(AKind: TGfxSegmentKind;
       APointA, APointB, AControlPoint: TGfxId; AControlPoint2: TGfxId = GfxNoId);
-    procedure CheckBoundary(const ABoundary: array of TGfxBoundaryEdge);
+    Procedure CheckBoundary(Const ABoundary: Array Of TGfxBoundaryEdge);
   public
-    destructor Destroy; override;
+    Destructor Destroy; override;
     // An omitted/empty creation name requests a generated name; renaming to empty is invalid.
-    function AddPoint(const APosition: TGfxPosition;
-      const AName: String = ''): TGfxPoint;
-    procedure DeletePoint(AId: TGfxId);
-    function AddLine(APointA, APointB: TGfxId; const AStroke: TGfxStroke;
-      const AName: String = ''): TGfxSegment;
-    function AddArc(APointA, APointB, AControlPoint: TGfxId;
-      const AStroke: TGfxStroke; const AName: String = ''): TGfxSegment;
-    function AddCircle(ACenter, ARadiusPoint: TGfxId; const AStroke: TGfxStroke;
-      const AName: String = ''): TGfxSegment;
-    function AddArea(const ABoundary: array of TGfxBoundaryEdge;
-      const AFill: TGfxFill; const AName: String = ''): TGfxArea;
-    function AddBezier(APointA, APointB, AControlPoint, AControlPoint2: TGfxId;
-      const AStroke: TGfxStroke; const AName: String = ''): TGfxSegment;
-    function HasOpenSegmentBetween(APointA, APointB: TGfxId): Boolean;
-    function OpenSegmentsBetween(APointA, APointB: TGfxId): TGfxIdArray;
-    function TwoSegmentBoundary(AFirstId, ASecondId: TGfxId): TGfxBoundary;
-    function PolygonBoundary(const APointIds: array of TGfxId;
+    Function AddPoint(Const APosition: TGfxPosition;
+      Const AName: String = ''): TGfxPoint;
+    Procedure DeletePoint(AId: TGfxId);
+    Function AddLine(APointA, APointB: TGfxId; Const AStroke: TGfxStroke;
+      Const AName: String = ''): TGfxSegment;
+    Function AddArc(APointA, APointB, AControlPoint: TGfxId;
+      Const AStroke: TGfxStroke; Const AName: String = ''): TGfxSegment;
+    Function AddCircle(ACenter, ARadiusPoint: TGfxId; Const AStroke: TGfxStroke;
+      Const AName: String = ''): TGfxSegment;
+    Function AddArea(Const ABoundary: Array Of TGfxBoundaryEdge;
+      Const AFill: TGfxFill; Const AName: String = ''): TGfxArea;
+    Function AddBezier(APointA, APointB, AControlPoint, AControlPoint2: TGfxId;
+      Const AStroke: TGfxStroke; Const AName: String = ''): TGfxSegment;
+    Function HasOpenSegmentBetween(APointA, APointB: TGfxId): Boolean;
+    Function OpenSegmentsBetween(APointA, APointB: TGfxId): TGfxIdArray;
+    Function TwoSegmentBoundary(AFirstId, ASecondId: TGfxId): TGfxBoundary;
+    Function PolygonBoundary(Const APointIds: Array Of TGfxId;
       ALinkSegments: Boolean = False): TGfxBoundary;
-    function FindObject(AId: TGfxId): TGfxObject;
-    function FindObjectByName(const AName: String): TGfxObject;
-    function RequirePoint(AId: TGfxId): TGfxPoint;
-    function RequireSegment(AId: TGfxId): TGfxSegment;
-    function IncidentSegments(APointId: TGfxId): TGfxIdArray;
-    function IncidentAreas(APointId: TGfxId): TGfxIdArray;
-    function SelectionCandidates(const APointIds: array of TGfxId;
+    Function FindObject(AId: TGfxId): TGfxObject;
+    Function FindObjectByName(Const AName: String): TGfxObject;
+    Function RequirePoint(AId: TGfxId): TGfxPoint;
+    Function RequireSegment(AId: TGfxId): TGfxSegment;
+    Function IncidentSegments(APointId: TGfxId): TGfxIdArray;
+    Function IncidentAreas(APointId: TGfxId): TGfxIdArray;
+    Function SelectionCandidates(Const APointIds: Array Of TGfxId;
       APreferExact: Boolean = True): TGfxIdArray;
-    property Document: TGfxDocument read FDocument;
-    property Name: String read FName write SetName;
-    property Visible: Boolean read FVisible write SetVisible;
-    property Antialiasing: TGfxAntialiasing read FAntialiasing write FAntialiasing;
-    property PointCount: Integer read GetPointCount;
-    property SegmentCount: Integer read GetSegmentCount;
-    property AreaCount: Integer read GetAreaCount;
-    property Points[AIndex: Integer]: TGfxPoint read GetPoint;
-    property Segments[AIndex: Integer]: TGfxSegment read GetSegment;
-    property Areas[AIndex: Integer]: TGfxArea read GetArea;
-  end;
+    Property Document: TGfxDocument read FDocument;
+    Property Name: String read FName write SetName;
+    Property Visible: Boolean read FVisible write SetVisible;
+    Property Antialiasing: TGfxAntialiasing read FAntialiasing write FAntialiasing;
+    Property PointCount: Integer read GetPointCount;
+    Property SegmentCount: Integer read GetSegmentCount;
+    Property AreaCount: Integer read GetAreaCount;
+    Property Points[AIndex: Integer]: TGfxPoint read GetPoint;
+    Property Segments[AIndex: Integer]: TGfxSegment read GetSegment;
+    Property Areas[AIndex: Integer]: TGfxArea read GetArea;
+  End;
 
-  TGfxDocument = class
+  TGfxDocument = Class
   private
     FImageSize: Integer;
     FNextId: TGfxId;
-    FNameCounters: array[TGfxNameKind] of Int64;
-    FLayers: array of TGfxLayer;
+    FNameCounters: Array[TGfxNameKind] Of Int64;
+    FLayers: Array Of TGfxLayer;
     FActiveLayerIndex: Integer;
-    FReferences: array of TGfxReference;
-    constructor CreateEmpty;
-    function AllocateId: TGfxId;
-    function PrepareName(AKind: TGfxNameKind; ALayer: TGfxLayer;
-      const AName: String): String;
-    procedure CheckLayerName(const AName: String; AExcept: TGfxLayer);
-    function IndexOfLayer(ALayer: TGfxLayer): Integer;
-    function VisibleNeighbor(AIndex: Integer): Integer;
-    procedure SetImageSize(AValue: Integer);
-    procedure SetActiveLayerIndex(AValue: Integer);
-    function GetLayerCount: Integer;
-    function GetLayer(AIndex: Integer): TGfxLayer;
-    function GetNameCounter(AKind: TGfxNameKind): Int64;
-    function GetReferenceCount: Integer;
-    function GetReference(AIndex: Integer): TGfxReference;
+    FReferences: Array Of TGfxReference;
+    Constructor CreateEmpty;
+    Function AllocateId: TGfxId;
+    Function PrepareName(AKind: TGfxNameKind; ALayer: TGfxLayer;
+      Const AName: String): String;
+    Procedure CheckLayerName(Const AName: String; AExcept: TGfxLayer);
+    Function IndexOfLayer(ALayer: TGfxLayer): Integer;
+    Function VisibleNeighbor(AIndex: Integer): Integer;
+    Procedure SetImageSize(AValue: Integer);
+    Procedure SetActiveLayerIndex(AValue: Integer);
+    Function GetLayerCount: Integer;
+    Function GetLayer(AIndex: Integer): TGfxLayer;
+    Function GetNameCounter(AKind: TGfxNameKind): Int64;
+    Function GetReferenceCount: Integer;
+    Function GetReference(AIndex: Integer): TGfxReference;
   public
-    constructor Create;
-    destructor Destroy; override;
-    function ToJSON: String;
+    Constructor Create;
+    Destructor Destroy; override;
+    Function ToJSON: String;
     // Returns a new document owned by the caller, or raises without returning data.
-    class function FromJSON(const AJSON: String): TGfxDocument; static;
-    procedure SaveToFile(const AFileName: String);
-    class function LoadFromFile(const AFileName: String): TGfxDocument; static;
+    Class Function FromJSON(Const AJSON: String): TGfxDocument;
+    static;
+    Procedure SaveToFile(Const AFileName: String);
+    Class Function LoadFromFile(Const AFileName: String): TGfxDocument;
+    static;
     // Deep data copy, not a history operation. History must preserve live active-layer state.
-    function Clone: TGfxDocument;
-    function ScaleGeometry(AFactor: Double): Boolean;
-    function RotateGeometry(ADegrees: Double): Boolean;
-    function InsertLayer(AIndex: Integer; const AName: String = ''): TGfxLayer;
-    procedure DeleteLayer(AIndex: Integer);
-    procedure MoveLayer(AFromIndex, AToIndex: Integer);
-    function FindLayerByName(const AName: String): TGfxLayer;
-    function ResolvePath(const APath: String): TGfxReference;
+    Function Clone: TGfxDocument;
+    Function ScaleGeometry(AFactor: Double): Boolean;
+    Function RotateGeometry(ADegrees: Double): Boolean;
+    Function InsertLayer(AIndex: Integer; Const AName: String = ''): TGfxLayer;
+    Procedure DeleteLayer(AIndex: Integer);
+    Procedure MoveLayer(AFromIndex, AToIndex: Integer);
+    Function FindLayerByName(Const AName: String): TGfxLayer;
+    Function ResolvePath(Const APath: String): TGfxReference;
     // Only references stored in this document are remapped by layer operations.
-    function AddReference(const APath: String): Integer;
-    function FindReferenceTarget(AIndex: Integer): TGfxObject;
-    function ReferencePath(AIndex: Integer): String;
-    property ImageSize: Integer read FImageSize write SetImageSize;
-    property NextId: TGfxId read FNextId;
+    Function AddReference(Const APath: String): Integer;
+    Function FindReferenceTarget(AIndex: Integer): TGfxObject;
+    Function ReferencePath(AIndex: Integer): String;
+    Property ImageSize: Integer read FImageSize write SetImageSize;
+    Property NextId: TGfxId read FNextId;
     // Each counter holds the next candidate suffix, including after deletions.
-    property NameCounters[AKind: TGfxNameKind]: Int64 read GetNameCounter;
-    property ActiveLayerIndex: Integer read FActiveLayerIndex write SetActiveLayerIndex;
-    property LayerCount: Integer read GetLayerCount;
-    property Layers[AIndex: Integer]: TGfxLayer read GetLayer;
-    property ReferenceCount: Integer read GetReferenceCount;
-    property References[AIndex: Integer]: TGfxReference read GetReference;
-  end;
+    Property NameCounters[AKind: TGfxNameKind]: Int64 read GetNameCounter;
+    Property ActiveLayerIndex: Integer read FActiveLayerIndex write SetActiveLayerIndex;
+    Property LayerCount: Integer read GetLayerCount;
+    Property Layers[AIndex: Integer]: TGfxLayer read GetLayer;
+    Property ReferenceCount: Integer read GetReferenceCount;
+    Property References[AIndex: Integer]: TGfxReference read GetReference;
+  End;
 
-implementation
+Implementation
 
-uses
+Uses
   Classes, SysUtils, Math, uJSON, ugfxnames, uvectormath
-  {$IFDEF Windows}, Windows{$ENDIF};
+{$IFDEF Windows}, Windows{$ENDIF};
 
 {$I ugfxdocumentjson.inc}
 
-procedure CheckIndex(AIndex, ACount: Integer);
-begin
-  if (AIndex < 0) or (AIndex >= ACount) then
-    raise EGfxModelError.CreateFmt('Index %d is outside a list of %d items.',
+Procedure CheckIndex(AIndex, ACount: Integer);
+Begin
+  If (AIndex < 0) Or (AIndex >= ACount) Then
+    Raise EGfxModelError.CreateFmt('Index %d is outside a list of %d items.',
       [AIndex, ACount]);
-end;
+End;
 
-procedure AppendId(var AIds: TGfxIdArray; AId: TGfxId);
-begin
+Procedure AppendId(Var AIds: TGfxIdArray; AId: TGfxId);
+Begin
   SetLength(AIds, Length(AIds) + 1);
   AIds[High(AIds)] := AId;
-end;
+End;
 
-procedure AppendUniqueId(var AIds: TGfxIdArray; AId: TGfxId);
-var
+Procedure AppendUniqueId(Var AIds: TGfxIdArray; AId: TGfxId);
+Var
   I: Integer;
-begin
-  for I := 0 to High(AIds) do
-    if AIds[I] = AId then Exit;
+Begin
+  For I := 0 To High(AIds) Do
+    If AIds[I] = AId Then Exit;
   AppendId(AIds, AId);
-end;
+End;
 
-procedure AppendGeometryPointIds(var AIds: TGfxIdArray; AKind: TGfxSegmentKind;
+Procedure AppendGeometryPointIds(Var AIds: TGfxIdArray; AKind: TGfxSegmentKind;
   APointA, APointB, AControlPoint, AControlPoint2: TGfxId);
-begin
+Begin
   AppendUniqueId(AIds, APointA);
   AppendUniqueId(AIds, APointB);
-  if AKind in [gskArc, gskBezier] then AppendUniqueId(AIds, AControlPoint);
-  if AKind = gskBezier then AppendUniqueId(AIds, AControlPoint2);
-end;
+  If AKind In [gskArc, gskBezier] Then AppendUniqueId(AIds, AControlPoint);
+  If AKind = gskBezier Then AppendUniqueId(AIds, AControlPoint2);
+End;
 
-function MovedIndex(AIndex, AFrom, ATo: Integer): Integer;
-begin
+Function MovedIndex(AIndex, AFrom, ATo: Integer): Integer;
+Begin
   Result := AIndex;
-  if AIndex = AFrom then
+  If AIndex = AFrom Then
     Result := ATo
-  else if (AFrom < ATo) and (AIndex > AFrom) and (AIndex <= ATo) then
+  Else If (AFrom < ATo) And (AIndex > AFrom) And (AIndex <= ATo) Then
     Dec(Result)
-  else if (ATo < AFrom) and (AIndex >= ATo) and (AIndex < AFrom) then
+  Else If (ATo < AFrom) And (AIndex >= ATo) And (AIndex < AFrom) Then
     Inc(Result);
-end;
+End;
 
-constructor TGfxObject.Create(ALayer: TGfxLayer; AId: TGfxId; const AName: String);
-begin
-  inherited Create;
+Constructor TGfxObject.Create(ALayer: TGfxLayer; AId: TGfxId; Const AName: String);
+Begin
+  Inherited Create;
   FLayer := ALayer;
   FId := AId;
   FName := AName;
-end;
+End;
 
-procedure TGfxObject.SetName(const AValue: String);
-var
+Procedure TGfxObject.SetName(Const AValue: String);
+Var
   NewName: String;
-begin
+Begin
   NewName := NormalizeGfxName(AValue);
   FLayer.CheckName(NewName, Self);
   FName := NewName;
-end;
+End;
 
-procedure TGfxPoint.SetPosition(const AValue: TGfxPosition);
-begin
+Procedure TGfxPoint.SetPosition(Const AValue: TGfxPosition);
+Begin
   FPosition := GfxClampPosition(AValue);
-end;
+End;
 
-function TGfxSegment.GetPointA: TGfxPoint;
-begin
+Function TGfxSegment.GetPointA: TGfxPoint;
+Begin
   Result := Layer.RequirePoint(FPointAId);
-end;
+End;
 
-function TGfxSegment.GetPointB: TGfxPoint;
-begin
+Function TGfxSegment.GetPointB: TGfxPoint;
+Begin
   Result := Layer.RequirePoint(FPointBId);
-end;
+End;
 
-function TGfxSegment.GetControlPoint: TGfxPoint;
-begin
-  if FKind in [gskArc, gskBezier] then
+Function TGfxSegment.GetControlPoint: TGfxPoint;
+Begin
+  If FKind In [gskArc, gskBezier] Then
     Result := Layer.RequirePoint(FControlPointId)
-  else
-    Result := nil;
-end;
+  Else
+    Result := Nil;
+End;
 
-function TGfxSegment.GetControlPoint2: TGfxPoint;
-begin
-  if FKind = gskBezier then Result := Layer.RequirePoint(FControlPoint2Id)
-  else Result := nil;
-end;
+Function TGfxSegment.GetControlPoint2: TGfxPoint;
+Begin
+  If FKind = gskBezier Then
+    Result := Layer.RequirePoint(FControlPoint2Id)
+  Else
+    Result := Nil;
+End;
 
-procedure TGfxSegment.SetStroke(const AValue: TGfxStroke);
-begin
+Procedure TGfxSegment.SetStroke(Const AValue: TGfxStroke);
+Begin
   FStroke := GfxNormalizeStroke(AValue);
-end;
+End;
 
-function TGfxSegment.GetStrokeGradient: TGfxGradient;
-begin
+Function TGfxSegment.GetStrokeGradient: TGfxGradient;
+Begin
   Result := Copy(FStrokeGradient);
-end;
+End;
 
-procedure TGfxSegment.SetStrokeGradient(const AValue: TGfxGradient);
-begin
+Procedure TGfxSegment.SetStrokeGradient(Const AValue: TGfxGradient);
+Begin
   GfxValidateGradient(AValue);
   FStrokeGradient := Copy(AValue);
-end;
+End;
 
-procedure TGfxSegment.SetWave(const AValue: TGfxWave);
-begin
+Procedure TGfxSegment.SetWave(Const AValue: TGfxWave);
+Begin
   GfxValidateWave(AValue);
   FWave := AValue;
-end;
+End;
 
-function TGfxSegment.UsesPoint(AId: TGfxId): Boolean;
-begin
-  Result := (FPointAId = AId) or (FPointBId = AId) or
-    ((FKind in [gskArc, gskBezier]) and (FControlPointId = AId)) or
-    ((FKind = gskBezier) and (FControlPoint2Id = AId));
-end;
+Function TGfxSegment.UsesPoint(AId: TGfxId): Boolean;
+Begin
+  Result := (FPointAId = AId) Or (FPointBId = AId) Or
+    ((FKind In [gskArc, gskBezier]) And (FControlPointId = AId)) Or
+    ((FKind = gskBezier) And (FControlPoint2Id = AId));
+End;
 
-procedure TGfxSegment.SetPoints(APointA, APointB, AControlPoint: TGfxId;
+Procedure TGfxSegment.SetPoints(APointA, APointB, AControlPoint: TGfxId;
   AControlPoint2: TGfxId);
-begin
+Begin
   SetGeometry(Kind, APointA, APointB, AControlPoint, AControlPoint2);
-end;
+End;
 
-function ConnectsPoints(ASegment: TGfxSegment; A, B: TGfxId): Boolean;
-begin
-  Result := (ASegment.Kind <> gskCircle) and
-    (((ASegment.PointAId = A) and (ASegment.PointBId = B)) or
-     ((ASegment.PointAId = B) and (ASegment.PointBId = A)));
-end;
+Function ConnectsPoints(ASegment: TGfxSegment; A, B: TGfxId): Boolean;
+Begin
+  Result := (ASegment.Kind <> gskCircle) And
+    (((ASegment.PointAId = A) And (ASegment.PointBId = B)) Or
+    ((ASegment.PointAId = B) And (ASegment.PointBId = A)));
+End;
 
-procedure TGfxSegment.SetGeometry(AKind: TGfxSegmentKind; APointA, APointB,
+Procedure TGfxSegment.SetGeometry(AKind: TGfxSegmentKind; APointA, APointB,
   AControlPoint: TGfxId; AControlPoint2: TGfxId);
-var
+Var
   Area: TGfxArea;
   I: Integer;
-begin
+Begin
   Layer.CheckGeometryPoints(AKind, APointA, APointB, AControlPoint, AControlPoint2);
   FKind := AKind;
   FPointAId := APointA;
   FPointBId := APointB;
   FControlPointId := AControlPoint;
   FControlPoint2Id := AControlPoint2;
-  for Area in Layer.FAreas do
-    for I := 0 to High(Area.FBoundary) do
-      with Area.FBoundary[I] do
-        if (SegmentId = Id) and not ConnectsPoints(Self, PointAId, PointBId) then
+  For Area In Layer.FAreas Do
+    For I := 0 To High(Area.FBoundary) Do
+      With Area.FBoundary[I] Do
+        If (SegmentId = Id) And Not ConnectsPoints(Self, PointAId, PointBId) Then
           SegmentId := GfxNoId;
-end;
+End;
 
-function TGfxArea.GetFillGradient: TGfxGradient;
-begin
+Function TGfxArea.GetFillGradient: TGfxGradient;
+Begin
   Result := Copy(FFillGradient);
-end;
+End;
 
-procedure TGfxArea.SetGradientFill(AKind: TGfxFillKind; AStartId, AEndId: TGfxId;
-  const AStops: TGfxGradient);
-begin
-  if AKind = gfkSolid then
-    raise EGfxModelError.Create('Solid fills do not accept color stops.');
-  if AStartId = AEndId then
-    raise EGfxModelError.Create('The fill gradient requires two distinct points.');
+Procedure TGfxArea.SetGradientFill(AKind: TGfxFillKind; AStartId, AEndId: TGfxId;
+  Const AStops: TGfxGradient);
+Begin
+  If AKind = gfkSolid Then
+    Raise EGfxModelError.Create('Solid fills do not accept color stops.');
+  If AStartId = AEndId Then
+    Raise EGfxModelError.Create('The fill gradient requires two distinct points.');
   Layer.RequirePoint(AStartId);
   Layer.RequirePoint(AEndId);
-  if Length(AStops) = 0 then
-    raise EGfxModelError.Create('A gradient fill requires color stops.');
+  If Length(AStops) = 0 Then
+    Raise EGfxModelError.Create('A gradient fill requires color stops.');
   GfxValidateGradient(AStops);
   FFillGradient := Copy(AStops);
   FFillKind := AKind;
   FFillStartId := AStartId;
   FFillEndId := AEndId;
-end;
+End;
 
-procedure TGfxArea.ClearFillGradient;
-begin
-  FFillGradient := nil;
+Procedure TGfxArea.ClearFillGradient;
+Begin
+  FFillGradient := Nil;
   FFillKind := gfkSolid;
   FFillStartId := GfxNoId;
   FFillEndId := GfxNoId;
-end;
+End;
 
-function TGfxArea.GetBoundaryCount: Integer;
-begin
+Function TGfxArea.GetBoundaryCount: Integer;
+Begin
   Result := Length(FBoundary);
-end;
+End;
 
-function TGfxArea.GetBoundary(AIndex: Integer): TGfxBoundaryEdge;
-begin
+Function TGfxArea.GetBoundary(AIndex: Integer): TGfxBoundaryEdge;
+Begin
   CheckIndex(AIndex, BoundaryCount);
   Result := FBoundary[AIndex];
-end;
+End;
 
-function TGfxArea.BoundarySegment(AIndex: Integer): TGfxSegment;
-var
+Function TGfxArea.BoundarySegment(AIndex: Integer): TGfxSegment;
+Var
   Edge: TGfxBoundaryEdge;
-begin
-  Result := nil;
+Begin
+  Result := Nil;
   Edge := Boundary[AIndex];
-  if Edge.SegmentId = GfxNoId then Exit;
+  If Edge.SegmentId = GfxNoId Then Exit;
   Result := Layer.RequireSegment(Edge.SegmentId);
-end;
+End;
 
-procedure TGfxArea.Reverse;
-var
+Procedure TGfxArea.Reverse;
+Var
   I, J: Integer;
   Temp: TGfxBoundaryEdge;
-begin
-  for I := 0 to (BoundaryCount div 2) - 1 do begin
+Begin
+  For I := 0 To (BoundaryCount Div 2) - 1 Do Begin
     J := High(FBoundary) - I;
     Temp := FBoundary[I];
     FBoundary[I] := FBoundary[J];
     FBoundary[J] := Temp;
-  end;
-  for I := 0 to High(FBoundary) do
-    FBoundary[I].Reversed := not FBoundary[I].Reversed;
-end;
+  End;
+  For I := 0 To High(FBoundary) Do
+    FBoundary[I].Reversed := Not FBoundary[I].Reversed;
+End;
 
-function TGfxArea.UsesPoint(AId: TGfxId; AIncludeLinkedControls: Boolean): Boolean;
-var
+Function TGfxArea.UsesPoint(AId: TGfxId; AIncludeLinkedControls: Boolean): Boolean;
+Var
   Edge: TGfxBoundaryEdge;
   Segment: TGfxSegment;
   I: Integer;
-begin
-  for I := 0 to High(FBoundary) do begin
+Begin
+  For I := 0 To High(FBoundary) Do Begin
     Edge := FBoundary[I];
-    if (AId = Edge.PointAId) or (AId = Edge.PointBId) or
-      ((Edge.Kind = gskArc) and (AId = Edge.ControlPointId)) then
+    If (AId = Edge.PointAId) Or (AId = Edge.PointBId) Or
+      ((Edge.Kind = gskArc) And (AId = Edge.ControlPointId)) Then
       Exit(True);
-    if AIncludeLinkedControls then begin
+    If AIncludeLinkedControls Then Begin
       Segment := BoundarySegment(I);
-      if (Segment <> nil) and Segment.UsesPoint(AId) then Exit(True);
-    end;
-  end;
+      If (Segment <> Nil) And Segment.UsesPoint(AId) Then Exit(True);
+    End;
+  End;
   Result := False;
-end;
+End;
 
-function TGfxArea.PointIds(AIncludeLinkedControls: Boolean): TGfxIdArray;
-var
+Function TGfxArea.PointIds(AIncludeLinkedControls: Boolean): TGfxIdArray;
+Var
   Edge: TGfxBoundaryEdge;
   Segment: TGfxSegment;
   I: Integer;
-begin
-  Result := nil;
-  for Edge in FBoundary do begin
+Begin
+  Result := Nil;
+  For Edge In FBoundary Do Begin
     AppendUniqueId(Result, GfxEdgeStartId(Edge));
-    if Edge.Kind = gskArc then AppendUniqueId(Result, Edge.ControlPointId);
-    if Edge.Kind = gskCircle then AppendUniqueId(Result, Edge.PointBId);
-  end;
-  if AIncludeLinkedControls then
-    for I := 0 to High(FBoundary) do begin
+    If Edge.Kind = gskArc Then AppendUniqueId(Result, Edge.ControlPointId);
+    If Edge.Kind = gskCircle Then AppendUniqueId(Result, Edge.PointBId);
+  End;
+  If AIncludeLinkedControls Then
+    For I := 0 To High(FBoundary) Do Begin
       Segment := BoundarySegment(I);
-      if Segment = nil then Continue;
-      if Segment.Kind in [gskArc, gskBezier] then
+      If Segment = Nil Then Continue;
+      If Segment.Kind In [gskArc, gskBezier] Then
         AppendUniqueId(Result, Segment.ControlPointId);
-      if Segment.Kind = gskBezier then
+      If Segment.Kind = gskBezier Then
         AppendUniqueId(Result, Segment.ControlPoint2Id);
-    end;
-end;
+    End;
+End;
 
-procedure TGfxArea.ReplacePoint(AOldId, ANewId: TGfxId);
-var
+Procedure TGfxArea.ReplacePoint(AOldId, ANewId: TGfxId);
+Var
   I: Integer;
-begin
-  if not UsesPoint(AOldId, False) then
-    raise EGfxModelError.CreateFmt('Area "%s" does not use point %d.', [Name, AOldId]);
+Begin
+  If Not UsesPoint(AOldId, False) Then
+    Raise EGfxModelError.CreateFmt('Area "%s" does not use point %d.', [Name, AOldId]);
   Layer.RequirePoint(ANewId);
-  if AOldId = ANewId then Exit;
-  for I := 0 to High(FBoundary) do begin
-    if (FBoundary[I].PointAId = AOldId) or (FBoundary[I].PointBId = AOldId) then
+  If AOldId = ANewId Then Exit;
+  For I := 0 To High(FBoundary) Do Begin
+    If (FBoundary[I].PointAId = AOldId) Or (FBoundary[I].PointBId = AOldId) Then
       FBoundary[I].SegmentId := GfxNoId;
-    if FBoundary[I].PointAId = AOldId then FBoundary[I].PointAId := ANewId;
-    if FBoundary[I].PointBId = AOldId then FBoundary[I].PointBId := ANewId;
-    if FBoundary[I].ControlPointId = AOldId then FBoundary[I].ControlPointId := ANewId;
-  end;
-end;
+    If FBoundary[I].PointAId = AOldId Then FBoundary[I].PointAId := ANewId;
+    If FBoundary[I].PointBId = AOldId Then FBoundary[I].PointBId := ANewId;
+    If FBoundary[I].ControlPointId = AOldId Then FBoundary[I].ControlPointId := ANewId;
+  End;
+End;
 
-function TGfxArea.CanEditContourPoints: Boolean;
-var
+Function TGfxArea.CanEditContourPoints: Boolean;
+Var
   I: Integer;
   Segment: TGfxSegment;
-begin
-  if BoundaryCount < 3 then Exit(False);
-  for I := 0 to High(FBoundary) do begin
-    if FBoundary[I].Kind <> gskLine then Exit(False);
+Begin
+  If BoundaryCount < 3 Then Exit(False);
+  For I := 0 To High(FBoundary) Do Begin
+    If FBoundary[I].Kind <> gskLine Then Exit(False);
     Segment := BoundarySegment(I);
-    if (Segment <> nil) and (Segment.Kind <> gskLine) then Exit(False);
-  end;
+    If (Segment <> Nil) And (Segment.Kind <> gskLine) Then Exit(False);
+  End;
   Result := Length(PointIds(False)) = BoundaryCount;
-end;
+End;
 
-function TGfxArea.RequireContourPointIndex(AId: TGfxId): Integer;
-var
+Function TGfxArea.RequireContourPointIndex(AId: TGfxId): Integer;
+Var
   I: Integer;
-begin
-  if not CanEditContourPoints then
-    raise EGfxModelError.Create('Point insertion and removal require a straight contour with distinct points.');
-  for I := 0 to High(FBoundary) do
-    if GfxEdgeStartId(FBoundary[I]) = AId then Exit(I);
-  raise EGfxModelError.CreateFmt('Area "%s" does not use point %d.', [Name, AId]);
-end;
+Begin
+  If Not CanEditContourPoints Then
+    Raise EGfxModelError.Create('Point insertion and removal require a straight contour with distinct points.');
+  For I := 0 To High(FBoundary) Do
+    If GfxEdgeStartId(FBoundary[I]) = AId Then Exit(I);
+  Raise EGfxModelError.CreateFmt('Area "%s" does not use point %d.', [Name, AId]);
+End;
 
-procedure TGfxArea.InsertPointAfter(AAfterId, ANewId: TGfxId);
-var
+Procedure TGfxArea.InsertPointAfter(AAfterId, ANewId: TGfxId);
+Var
   Index, I: Integer;
   NextId: TGfxId;
-begin
+Begin
   Index := RequireContourPointIndex(AAfterId);
   Layer.RequirePoint(ANewId);
-  if UsesPoint(ANewId) then
-    raise EGfxModelError.Create('That point is already part of the area.');
-  NextId := GfxEdgeStartId(FBoundary[(Index + 1) mod BoundaryCount]);
+  If UsesPoint(ANewId) Then
+    Raise EGfxModelError.Create('That point is already part of the area.');
+  NextId := GfxEdgeStartId(FBoundary[(Index + 1) Mod BoundaryCount]);
   SetLength(FBoundary, BoundaryCount + 1);
-  for I := High(FBoundary) downto Index + 2 do
+  For I := High(FBoundary) Downto Index + 2 Do
     FBoundary[I] := FBoundary[I - 1];
   FBoundary[Index] := GfxBoundaryEdge(gskLine, AAfterId, ANewId);
   FBoundary[Index + 1] := GfxBoundaryEdge(gskLine, ANewId, NextId);
-end;
+End;
 
-procedure TGfxArea.RemoveContourPoint(AId: TGfxId);
-var
+Procedure TGfxArea.RemoveContourPoint(AId: TGfxId);
+Var
   Index, Previous, Next, I: Integer;
-begin
+Begin
   Index := RequireContourPointIndex(AId);
-  if BoundaryCount <= 3 then
-    raise EGfxModelError.Create('An area must keep at least three contour points.');
-  Previous := (Index + BoundaryCount - 1) mod BoundaryCount;
-  Next := (Index + 1) mod BoundaryCount;
+  If BoundaryCount <= 3 Then
+    Raise EGfxModelError.Create('An area must keep at least three contour points.');
+  Previous := (Index + BoundaryCount - 1) Mod BoundaryCount;
+  Next := (Index + 1) Mod BoundaryCount;
   FBoundary[Previous] := GfxBoundaryEdge(gskLine, GfxEdgeStartId(FBoundary[Previous]),
     GfxEdgeStartId(FBoundary[Next]));
-  for I := Index to High(FBoundary) - 1 do
+  For I := Index To High(FBoundary) - 1 Do
     FBoundary[I] := FBoundary[I + 1];
   SetLength(FBoundary, BoundaryCount - 1);
-end;
+End;
 
-constructor TGfxLayer.Create(ADocument: TGfxDocument; const AName: String);
-begin
-  inherited Create;
+Constructor TGfxLayer.Create(ADocument: TGfxDocument; Const AName: String);
+Begin
+  Inherited Create;
   FDocument := ADocument;
   FName := AName;
   FVisible := True;
   FAntialiasing := gaaNone;
-end;
+End;
 
-destructor TGfxLayer.Destroy;
-var
+Destructor TGfxLayer.Destroy;
+Var
   I: Integer;
-begin
-  for I := 0 to High(FAreas) do FAreas[I].Free;
-  for I := 0 to High(FSegments) do FSegments[I].Free;
-  for I := 0 to High(FPoints) do FPoints[I].Free;
-  inherited Destroy;
-end;
+Begin
+  For I := 0 To High(FAreas) Do
+    FAreas[I].Free;
+  For I := 0 To High(FSegments) Do
+    FSegments[I].Free;
+  For I := 0 To High(FPoints) Do
+    FPoints[I].Free;
+  Inherited Destroy;
+End;
 
-procedure TGfxLayer.SetName(const AValue: String);
-var
+Procedure TGfxLayer.SetName(Const AValue: String);
+Var
   NewName: String;
-begin
+Begin
   NewName := NormalizeGfxName(AValue);
   FDocument.CheckLayerName(NewName, Self);
   FName := NewName;
-end;
+End;
 
-procedure TGfxLayer.SetVisible(AValue: Boolean);
-var
+Procedure TGfxLayer.SetVisible(AValue: Boolean);
+Var
   Index: Integer;
-begin
-  if FVisible = AValue then Exit;
+Begin
+  If FVisible = AValue Then Exit;
   Index := FDocument.IndexOfLayer(Self);
   FVisible := AValue;
-  if not AValue and (FDocument.FActiveLayerIndex = Index) then
+  If Not AValue And (FDocument.FActiveLayerIndex = Index) Then
     FDocument.FActiveLayerIndex := FDocument.VisibleNeighbor(Index)
-  else if AValue and (FDocument.FActiveLayerIndex = GfxNoLayer) then
+  Else If AValue And (FDocument.FActiveLayerIndex = GfxNoLayer) Then
     FDocument.FActiveLayerIndex := Index;
-end;
+End;
 
-function TGfxLayer.GetPointCount: Integer;
-begin
+Function TGfxLayer.GetPointCount: Integer;
+Begin
   Result := Length(FPoints);
-end;
+End;
 
-function TGfxLayer.GetSegmentCount: Integer;
-begin
+Function TGfxLayer.GetSegmentCount: Integer;
+Begin
   Result := Length(FSegments);
-end;
+End;
 
-function TGfxLayer.GetAreaCount: Integer;
-begin
+Function TGfxLayer.GetAreaCount: Integer;
+Begin
   Result := Length(FAreas);
-end;
+End;
 
-function TGfxLayer.GetPoint(AIndex: Integer): TGfxPoint;
-begin
+Function TGfxLayer.GetPoint(AIndex: Integer): TGfxPoint;
+Begin
   CheckIndex(AIndex, PointCount);
   Result := FPoints[AIndex];
-end;
+End;
 
-function TGfxLayer.GetSegment(AIndex: Integer): TGfxSegment;
-begin
+Function TGfxLayer.GetSegment(AIndex: Integer): TGfxSegment;
+Begin
   CheckIndex(AIndex, SegmentCount);
   Result := FSegments[AIndex];
-end;
+End;
 
-function TGfxLayer.GetArea(AIndex: Integer): TGfxArea;
-begin
+Function TGfxLayer.GetArea(AIndex: Integer): TGfxArea;
+Begin
   CheckIndex(AIndex, AreaCount);
   Result := FAreas[AIndex];
-end;
+End;
 
-function TGfxLayer.FindObject(AId: TGfxId): TGfxObject;
-var
+Function TGfxLayer.FindObject(AId: TGfxId): TGfxObject;
+Var
   I: Integer;
-begin
-  for I := 0 to High(FPoints) do
-    if FPoints[I].Id = AId then Exit(FPoints[I]);
-  for I := 0 to High(FSegments) do
-    if FSegments[I].Id = AId then Exit(FSegments[I]);
-  for I := 0 to High(FAreas) do
-    if FAreas[I].Id = AId then Exit(FAreas[I]);
-  Result := nil;
-end;
+Begin
+  For I := 0 To High(FPoints) Do
+    If FPoints[I].Id = AId Then Exit(FPoints[I]);
+  For I := 0 To High(FSegments) Do
+    If FSegments[I].Id = AId Then Exit(FSegments[I]);
+  For I := 0 To High(FAreas) Do
+    If FAreas[I].Id = AId Then Exit(FAreas[I]);
+  Result := Nil;
+End;
 
-function TGfxLayer.FindObjectByName(const AName: String): TGfxObject;
-var
+Function TGfxLayer.FindObjectByName(Const AName: String): TGfxObject;
+Var
   I: Integer;
   Key: String;
-begin
+Begin
   Key := GfxNameKey(AName);
-  for I := 0 to High(FPoints) do
-    if GfxNameKey(FPoints[I].Name) = Key then Exit(FPoints[I]);
-  for I := 0 to High(FSegments) do
-    if GfxNameKey(FSegments[I].Name) = Key then Exit(FSegments[I]);
-  for I := 0 to High(FAreas) do
-    if GfxNameKey(FAreas[I].Name) = Key then Exit(FAreas[I]);
-  Result := nil;
-end;
+  For I := 0 To High(FPoints) Do
+    If GfxNameKey(FPoints[I].Name) = Key Then Exit(FPoints[I]);
+  For I := 0 To High(FSegments) Do
+    If GfxNameKey(FSegments[I].Name) = Key Then Exit(FSegments[I]);
+  For I := 0 To High(FAreas) Do
+    If GfxNameKey(FAreas[I].Name) = Key Then Exit(FAreas[I]);
+  Result := Nil;
+End;
 
-procedure TGfxLayer.CheckName(const AName: String; AExcept: TGfxObject);
-var
+Procedure TGfxLayer.CheckName(Const AName: String; AExcept: TGfxObject);
+Var
   Existing: TGfxObject;
-begin
+Begin
   Existing := FindObjectByName(AName);
-  if (Existing <> nil) and (Existing <> AExcept) then
-    raise EGfxModelError.CreateFmt('Name "%s" already exists in layer "%s".',
+  If (Existing <> Nil) And (Existing <> AExcept) Then
+    Raise EGfxModelError.CreateFmt('Name "%s" already exists in layer "%s".',
       [AName, Name]);
-end;
+End;
 
-function TGfxLayer.RequirePoint(AId: TGfxId): TGfxPoint;
-var
+Function TGfxLayer.RequirePoint(AId: TGfxId): TGfxPoint;
+Var
   Item: TGfxObject;
-begin
+Begin
   Item := FindObject(AId);
-  if not (Item is TGfxPoint) then
-    raise EGfxModelError.CreateFmt('Point %d does not exist in layer "%s".',
+  If Not (Item Is TGfxPoint) Then
+    Raise EGfxModelError.CreateFmt('Point %d does not exist in layer "%s".',
       [AId, Name]);
   Result := TGfxPoint(Item);
-end;
+End;
 
-function TGfxLayer.RequireSegment(AId: TGfxId): TGfxSegment;
-var
+Function TGfxLayer.RequireSegment(AId: TGfxId): TGfxSegment;
+Var
   Item: TGfxObject;
-begin
+Begin
   Item := FindObject(AId);
-  if not (Item is TGfxSegment) then
-    raise EGfxModelError.CreateFmt('Segment %d does not exist in layer "%s".',
+  If Not (Item Is TGfxSegment) Then
+    Raise EGfxModelError.CreateFmt('Segment %d does not exist in layer "%s".',
       [AId, Name]);
   Result := TGfxSegment(Item);
-end;
+End;
 
-function TGfxLayer.AddPoint(const APosition: TGfxPosition;
-  const AName: String): TGfxPoint;
-var
+Function TGfxLayer.AddPoint(Const APosition: TGfxPosition;
+  Const AName: String): TGfxPoint;
+Var
   Position: TGfxPosition;
   NewName: String;
   NewId: TGfxId;
-begin
+Begin
   Position := GfxClampPosition(APosition);
   NewName := FDocument.PrepareName(gnPoint, Self, AName);
   NewId := FDocument.AllocateId;
   Result := TGfxPoint.Create(Self, NewId, NewName);
-  try
+  Try
     Result.FPosition := Position;
     SetLength(FPoints, PointCount + 1);
     FPoints[High(FPoints)] := Result;
-  except
+  Except
     Result.Free;
-    raise;
-  end;
-end;
+    Raise;
+  End;
+End;
 
-procedure TGfxLayer.DeletePoint(AId: TGfxId);
-var
+Procedure TGfxLayer.DeletePoint(AId: TGfxId);
+Var
   P: TGfxPoint;
   I, Kept, Index: Integer;
-begin
+Begin
   P := RequirePoint(AId);
   Kept := 0;
-  for I := 0 to High(FAreas) do
-    if FAreas[I].UsesPoint(AId) then
+  For I := 0 To High(FAreas) Do
+    If FAreas[I].UsesPoint(AId) Then
       FAreas[I].Free
-    else begin
-      if (FAreas[I].FillStartId = AId) or (FAreas[I].FillEndId = AId) then
+    Else Begin
+      If (FAreas[I].FillStartId = AId) Or (FAreas[I].FillEndId = AId) Then
         FAreas[I].ClearFillGradient;
       FAreas[Kept] := FAreas[I];
       Inc(Kept);
-    end;
+    End;
   SetLength(FAreas, Kept);
   Kept := 0;
-  for I := 0 to High(FSegments) do
-    if FSegments[I].UsesPoint(AId) then
+  For I := 0 To High(FSegments) Do
+    If FSegments[I].UsesPoint(AId) Then
       FSegments[I].Free
-    else begin
+    Else Begin
       FSegments[Kept] := FSegments[I];
       Inc(Kept);
-    end;
+    End;
   SetLength(FSegments, Kept);
   Index := 0;
-  while FPoints[Index] <> P do Inc(Index);
-  for I := Index to High(FPoints) - 1 do FPoints[I] := FPoints[I + 1];
+  While FPoints[Index] <> P Do
+    Inc(Index);
+  For I := Index To High(FPoints) - 1 Do
+    FPoints[I] := FPoints[I + 1];
   SetLength(FPoints, Length(FPoints) - 1);
   P.Free;
-end;
+End;
 
-function TGfxLayer.AddSegment(AKind: TGfxSegmentKind;
-  APointA, APointB, AControlPoint, AControlPoint2: TGfxId; const AStroke: TGfxStroke;
-  const AName: String): TGfxSegment;
-var
+Function TGfxLayer.AddSegment(AKind: TGfxSegmentKind;
+  APointA, APointB, AControlPoint, AControlPoint2: TGfxId; Const AStroke: TGfxStroke;
+  Const AName: String): TGfxSegment;
+Var
   Stroke: TGfxStroke;
   NewName: String;
   NewId: TGfxId;
-begin
+Begin
   CheckGeometryPoints(AKind, APointA, APointB, AControlPoint, AControlPoint2);
   Stroke := GfxNormalizeStroke(AStroke);
   NewName := FDocument.PrepareName(gnSegment, Self, AName);
   NewId := FDocument.AllocateId;
   Result := TGfxSegment.Create(Self, NewId, NewName);
-  try
+  Try
     Result.FKind := AKind;
     Result.FPointAId := APointA;
     Result.FPointBId := APointB;
@@ -790,280 +799,285 @@ begin
     Result.FWave := GfxDefaultWave;
     SetLength(FSegments, SegmentCount + 1);
     FSegments[High(FSegments)] := Result;
-  except
+  Except
     Result.Free;
-    raise;
-  end;
-end;
+    Raise;
+  End;
+End;
 
-function TGfxLayer.AddLine(APointA, APointB: TGfxId; const AStroke: TGfxStroke;
-  const AName: String): TGfxSegment;
-begin
+Function TGfxLayer.AddLine(APointA, APointB: TGfxId; Const AStroke: TGfxStroke;
+  Const AName: String): TGfxSegment;
+Begin
   Result := AddSegment(gskLine, APointA, APointB, GfxNoId, GfxNoId, AStroke, AName);
-end;
+End;
 
-function TGfxLayer.AddArc(APointA, APointB, AControlPoint: TGfxId;
-  const AStroke: TGfxStroke; const AName: String): TGfxSegment;
-begin
+Function TGfxLayer.AddArc(APointA, APointB, AControlPoint: TGfxId;
+  Const AStroke: TGfxStroke; Const AName: String): TGfxSegment;
+Begin
   Result := AddSegment(gskArc, APointA, APointB, AControlPoint, GfxNoId, AStroke, AName);
-end;
+End;
 
-function TGfxLayer.AddCircle(ACenter, ARadiusPoint: TGfxId;
-  const AStroke: TGfxStroke; const AName: String): TGfxSegment;
-begin
+Function TGfxLayer.AddCircle(ACenter, ARadiusPoint: TGfxId;
+  Const AStroke: TGfxStroke; Const AName: String): TGfxSegment;
+Begin
   Result := AddSegment(gskCircle, ACenter, ARadiusPoint, GfxNoId, GfxNoId, AStroke, AName);
-end;
+End;
 
-function TGfxLayer.AddBezier(APointA, APointB, AControlPoint, AControlPoint2: TGfxId;
-  const AStroke: TGfxStroke; const AName: String): TGfxSegment;
-begin
+Function TGfxLayer.AddBezier(APointA, APointB, AControlPoint, AControlPoint2: TGfxId;
+  Const AStroke: TGfxStroke; Const AName: String): TGfxSegment;
+Begin
   Result := AddSegment(gskBezier, APointA, APointB, AControlPoint, AControlPoint2, AStroke, AName);
-end;
+End;
 
-procedure TGfxLayer.CheckGeometryPoints(AKind: TGfxSegmentKind;
+Procedure TGfxLayer.CheckGeometryPoints(AKind: TGfxSegmentKind;
   APointA, APointB, AControlPoint, AControlPoint2: TGfxId);
-begin
+Begin
   RequirePoint(APointA);
   RequirePoint(APointB);
-  if AKind in [gskArc, gskBezier] then
+  If AKind In [gskArc, gskBezier] Then
     RequirePoint(AControlPoint)
-  else if AControlPoint <> GfxNoId then
-    raise EGfxModelError.Create('Only an arc or Bezier segment has a control point.');
-  if AKind = gskBezier then
+  Else If AControlPoint <> GfxNoId Then
+    Raise EGfxModelError.Create('Only an arc or Bezier segment has a control point.');
+  If AKind = gskBezier Then
     RequirePoint(AControlPoint2)
-  else if AControlPoint2 <> GfxNoId then
-    raise EGfxModelError.Create('Only a Bezier segment has a second control point.');
-end;
+  Else If AControlPoint2 <> GfxNoId Then
+    Raise EGfxModelError.Create('Only a Bezier segment has a second control point.');
+End;
 
-procedure TGfxLayer.CheckBoundary(const ABoundary: array of TGfxBoundaryEdge);
-var
+Procedure TGfxLayer.CheckBoundary(Const ABoundary: Array Of TGfxBoundaryEdge);
+Var
   I: Integer;
   Edge: TGfxBoundaryEdge;
   FirstId, PreviousId, StartId: TGfxId;
-begin
-  if Length(ABoundary) = 0 then
-    raise EGfxModelError.Create('An area needs a closed boundary.');
+Begin
+  If Length(ABoundary) = 0 Then
+    Raise EGfxModelError.Create('An area needs a closed boundary.');
   FirstId := GfxNoId;
   PreviousId := GfxNoId;
-  for I := 0 to High(ABoundary) do begin
+  For I := 0 To High(ABoundary) Do Begin
     Edge := ABoundary[I];
-    if Edge.Kind = gskBezier then
-      raise EGfxModelError.Create('Bezier segments are not supported in area boundaries.');
-    if Edge.SegmentId <> GfxNoId then begin
-      if Edge.Kind <> gskLine then
-        raise EGfxModelError.Create('A linked boundary edge must have a straight fallback.');
-      if not ConnectsPoints(RequireSegment(Edge.SegmentId), Edge.PointAId, Edge.PointBId) then
-        raise EGfxModelError.Create('A linked segment must connect the boundary endpoints.');
-    end;
+    If Edge.Kind = gskBezier Then
+      Raise EGfxModelError.Create('Bezier segments are not supported in area boundaries.');
+    If Edge.SegmentId <> GfxNoId Then Begin
+      If Edge.Kind <> gskLine Then
+        Raise EGfxModelError.Create('A linked boundary edge must have a straight fallback.');
+      If Not ConnectsPoints(RequireSegment(Edge.SegmentId), Edge.PointAId, Edge.PointBId) Then
+        Raise EGfxModelError.Create('A linked segment must connect the boundary endpoints.');
+    End;
     CheckGeometryPoints(Edge.Kind, Edge.PointAId, Edge.PointBId, Edge.ControlPointId);
-    if Edge.Kind = gskCircle then begin
-      if Length(ABoundary) <> 1 then
-        raise EGfxModelError.Create('A circle must be the only edge in an area.');
+    If Edge.Kind = gskCircle Then Begin
+      If Length(ABoundary) <> 1 Then
+        Raise EGfxModelError.Create('A circle must be the only edge in an area.');
       Exit;
-    end;
+    End;
     StartId := GfxEdgeStartId(Edge);
-    if I = 0 then
+    If I = 0 Then
       FirstId := StartId
-    else if StartId <> PreviousId then
-      raise EGfxModelError.Create('Area edges must share their endpoint IDs.');
-    if Edge.Reversed then PreviousId := Edge.PointAId
-    else PreviousId := Edge.PointBId;
-  end;
-  if PreviousId <> FirstId then
-    raise EGfxModelError.Create('The area boundary is not closed.');
-end;
+    Else If StartId <> PreviousId Then
+      Raise EGfxModelError.Create('Area edges must share their endpoint IDs.');
+    If Edge.Reversed Then
+      PreviousId := Edge.PointAId
+    Else
+      PreviousId := Edge.PointBId;
+  End;
+  If PreviousId <> FirstId Then
+    Raise EGfxModelError.Create('The area boundary is not closed.');
+End;
 
-function TGfxLayer.AddArea(const ABoundary: array of TGfxBoundaryEdge;
-  const AFill: TGfxFill; const AName: String): TGfxArea;
-var
+Function TGfxLayer.AddArea(Const ABoundary: Array Of TGfxBoundaryEdge;
+  Const AFill: TGfxFill; Const AName: String): TGfxArea;
+Var
   I: Integer;
   NewName: String;
   NewId: TGfxId;
-begin
+Begin
   CheckBoundary(ABoundary);
   NewName := FDocument.PrepareName(gnArea, Self, AName);
   NewId := FDocument.AllocateId;
   Result := TGfxArea.Create(Self, NewId, NewName);
-  try
+  Try
     SetLength(Result.FBoundary, Length(ABoundary));
-    for I := 0 to High(ABoundary) do
+    For I := 0 To High(ABoundary) Do
       Result.FBoundary[I] := ABoundary[I];
     Result.FFill := AFill;
     SetLength(FAreas, AreaCount + 1);
     FAreas[High(FAreas)] := Result;
-  except
+  Except
     Result.Free;
-    raise;
-  end;
-end;
+    Raise;
+  End;
+End;
 
-function TGfxLayer.HasOpenSegmentBetween(APointA, APointB: TGfxId): Boolean;
-var
+Function TGfxLayer.HasOpenSegmentBetween(APointA, APointB: TGfxId): Boolean;
+Var
   Segment: TGfxSegment;
-begin
-  for Segment in FSegments do
-    if ConnectsPoints(Segment, APointA, APointB) then Exit(True);
+Begin
+  For Segment In FSegments Do
+    If ConnectsPoints(Segment, APointA, APointB) Then Exit(True);
   Result := False;
-end;
+End;
 
-function TGfxLayer.OpenSegmentsBetween(APointA, APointB: TGfxId): TGfxIdArray;
-var
+Function TGfxLayer.OpenSegmentsBetween(APointA, APointB: TGfxId): TGfxIdArray;
+Var
   Segment: TGfxSegment;
-begin
-  Result := nil;
-  for Segment in FSegments do
-    if ConnectsPoints(Segment, APointA, APointB) then AppendId(Result, Segment.Id);
-end;
+Begin
+  Result := Nil;
+  For Segment In FSegments Do
+    If ConnectsPoints(Segment, APointA, APointB) Then AppendId(Result, Segment.Id);
+End;
 
-function TGfxLayer.TwoSegmentBoundary(AFirstId, ASecondId: TGfxId): TGfxBoundary;
-var
+Function TGfxLayer.TwoSegmentBoundary(AFirstId, ASecondId: TGfxId): TGfxBoundary;
+Var
   First, Second: TGfxSegment;
   A, B: TGfxId;
-begin
+Begin
   First := RequireSegment(AFirstId);
   Second := RequireSegment(ASecondId);
   A := First.PointAId;
   B := First.PointBId;
-  if (First = Second) or (First.Kind = gskCircle) or (A = B) or
-    not ConnectsPoints(Second, A, B) then
-    raise EGfxModelError.Create('Choose two different segments with the same distinct endpoints.');
-  if (First.Kind = gskLine) and (Second.Kind = gskLine) then
-    raise EGfxModelError.Create('At least one boundary segment must be curved.');
-  Result := nil;
+  If (First = Second) Or (First.Kind = gskCircle) Or (A = B) Or
+    Not ConnectsPoints(Second, A, B) Then
+    Raise EGfxModelError.Create('Choose two different segments with the same distinct endpoints.');
+  If (First.Kind = gskLine) And (Second.Kind = gskLine) Then
+    Raise EGfxModelError.Create('At least one boundary segment must be curved.');
+  Result := Nil;
   SetLength(Result, 2);
   Result[0] := GfxBoundaryEdge(gskLine, A, B);
   Result[0].SegmentId := First.Id;
   Result[1] := GfxBoundaryEdge(gskLine, B, A);
   Result[1].SegmentId := Second.Id;
-end;
+End;
 
-function TGfxLayer.PolygonBoundary(const APointIds: array of TGfxId;
+Function TGfxLayer.PolygonBoundary(Const APointIds: Array Of TGfxId;
   ALinkSegments: Boolean): TGfxBoundary;
-var
+Var
   I, J: Integer;
   Segment: TGfxSegment;
-begin
-  if Length(APointIds) < 3 then
-    raise EGfxModelError.Create('A polygon needs at least three points.');
-  Result := nil;
+Begin
+  If Length(APointIds) < 3 Then
+    Raise EGfxModelError.Create('A polygon needs at least three points.');
+  Result := Nil;
   SetLength(Result, Length(APointIds));
-  for I := 0 to High(APointIds) do begin
+  For I := 0 To High(APointIds) Do Begin
     RequirePoint(APointIds[I]);
-    for J := 0 to I - 1 do
-      if APointIds[J] = APointIds[I] then
-        raise EGfxModelError.Create('Each polygon point must occur only once.');
+    For J := 0 To I - 1 Do
+      If APointIds[J] = APointIds[I] Then
+        Raise EGfxModelError.Create('Each polygon point must occur only once.');
     Result[I] := GfxBoundaryEdge(gskLine, APointIds[I],
-      APointIds[(I + 1) mod Length(APointIds)]);
-    if ALinkSegments then
-      for Segment in FSegments do
-        if ConnectsPoints(Segment, Result[I].PointAId, Result[I].PointBId) then begin
-          if Result[I].SegmentId <> GfxNoId then begin
+      APointIds[(I + 1) Mod Length(APointIds)]);
+    If ALinkSegments Then
+      For Segment In FSegments Do
+        If ConnectsPoints(Segment, Result[I].PointAId, Result[I].PointBId) Then Begin
+          If Result[I].SegmentId <> GfxNoId Then Begin
             Result[I].SegmentId := GfxNoId;
             Break;
-          end;
+          End;
           Result[I].SegmentId := Segment.Id;
-        end;
-  end;
-end;
+        End;
+  End;
+End;
 
-function TGfxLayer.IncidentSegments(APointId: TGfxId): TGfxIdArray;
-var
+Function TGfxLayer.IncidentSegments(APointId: TGfxId): TGfxIdArray;
+Var
   I: Integer;
-begin
+Begin
   RequirePoint(APointId);
-  Result := nil;
-  for I := 0 to High(FSegments) do
-    if FSegments[I].UsesPoint(APointId) then AppendId(Result, FSegments[I].Id);
-end;
+  Result := Nil;
+  For I := 0 To High(FSegments) Do
+    If FSegments[I].UsesPoint(APointId) Then AppendId(Result, FSegments[I].Id);
+End;
 
-function TGfxLayer.IncidentAreas(APointId: TGfxId): TGfxIdArray;
-var
+Function TGfxLayer.IncidentAreas(APointId: TGfxId): TGfxIdArray;
+Var
   I: Integer;
-begin
+Begin
   RequirePoint(APointId);
-  Result := nil;
-  for I := 0 to High(FAreas) do
-    if FAreas[I].UsesPoint(APointId) then AppendId(Result, FAreas[I].Id);
-end;
+  Result := Nil;
+  For I := 0 To High(FAreas) Do
+    If FAreas[I].UsesPoint(APointId) Then AppendId(Result, FAreas[I].Id);
+End;
 
-function TGfxLayer.SelectionCandidates(const APointIds: array of TGfxId;
+Function TGfxLayer.SelectionCandidates(Const APointIds: Array Of TGfxId;
   APreferExact: Boolean): TGfxIdArray;
-var
+Var
   SelectedIds, SegmentIds: TGfxIdArray;
   Id, ExactId: TGfxId;
   Segment: TGfxSegment;
   Area: TGfxArea;
   ExactCount: Integer;
 
-  function IsContained(const ARequiredIds: array of TGfxId): Boolean;
-  var
+  Function IsContained(Const ARequiredIds: Array Of TGfxId): Boolean;
+  Var
     RequiredId: TGfxId;
     I: Integer;
-  begin
-    if Length(ARequiredIds) > Length(SelectedIds) then Exit(False);
-    for RequiredId in ARequiredIds do begin
+  Begin
+    If Length(ARequiredIds) > Length(SelectedIds) Then Exit(False);
+    For RequiredId In ARequiredIds Do Begin
       I := 0;
-      while (I < Length(SelectedIds)) and (SelectedIds[I] <> RequiredId) do Inc(I);
-      if I = Length(SelectedIds) then Exit(False);
-    end;
+      While (I < Length(SelectedIds)) And (SelectedIds[I] <> RequiredId) Do
+        Inc(I);
+      If I = Length(SelectedIds) Then Exit(False);
+    End;
     Result := True;
-  end;
+  End;
 
-  procedure Consider(AId: TGfxId; const ARequiredIds: array of TGfxId);
-  begin
-    if not IsContained(ARequiredIds) then Exit;
+  Procedure Consider(AId: TGfxId; Const ARequiredIds: Array Of TGfxId);
+  Begin
+    If Not IsContained(ARequiredIds) Then Exit;
     AppendId(Result, AId);
-    if Length(ARequiredIds) = Length(SelectedIds) then begin
+    If Length(ARequiredIds) = Length(SelectedIds) Then Begin
       ExactId := AId;
       Inc(ExactCount);
-    end;
-  end;
+    End;
+  End;
 
-begin
-  Result := nil;
-  if Length(APointIds) = 0 then Exit;
-  SelectedIds := nil;
-  for Id in APointIds do begin
+Begin
+  Result := Nil;
+  If Length(APointIds) = 0 Then Exit;
+  SelectedIds := Nil;
+  For Id In APointIds Do Begin
     RequirePoint(Id);
     AppendUniqueId(SelectedIds, Id);
-  end;
+  End;
 
   ExactCount := 0;
   ExactId := GfxNoId;
-  for Id in SelectedIds do Consider(Id, [Id]);
-  for Segment in FSegments do begin
-    SegmentIds := nil;
+  For Id In SelectedIds Do
+    Consider(Id, [Id]);
+  For Segment In FSegments Do Begin
+    SegmentIds := Nil;
     AppendGeometryPointIds(SegmentIds, Segment.Kind, Segment.PointAId,
       Segment.PointBId, Segment.ControlPointId, Segment.ControlPoint2Id);
-    if (Segment.Kind in [gskArc, gskBezier]) and not IsContained(SegmentIds) then begin
-      SegmentIds := nil;
+    If (Segment.Kind In [gskArc, gskBezier]) And Not IsContained(SegmentIds) Then Begin
+      SegmentIds := Nil;
       AppendUniqueId(SegmentIds, Segment.PointAId);
       AppendUniqueId(SegmentIds, Segment.PointBId);
-    end;
+    End;
     Consider(Segment.Id, SegmentIds);
-  end;
-  for Area in FAreas do Consider(Area.Id, Area.PointIds);
-  if APreferExact and (ExactCount = 1) then begin
+  End;
+  For Area In FAreas Do
+    Consider(Area.Id, Area.PointIds);
+  If APreferExact And (ExactCount = 1) Then Begin
     SetLength(Result, 1);
     Result[0] := ExactId;
-  end;
-end;
+  End;
+End;
 
-function TGfxLayer.CloneFor(ADocument: TGfxDocument): TGfxLayer;
-var
+Function TGfxLayer.CloneFor(ADocument: TGfxDocument): TGfxLayer;
+Var
   I: Integer;
-begin
+Begin
   Result := TGfxLayer.Create(ADocument, FName);
-  try
+  Try
     Result.FVisible := FVisible;
     Result.FAntialiasing := FAntialiasing;
     SetLength(Result.FPoints, PointCount);
-    for I := 0 to High(FPoints) do begin
+    For I := 0 To High(FPoints) Do Begin
       Result.FPoints[I] := TGfxPoint.Create(Result, FPoints[I].Id, FPoints[I].Name);
       Result.FPoints[I].FPosition := FPoints[I].FPosition;
-    end;
+    End;
     SetLength(Result.FSegments, SegmentCount);
-    for I := 0 to High(FSegments) do begin
+    For I := 0 To High(FSegments) Do Begin
       Result.FSegments[I] := TGfxSegment.Create(Result, FSegments[I].Id,
         FSegments[I].Name);
       Result.FSegments[I].FKind := FSegments[I].FKind;
@@ -1074,9 +1088,9 @@ begin
       Result.FSegments[I].FStroke := FSegments[I].FStroke;
       Result.FSegments[I].FStrokeGradient := Copy(FSegments[I].FStrokeGradient);
       Result.FSegments[I].FWave := FSegments[I].FWave;
-    end;
+    End;
     SetLength(Result.FAreas, AreaCount);
-    for I := 0 to High(FAreas) do begin
+    For I := 0 To High(FAreas) Do Begin
       Result.FAreas[I] := TGfxArea.Create(Result, FAreas[I].Id, FAreas[I].Name);
       Result.FAreas[I].FBoundary := Copy(FAreas[I].FBoundary, 0,
         FAreas[I].BoundaryCount);
@@ -1085,361 +1099,365 @@ begin
       Result.FAreas[I].FFillGradient := Copy(FAreas[I].FFillGradient);
       Result.FAreas[I].FFillStartId := FAreas[I].FFillStartId;
       Result.FAreas[I].FFillEndId := FAreas[I].FFillEndId;
-    end;
-  except
+    End;
+  Except
     Result.Free;
-    raise;
-  end;
-end;
+    Raise;
+  End;
+End;
 
-constructor TGfxDocument.CreateEmpty;
-var
+Constructor TGfxDocument.CreateEmpty;
+Var
   Kind: TGfxNameKind;
-begin
-  inherited Create;
+Begin
+  Inherited Create;
   FImageSize := GfxDefaultImageSize;
   FNextId := 1;
-  for Kind := Low(TGfxNameKind) to High(TGfxNameKind) do
+  For Kind := Low(TGfxNameKind) To High(TGfxNameKind) Do
     FNameCounters[Kind] := 1;
   FActiveLayerIndex := GfxNoLayer;
-end;
+End;
 
-constructor TGfxDocument.Create;
-begin
+Constructor TGfxDocument.Create;
+Begin
   CreateEmpty;
   InsertLayer(0);
-end;
+End;
 
-destructor TGfxDocument.Destroy;
-var
+Destructor TGfxDocument.Destroy;
+Var
   I: Integer;
-begin
-  for I := 0 to High(FLayers) do FLayers[I].Free;
-  inherited Destroy;
-end;
+Begin
+  For I := 0 To High(FLayers) Do
+    FLayers[I].Free;
+  Inherited Destroy;
+End;
 
-function TGfxDocument.Clone: TGfxDocument;
-var
+Function TGfxDocument.Clone: TGfxDocument;
+Var
   I: Integer;
-begin
+Begin
   Result := TGfxDocument.CreateEmpty;
-  try
+  Try
     Result.FImageSize := FImageSize;
     Result.FNextId := FNextId;
     Result.FNameCounters := FNameCounters;
     Result.FActiveLayerIndex := FActiveLayerIndex;
     Result.FReferences := Copy(FReferences, 0, Length(FReferences));
     SetLength(Result.FLayers, LayerCount);
-    for I := 0 to High(FLayers) do
+    For I := 0 To High(FLayers) Do
       Result.FLayers[I] := FLayers[I].CloneFor(Result);
-  except
+  Except
     Result.Free;
-    raise;
-  end;
-end;
+    Raise;
+  End;
+End;
 
-function TGfxDocument.ScaleGeometry(AFactor: Double): Boolean;
-var
+Function TGfxDocument.ScaleGeometry(AFactor: Double): Boolean;
+Var
   Layer: TGfxLayer;
   P: TGfxPoint;
   Segment: TGfxSegment;
   Position: TGfxPosition;
   Stroke: TGfxStroke;
   Wave: TGfxWave;
-begin
+Begin
   GfxRequireFinite(AFactor, 'Scale factor');
-  if AFactor <= 0 then
-    raise EGfxModelError.Create('Scale factor must be greater than zero.');
+  If AFactor <= 0 Then
+    Raise EGfxModelError.Create('Scale factor must be greater than zero.');
   Result := False;
-  if AFactor = 1 then Exit;
+  If AFactor = 1 Then Exit;
 
   // Validate all lengths before changing any geometry.
-  if AFactor > 1 then
-    for Layer in FLayers do
-      for Segment in Layer.FSegments do begin
-        if Segment.Wave.Amplitude * AFactor > 1 then
-          raise EGfxModelError.CreateFmt(
+  If AFactor > 1 Then
+    For Layer In FLayers Do
+      For Segment In Layer.FSegments Do Begin
+        If Segment.Wave.Amplitude * AFactor > 1 Then
+          Raise EGfxModelError.CreateFmt(
             'Scaling would make the wave on "%s" exceed the image width.', [Segment.Name]);
-        if Segment.Stroke.Width >= MaxDouble / AFactor then
-          raise EGfxModelError.CreateFmt(
+        If Segment.Stroke.Width >= MaxDouble / AFactor Then
+          Raise EGfxModelError.CreateFmt(
             'Scaling would make the stroke on "%s" too wide.', [Segment.Name]);
-      end;
+      End;
 
-  for Layer in FLayers do begin
-    for P in Layer.FPoints do begin
+  For Layer In FLayers Do Begin
+    For P In Layer.FPoints Do Begin
       Position := GfxClampPosition(GfxPosition(P.Position.X * AFactor, P.Position.Y * AFactor));
-      Result := Result or (Position.X <> P.Position.X) or (Position.Y <> P.Position.Y);
+      Result := Result Or (Position.X <> P.Position.X) Or (Position.Y <> P.Position.Y);
       P.Position := Position;
-    end;
-    for Segment in Layer.FSegments do begin
+    End;
+    For Segment In Layer.FSegments Do Begin
       Stroke := Segment.Stroke;
       Wave := Segment.Wave;
       Stroke.Width := Stroke.Width * AFactor;
       Wave.Amplitude := Wave.Amplitude * AFactor;
-      Result := Result or (Stroke.Width <> Segment.Stroke.Width) or
+      Result := Result Or (Stroke.Width <> Segment.Stroke.Width) Or
         (Wave.Amplitude <> Segment.Wave.Amplitude);
       Segment.Stroke := Stroke;
       Segment.Wave := Wave;
-    end;
-  end;
-end;
+    End;
+  End;
+End;
 
-function TGfxDocument.RotateGeometry(ADegrees: Double): Boolean;
-var
+Function TGfxDocument.RotateGeometry(ADegrees: Double): Boolean;
+Var
   Layer: TGfxLayer;
   P: TGfxPoint;
   Rotation: TMatrix2x2;
   V: TVector2;
   Position: TGfxPosition;
-begin
+Begin
   GfxRequireFinite(ADegrees, 'Rotation angle');
   Result := False;
   ADegrees := FMod(ADegrees, 360.0);
-  if ADegrees = 0 then Exit;
+  If ADegrees = 0 Then Exit;
 
   // The library matrix turns clockwise when applied to a Y-up vector.
   Rotation := CalculateRotationMatrix(-ADegrees);
-  for Layer in FLayers do
-    for P in Layer.FPoints do begin
+  For Layer In FLayers Do
+    For P In Layer.FPoints Do Begin
       V := Rotation * V2(P.Position.X, P.Position.Y);
       Position := GfxClampPosition(GfxPosition(V.X, V.Y));
-      Result := Result or (Position.X <> P.Position.X) or (Position.Y <> P.Position.Y);
+      Result := Result Or (Position.X <> P.Position.X) Or (Position.Y <> P.Position.Y);
       P.Position := Position;
-    end;
-end;
+    End;
+End;
 
-function TGfxDocument.AllocateId: TGfxId;
-begin
-  if FNextId = High(TGfxId) then
-    raise EGfxModelError.Create('The document ID counter is exhausted.');
+Function TGfxDocument.AllocateId: TGfxId;
+Begin
+  If FNextId = High(TGfxId) Then
+    Raise EGfxModelError.Create('The document ID counter is exhausted.');
   Result := FNextId;
   Inc(FNextId);
-end;
+End;
 
-function TGfxDocument.PrepareName(AKind: TGfxNameKind; ALayer: TGfxLayer;
-  const AName: String): String;
-const
-  Prefixes: array[TGfxNameKind] of String = ('Layer', 'Point', 'Segment', 'Area');
-var
+Function TGfxDocument.PrepareName(AKind: TGfxNameKind; ALayer: TGfxLayer;
+  Const AName: String): String;
+Const
+  Prefixes: Array[TGfxNameKind] Of String = ('Layer', 'Point', 'Segment', 'Area');
+Var
   Taken: Boolean;
-begin
-  if AName <> '' then begin
+Begin
+  If AName <> '' Then Begin
     Result := NormalizeGfxName(AName);
-    if AKind = gnLayer then
-      CheckLayerName(Result, nil)
-    else
-      ALayer.CheckName(Result, nil);
+    If AKind = gnLayer Then
+      CheckLayerName(Result, Nil)
+    Else
+      ALayer.CheckName(Result, Nil);
     Exit;
-  end;
-  repeat
-    if FNameCounters[AKind] = High(Int64) then
-      raise EGfxModelError.Create('The document name counter is exhausted.');
+  End;
+  Repeat
+    If FNameCounters[AKind] = High(Int64) Then
+      Raise EGfxModelError.Create('The document name counter is exhausted.');
     Result := Prefixes[AKind] + ' ' + IntToStr(FNameCounters[AKind]);
     Inc(FNameCounters[AKind]);
-    if AKind = gnLayer then
-      Taken := FindLayerByName(Result) <> nil
-    else
-      Taken := ALayer.FindObjectByName(Result) <> nil;
-  until not Taken;
-end;
+    If AKind = gnLayer Then
+      Taken := FindLayerByName(Result) <> Nil
+    Else
+      Taken := ALayer.FindObjectByName(Result) <> Nil;
+  Until Not Taken;
+End;
 
-procedure TGfxDocument.CheckLayerName(const AName: String; AExcept: TGfxLayer);
-var
+Procedure TGfxDocument.CheckLayerName(Const AName: String; AExcept: TGfxLayer);
+Var
   Existing: TGfxLayer;
-begin
+Begin
   Existing := FindLayerByName(AName);
-  if (Existing <> nil) and (Existing <> AExcept) then
-    raise EGfxModelError.CreateFmt('Layer name "%s" already exists.', [AName]);
-end;
+  If (Existing <> Nil) And (Existing <> AExcept) Then
+    Raise EGfxModelError.CreateFmt('Layer name "%s" already exists.', [AName]);
+End;
 
-function TGfxDocument.IndexOfLayer(ALayer: TGfxLayer): Integer;
-var
+Function TGfxDocument.IndexOfLayer(ALayer: TGfxLayer): Integer;
+Var
   I: Integer;
-begin
-  for I := 0 to High(FLayers) do
-    if FLayers[I] = ALayer then Exit(I);
-  raise EGfxModelError.Create('The layer does not belong to this document.');
-end;
+Begin
+  For I := 0 To High(FLayers) Do
+    If FLayers[I] = ALayer Then Exit(I);
+  Raise EGfxModelError.Create('The layer does not belong to this document.');
+End;
 
-function TGfxDocument.VisibleNeighbor(AIndex: Integer): Integer;
-var
+Function TGfxDocument.VisibleNeighbor(AIndex: Integer): Integer;
+Var
   I: Integer;
-begin
-  for I := AIndex - 1 downto 0 do
-    if FLayers[I].Visible then Exit(I);
-  for I := AIndex + 1 to High(FLayers) do
-    if FLayers[I].Visible then Exit(I);
+Begin
+  For I := AIndex - 1 Downto 0 Do
+    If FLayers[I].Visible Then Exit(I);
+  For I := AIndex + 1 To High(FLayers) Do
+    If FLayers[I].Visible Then Exit(I);
   Result := GfxNoLayer;
-end;
+End;
 
-procedure TGfxDocument.SetImageSize(AValue: Integer);
-begin
-  if (AValue < GfxMinImageSize) or (AValue > GfxMaxImageSize) then
-    raise EGfxModelError.CreateFmt('Image size must be between %d and %d.',
+Procedure TGfxDocument.SetImageSize(AValue: Integer);
+Begin
+  If (AValue < GfxMinImageSize) Or (AValue > GfxMaxImageSize) Then
+    Raise EGfxModelError.CreateFmt('Image size must be between %d and %d.',
       [GfxMinImageSize, GfxMaxImageSize]);
   FImageSize := AValue;
-end;
+End;
 
-procedure TGfxDocument.SetActiveLayerIndex(AValue: Integer);
-begin
-  if (AValue = GfxNoLayer) and (VisibleNeighbor(GfxNoLayer) = GfxNoLayer) then begin
+Procedure TGfxDocument.SetActiveLayerIndex(AValue: Integer);
+Begin
+  If (AValue = GfxNoLayer) And (VisibleNeighbor(GfxNoLayer) = GfxNoLayer) Then Begin
     FActiveLayerIndex := GfxNoLayer;
     Exit;
-  end;
+  End;
   CheckIndex(AValue, LayerCount);
-  if not FLayers[AValue].Visible then
-    raise EGfxModelError.Create('A hidden layer cannot become active.');
+  If Not FLayers[AValue].Visible Then
+    Raise EGfxModelError.Create('A hidden layer cannot become active.');
   FActiveLayerIndex := AValue;
-end;
+End;
 
-function TGfxDocument.GetLayerCount: Integer;
-begin
+Function TGfxDocument.GetLayerCount: Integer;
+Begin
   Result := Length(FLayers);
-end;
+End;
 
-function TGfxDocument.GetLayer(AIndex: Integer): TGfxLayer;
-begin
+Function TGfxDocument.GetLayer(AIndex: Integer): TGfxLayer;
+Begin
   CheckIndex(AIndex, LayerCount);
   Result := FLayers[AIndex];
-end;
+End;
 
-function TGfxDocument.GetNameCounter(AKind: TGfxNameKind): Int64;
-begin
+Function TGfxDocument.GetNameCounter(AKind: TGfxNameKind): Int64;
+Begin
   Result := FNameCounters[AKind];
-end;
+End;
 
-function TGfxDocument.InsertLayer(AIndex: Integer; const AName: String): TGfxLayer;
-var
+Function TGfxDocument.InsertLayer(AIndex: Integer; Const AName: String): TGfxLayer;
+Var
   I: Integer;
   NewName: String;
-begin
+Begin
   CheckIndex(AIndex, LayerCount + 1);
-  NewName := PrepareName(gnLayer, nil, AName);
+  NewName := PrepareName(gnLayer, Nil, AName);
   Result := TGfxLayer.Create(Self, NewName);
-  try
+  Try
     SetLength(FLayers, LayerCount + 1);
-  except
+  Except
     Result.Free;
-    raise;
-  end;
-  for I := High(FLayers) downto AIndex + 1 do
+    Raise;
+  End;
+  For I := High(FLayers) Downto AIndex + 1 Do
     FLayers[I] := FLayers[I - 1];
   FLayers[AIndex] := Result;
-  for I := 0 to High(FReferences) do
-    if FReferences[I].LayerIndex >= AIndex then Inc(FReferences[I].LayerIndex);
-  if FActiveLayerIndex = GfxNoLayer then
+  For I := 0 To High(FReferences) Do
+    If FReferences[I].LayerIndex >= AIndex Then Inc(FReferences[I].LayerIndex);
+  If FActiveLayerIndex = GfxNoLayer Then
     FActiveLayerIndex := AIndex
-  else if FActiveLayerIndex >= AIndex then
+  Else If FActiveLayerIndex >= AIndex Then
     Inc(FActiveLayerIndex);
-end;
+End;
 
-procedure TGfxDocument.DeleteLayer(AIndex: Integer);
-var
+Procedure TGfxDocument.DeleteLayer(AIndex: Integer);
+Var
   I: Integer;
-begin
+Begin
   CheckIndex(AIndex, LayerCount);
-  if LayerCount = 1 then
-    raise EGfxModelError.Create('The last layer cannot be deleted.');
-  if FActiveLayerIndex = AIndex then
+  If LayerCount = 1 Then
+    Raise EGfxModelError.Create('The last layer cannot be deleted.');
+  If FActiveLayerIndex = AIndex Then
     FActiveLayerIndex := VisibleNeighbor(AIndex);
-  if FActiveLayerIndex > AIndex then Dec(FActiveLayerIndex);
-  for I := 0 to High(FReferences) do
-    if FReferences[I].LayerIndex = AIndex then
+  If FActiveLayerIndex > AIndex Then Dec(FActiveLayerIndex);
+  For I := 0 To High(FReferences) Do
+    If FReferences[I].LayerIndex = AIndex Then
       FReferences[I].LayerIndex := GfxNoLayer
-    else if FReferences[I].LayerIndex > AIndex then
+    Else If FReferences[I].LayerIndex > AIndex Then
       Dec(FReferences[I].LayerIndex);
   FLayers[AIndex].Free;
-  for I := AIndex to High(FLayers) - 1 do
+  For I := AIndex To High(FLayers) - 1 Do
     FLayers[I] := FLayers[I + 1];
   SetLength(FLayers, LayerCount - 1);
-end;
+End;
 
-procedure TGfxDocument.MoveLayer(AFromIndex, AToIndex: Integer);
-var
+Procedure TGfxDocument.MoveLayer(AFromIndex, AToIndex: Integer);
+Var
   I: Integer;
   Layer: TGfxLayer;
-begin
+Begin
   CheckIndex(AFromIndex, LayerCount);
   CheckIndex(AToIndex, LayerCount);
   Layer := FLayers[AFromIndex];
-  if AFromIndex < AToIndex then
-    for I := AFromIndex to AToIndex - 1 do FLayers[I] := FLayers[I + 1]
-  else
-    for I := AFromIndex downto AToIndex + 1 do FLayers[I] := FLayers[I - 1];
+  If AFromIndex < AToIndex Then
+    For I := AFromIndex To AToIndex - 1 Do
+      FLayers[I] := FLayers[I + 1]
+  Else
+    For I := AFromIndex Downto AToIndex + 1 Do
+      FLayers[I] := FLayers[I - 1];
   FLayers[AToIndex] := Layer;
   FActiveLayerIndex := MovedIndex(FActiveLayerIndex, AFromIndex, AToIndex);
-  for I := 0 to High(FReferences) do
+  For I := 0 To High(FReferences) Do
     FReferences[I].LayerIndex := MovedIndex(FReferences[I].LayerIndex,
       AFromIndex, AToIndex);
-end;
+End;
 
-function TGfxDocument.FindLayerByName(const AName: String): TGfxLayer;
-var
+Function TGfxDocument.FindLayerByName(Const AName: String): TGfxLayer;
+Var
   I: Integer;
   Key: String;
-begin
+Begin
   Key := GfxNameKey(AName);
-  for I := 0 to High(FLayers) do
-    if GfxNameKey(FLayers[I].Name) = Key then Exit(FLayers[I]);
-  Result := nil;
-end;
+  For I := 0 To High(FLayers) Do
+    If GfxNameKey(FLayers[I].Name) = Key Then Exit(FLayers[I]);
+  Result := Nil;
+End;
 
-function TGfxDocument.ResolvePath(const APath: String): TGfxReference;
-var
+Function TGfxDocument.ResolvePath(Const APath: String): TGfxReference;
+Var
   LayerName, ObjectName: String;
   Layer: TGfxLayer;
   Item: TGfxObject;
-begin
+Begin
   SplitGfxPath(APath, LayerName, ObjectName);
   Layer := FindLayerByName(LayerName);
-  if Layer = nil then
-    raise EGfxModelError.CreateFmt('Unknown layer "%s".', [LayerName]);
+  If Layer = Nil Then
+    Raise EGfxModelError.CreateFmt('Unknown layer "%s".', [LayerName]);
   Item := Layer.FindObjectByName(ObjectName);
-  if Item = nil then
-    raise EGfxModelError.CreateFmt('Unknown object "%s" in layer "%s".',
+  If Item = Nil Then
+    Raise EGfxModelError.CreateFmt('Unknown object "%s" in layer "%s".',
       [ObjectName, LayerName]);
   Result.LayerIndex := IndexOfLayer(Layer);
   Result.ObjectId := Item.Id;
-end;
+End;
 
-function TGfxDocument.AddReference(const APath: String): Integer;
-var
+Function TGfxDocument.AddReference(Const APath: String): Integer;
+Var
   Reference: TGfxReference;
-begin
+Begin
   Reference := ResolvePath(APath);
   Result := Length(FReferences);
   SetLength(FReferences, Result + 1);
   FReferences[Result] := Reference;
-end;
+End;
 
-function TGfxDocument.GetReferenceCount: Integer;
-begin
+Function TGfxDocument.GetReferenceCount: Integer;
+Begin
   Result := Length(FReferences);
-end;
+End;
 
-function TGfxDocument.GetReference(AIndex: Integer): TGfxReference;
-begin
+Function TGfxDocument.GetReference(AIndex: Integer): TGfxReference;
+Begin
   CheckIndex(AIndex, ReferenceCount);
   Result := FReferences[AIndex];
-end;
+End;
 
-function TGfxDocument.FindReferenceTarget(AIndex: Integer): TGfxObject;
-var
+Function TGfxDocument.FindReferenceTarget(AIndex: Integer): TGfxObject;
+Var
   Reference: TGfxReference;
-begin
+Begin
   Reference := GetReference(AIndex);
-  if Reference.LayerIndex = GfxNoLayer then Exit(nil);
+  If Reference.LayerIndex = GfxNoLayer Then Exit(Nil);
   Result := GetLayer(Reference.LayerIndex).FindObject(Reference.ObjectId);
-end;
+End;
 
-function TGfxDocument.ReferencePath(AIndex: Integer): String;
-var
+Function TGfxDocument.ReferencePath(AIndex: Integer): String;
+Var
   Item: TGfxObject;
-begin
+Begin
   Item := FindReferenceTarget(AIndex);
-  if Item = nil then
-    raise EGfxModelError.Create('The reference target is missing.');
+  If Item = Nil Then
+    Raise EGfxModelError.Create('The reference target is missing.');
   Result := Item.Layer.Name + '.' + Item.Name;
-end;
+End;
 
-end.
+End.
+
