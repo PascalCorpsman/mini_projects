@@ -15,8 +15,10 @@ properties over time and export a sprite sheet. Save the editable project as a
 | [Animation Editor](docu/animation-editor.md) | Find targets, enter keyframes, preview playback, and export a sheet. |
 | [Car tutorial, part 1: Draw the car](docu/car-drawing.md) | Generate and trim the body, duplicate the axles, mirror the windows, and add lights. |
 | [Car tutorial, part 2: Animate the car](docu/car-animation.md) | Make four directional loops with moving treads and check the result. |
+| [Sunset tutorial](docu/sunset-scene.md) | Use circles, arcs, Bézier curves, waves, caps, and linear, radial, and edge-distance gradients. |
 
-Open the finished [Car_Tutorial.gfx](examples/Car_Tutorial.gfx) with **File >
+Open the finished [Car_Tutorial.gfx](examples/Car_Tutorial.gfx) or
+[Sunset_Tutorial.gfx](examples/Sunset_Tutorial.gfx) with **File >
 Load**, or drop the file onto the main window. The application opens one project
 at a time and asks before discarding unsaved changes. Use **File > Save as** to
-experiment without overwriting the example.
+experiment without overwriting an example.

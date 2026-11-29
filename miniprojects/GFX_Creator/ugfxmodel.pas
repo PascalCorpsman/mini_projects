@@ -244,6 +244,9 @@ Type
     FAnimationDraft: TGfxAnimationDraft;
     Function GetAnimationDraft: TGfxAnimationDraft;
     Procedure SetAnimationDraft(Const AValue: TGfxAnimationDraft);
+    // Rewrites draft targets (Layer[.Object].Property) after a rename.
+    // An empty AOldObject renames the layer part, otherwise the object part.
+    Procedure RenameAnimationTargets(Const AOldLayer, AOldObject, ANewName: String);
     Constructor CreateEmpty;
     Function AllocateId: TGfxId;
     Function PrepareName(AKind: TGfxNameKind; ALayer: TGfxLayer;
@@ -359,6 +362,7 @@ Var
 Begin
   NewName := NormalizeGfxName(AValue);
   FLayer.CheckName(NewName, Self);
+  FLayer.FDocument.RenameAnimationTargets(FLayer.FName, FName, NewName);
   FName := NewName;
 End;
 
@@ -744,6 +748,7 @@ Var
 Begin
   NewName := NormalizeGfxName(AValue);
   FDocument.CheckLayerName(NewName, Self);
+  FDocument.RenameAnimationTargets(FName, '', NewName);
   FName := NewName;
 End;
 
@@ -1510,6 +1515,39 @@ Begin
     Raise EGfxModelError.Create('Animation settings require a frame count.');
   FAnimationDraft := AValue;
   FAnimationDraft.Keyframes := Copy(AValue.Keyframes);
+End;
+
+Procedure TGfxDocument.RenameAnimationTargets(Const AOldLayer, AOldObject, ANewName: String);
+
+  // Draft targets are unvalidated user text; an invalid part matches no name.
+  Function IsName(Const APart, AName: String): Boolean;
+  Begin
+    Try
+      Result := GfxNameKey(APart) = GfxNameKey(AName);
+    Except
+      On EGfxModelError Do Result := False;
+    End;
+  End;
+
+Var
+  I: Integer;
+  LayerEnd, ObjectEnd: SizeInt;
+  Target: String;
+Begin
+  For I := 0 To High(FAnimationDraft.Keyframes) Do Begin
+    Target := FAnimationDraft.Keyframes[I].Target;
+    LayerEnd := Pos('.', Target);
+    If (LayerEnd = 0) Or Not IsName(Copy(Target, 1, LayerEnd - 1), AOldLayer) Then Continue;
+    If AOldObject = '' Then
+      Target := ANewName + Copy(Target, LayerEnd, MaxInt)
+    Else Begin
+      ObjectEnd := Pos('.', Target, LayerEnd + 1);
+      If (ObjectEnd = 0) Or
+        Not IsName(Copy(Target, LayerEnd + 1, ObjectEnd - LayerEnd - 1), AOldObject) Then Continue;
+      Target := Copy(Target, 1, LayerEnd) + ANewName + Copy(Target, ObjectEnd, MaxInt);
+    End;
+    FAnimationDraft.Keyframes[I].Target := Target;
+  End;
 End;
 
 Function SameAnimationDraft(Const A, B: TGfxAnimationDraft): Boolean;

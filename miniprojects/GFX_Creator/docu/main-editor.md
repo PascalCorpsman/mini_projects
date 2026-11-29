@@ -8,6 +8,8 @@
 
 - **Left: property inspector.** Click a **Value** cell to edit it or reveal its
   `…` button. The help below the inspector describes the selected property.
+  Edit **Name** to rename the selected point, segment, or area; animation
+  targets that use the old name follow the rename.
   With nothing selected, the inspector shows **Image size**, layer
   **Antialiasing**, and the global **Scale** and **Rotate** tools.
 - **Center: canvas.** The checkerboard shows transparency. The center is
@@ -58,4 +60,5 @@ Use **File > Save** to keep the project editable. Use **File > Export** for a
 static image; choose PNG to preserve transparency. To animate the drawing, open
 **Tools > Animation Editor**.
 
-Next: [Animation Editor](animation-editor.md) or [draw the tutorial car](car-drawing.md).
+Next: [Animation Editor](animation-editor.md), [draw the tutorial car](car-drawing.md),
+or [draw the sunset](sunset-scene.md) to try the segment types, waves, and gradients.

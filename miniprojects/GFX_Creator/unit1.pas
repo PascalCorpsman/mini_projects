@@ -34,7 +34,7 @@ Interface
 
 Uses
   Classes, SysUtils, Forms, Controls, Graphics, Dialogs, Menus, Grids, ExtCtrls,
-  StdCtrls, PairSplitter, ugfxtypes, ugfxmodel, ugfxraster, uradialtreemenu;
+  StdCtrls, PairSplitter, LMessages, ugfxtypes, ugfxmodel, ugfxraster, uradialtreemenu;
 
 Type
 
@@ -44,7 +44,7 @@ Type
     ipGradientOffset, ipStrokeGradientOffset, ipEdgeWidth,
     ipPointX, ipPointY, ipWaveAmplitude,
     ipWaveCycles, ipWavePhase, ipWaveStart, ipWaveEnd, ipScaleGeometry, ipRotateGeometry,
-    ipStartCap, ipEndCap);
+    ipStartCap, ipEndCap, ipName);
   TDocumentSnapshots = Array Of TGfxDocument;
   TPointCopyMode = (pcmNone, pcmMirrorAxis, pcmPointReflection);
   TDraggedPoint = Record
@@ -282,7 +282,7 @@ Type
     Procedure DeletePointClick(Sender: TObject);
     Procedure SelectObject(AObject: TGfxObject; KeepRectanglePoints: Boolean = False);
   public
-
+    Function IsShortcut(Var Message: TLMKey): Boolean; override;
   End;
 
 Var
@@ -617,7 +617,9 @@ Begin
   End;
   P := Nil;
   If FSelectedObject Is TGfxPoint Then P := TGfxPoint(FSelectedObject);
-  AddProperty('Name', FSelectedObject.Name, 'Name of the selected object.', ipReadOnly, P);
+  AddProperty('Name', FSelectedObject.Name, 'Name of the selected object, unique within its ' +
+    'layer. Use letters, digits, spaces, and underscores. Animation targets follow a rename.',
+    ipName, P);
   If FSelectedObject Is TGfxPoint Then Begin
     P := TGfxPoint(FSelectedObject);
     AddProperty('Type', 'Point', 'A position that can be shared by segments and areas.');
@@ -797,7 +799,7 @@ Procedure TForm1.InspectorSelectEditor(Sender: TObject; ACol, ARow: Integer;
 Begin
   Case InspectorProperty(ACol, ARow) Of
     ipReadOnly: Editor := Nil;
-    ipPointX, ipPointY, ipSegmentWidth, ipWaveAmplitude, ipWaveCycles, ipWavePhase,
+    ipName, ipPointX, ipPointY, ipSegmentWidth, ipWaveAmplitude, ipWaveCycles, ipWavePhase,
       ipGradientOffset, ipStrokeGradientOffset, ipEdgeWidth: Begin
         Editor := Objektinspektor_Stringgrid.EditorByStyle(cbsAuto);
         Editor.Constraints.MaxHeight := Objektinspektor_Stringgrid.RowHeights[ARow] - 1;
@@ -816,6 +818,7 @@ Var
   Stroke: TGfxStroke;
   Wave: TGfxWave;
   NewPosition: TGfxPosition;
+  Snapshot: TGfxDocument;
 
   Function ReadDecimal(Const ErrorMessage: String): Double;
   Var
@@ -837,6 +840,19 @@ Begin
   If NewValue = OldValue Then Exit;
   Try
     Case Field Of
+      ipName: Begin
+          NewValue := NormalizeGfxName(NewValue);
+          If NewValue = FSelectedObject.Name Then Exit;
+          Snapshot := FDocument.Clone;
+          Try
+            FSelectedObject.Name := NewValue;
+            PushUndoSnapshot(Snapshot);
+          Finally
+            Snapshot.Free;
+          End;
+          // Names are not rendered, so the preview stays valid.
+          Exit;
+        End;
       ipGradientOffset, ipStrokeGradientOffset, ipEdgeWidth: Begin
           Value := ReadDecimal('Enter a finite number for the gradient setting.');
           NewValue := FloatToStr(Value);
@@ -1705,6 +1721,19 @@ Begin
     SetPointSelection(Points);
     Key := 0;
   End;
+End;
+
+Function TForm1.IsShortcut(Var Message: TLMKey): Boolean;
+Var
+  Key: TShortCut;
+Begin
+  // A focused text editor keeps its own clipboard and delete keys.
+  If ActiveControl Is TCustomEdit Then Begin
+    Key := ShortCut(Message.CharCode, KeyDataToShiftState(Message.KeyData));
+    If (Key = CopySelectionMenuItem.ShortCut) Or (Key = PasteSelectionMenuItem.ShortCut) Or
+      (Key = DeleteSelectionMenuItem.ShortCut) Then Exit(False);
+  End;
+  Result := Inherited IsShortcut(Message);
 End;
 
 Procedure TForm1.CreateDemo;
