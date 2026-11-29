@@ -1,7 +1,7 @@
 (******************************************************************************)
 (* umathsolver.pas                                                 ??.??.???? *)
 (*                                                                            *)
-(* Version     : 0.10                                                         *)
+(* Version     : 0.11                                                         *)
 (*                                                                            *)
 (* Author      : Uwe Schächterle (Corpsman)                                   *)
 (*                                                                            *)
@@ -9,6 +9,13 @@
 (*                                                                            *)
 (* Description : Can parse simple mathematical formulars and calculate the    *)
 (*               corresponding result.                                        *)
+(*                                                                            *)
+(* Define USE_MATH_PAS_INSTEAD_OF_MP in the Lazarus compiler options to use   *)
+(* Math with native Extended instead of the default MP backend. Extended has  *)
+(* a smaller, platform-dependent range and precision.                         *)
+(*                                                                            *)
+(* Define USE_DEG_INSTEAD_OF_RAD to pass degrees to sin, cos, and tan.        *)
+(* This requires the Math backend; the default angle unit is radians.         *)
 (*                                                                            *)
 (* License     : See the file license.md, located under:                      *)
 (*  https://github.com/PascalCorpsman/Software_Licenses/blob/main/license.md  *)
@@ -33,12 +40,19 @@
 (*               0.08 - trunc, floor repariert                                *)
 (*               0.09 - a^b für a < 0 und b ganzzahlig                        *)
 (*               0.10 - rnd / random function                                 *)
+(*               0.11 - Optional without MP                                   *)
 (*                                                                            *)
 (******************************************************************************)
 
 Unit umathsolver;
 
 {$MODE objfpc}{$H+}
+
+{$IFDEF USE_DEG_INSTEAD_OF_RAD}
+  {$IFNDEF USE_MATH_PAS_INSTEAD_OF_MP}
+    {$FATAL USE_DEG_INSTEAD_OF_RAD is not implemented for the MP backend. Enable USE_MATH_PAS_INSTEAD_OF_MP.}
+  {$ENDIF}
+{$ENDIF}
 
 (*
  * Liste der Zahldefinitionen:
@@ -106,8 +120,7 @@ Uses
    {.$define Beidseitig}
 
    *)
-  ugenmathcalc,
-  mp_types, mp_real, mp_base;
+  ugenmathcalc;
 
 Function EvalString(Value: String; DetailedIntFormats: Boolean = false): String;
 
@@ -119,12 +132,345 @@ Procedure SetDecimalSeparator(value: Char);
 
 Implementation
 
-Uses strutils;
+Uses
+  strutils
+{$IFDEF USE_MATH_PAS_INSTEAD_OF_MP}
+  , Math
+{$ELSE}
+  , mp_types, mp_real, mp_base
+{$ENDIF}
+  ;
 
 Var
   tok: TTokenizer;
   calc: TGenMathCalc;
   Result_is_Float: Boolean;
+
+{$IFDEF USE_MATH_PAS_INSTEAD_OF_MP}
+Type
+  PNativeFloat = ^Extended;
+
+Var
+  NativeFormat: TFormatSettings;
+  EvaluationFailed: Boolean;
+
+Function NewValue(Value: Extended): Pointer;
+Var
+  res: PNativeFloat;
+Begin
+  If IsNan(Value) Or IsInfinite(Value) Then Begin
+    EvaluationFailed := true;
+    Value := 0;
+  End;
+  new(res);
+  res^ := Value;
+  result := res;
+End;
+
+Function ComparisonValue(Value: Boolean): Pointer;
+Begin
+  Result_is_Float := false;
+  result := NewValue(Ord(Value));
+End;
+
+Function TryReadRadix(Const Value: String; Radix: Integer; ExponentMarkers: TSysCharSet;
+  Out Number: Extended): Boolean;
+Var
+  i, digit, Exponent: Integer;
+  FractionPlace: Extended;
+  HasDigit, HasSeparator: Boolean;
+Begin
+  Number := 0;
+  FractionPlace := 1;
+  HasDigit := false;
+  HasSeparator := false;
+  i := 1;
+  While i <= Length(Value) Do Begin
+    If Value[i] In ExponentMarkers Then Begin
+      If Not HasDigit Or Not TryStrToInt(Copy(Value, i + 1, MaxInt), Exponent) Then
+        exit(false);
+      Number := Number * Power(Extended(Radix), Exponent);
+      exit(true);
+    End;
+    If Value[i] = NativeFormat.DecimalSeparator Then Begin
+      If HasSeparator Then exit(false);
+      HasSeparator := true;
+    End
+    Else Begin
+      Case UpCase(Value[i]) Of
+        '0'..'9': digit := Ord(Value[i]) - Ord('0');
+        'A'..'F': digit := Ord(UpCase(Value[i])) - Ord('A') + 10;
+      Else
+        exit(false);
+      End;
+      If digit >= Radix Then exit(false);
+      HasDigit := true;
+      If HasSeparator Then Begin
+        FractionPlace := FractionPlace / Radix;
+        Number := Number + digit * FractionPlace;
+      End
+      Else Begin
+        Number := Number * Radix + digit;
+      End;
+    End;
+    inc(i);
+  End;
+  result := HasDigit;
+End;
+
+Function OnCreate(Value: String): Pointer;
+Var
+  Number: Extended;
+  Valid: Boolean;
+Begin
+  Value := LowerCase(Trim(Value));
+  Valid := true;
+  If Value = 'e' Then Begin
+    Number := Exp(1.0);
+    Result_is_Float := true;
+  End
+  Else If Value = 'pi' Then Begin
+    Number := Pi;
+    Result_is_Float := true;
+  End
+  Else If Copy(Value, 1, 2) = '0x' Then Begin
+    Valid := TryReadRadix(Copy(Value, 3, MaxInt), 16, ['@', 'h'], Number);
+  End
+  Else If Copy(Value, 1, 1) = '%' Then Begin
+    Valid := TryReadRadix(Copy(Value, 2, MaxInt), 2, ['@', 'b'], Number);
+  End
+  Else Begin
+    Valid := TryStrToFloat(Value, Number, NativeFormat);
+    If Pos(NativeFormat.DecimalSeparator, Value) <> 0 Then
+      Result_is_Float := true;
+  End;
+  If Not Valid Then Begin
+    EvaluationFailed := true;
+    Number := 0;
+  End;
+  result := NewValue(Number);
+End;
+
+Procedure OnFree(Value: Pointer);
+Begin
+  dispose(PNativeFloat(Value));
+End;
+
+Function Add_Float(v1, v2: Pointer): Pointer;
+Begin
+  result := NewValue(PNativeFloat(v1)^ + PNativeFloat(v2)^);
+End;
+
+Function Min_Float(v1, v2: Pointer): Pointer;
+Begin
+  result := NewValue(Math.Min(PNativeFloat(v1)^, PNativeFloat(v2)^));
+End;
+
+Function Max_Float(v1, v2: Pointer): Pointer;
+Begin
+  result := NewValue(Math.Max(PNativeFloat(v1)^, PNativeFloat(v2)^));
+End;
+
+Function lt_Float(v1, v2: Pointer): Pointer;
+Begin
+  result := ComparisonValue(PNativeFloat(v1)^ < PNativeFloat(v2)^);
+End;
+
+Function gt_Float(v1, v2: Pointer): Pointer;
+Begin
+  result := ComparisonValue(PNativeFloat(v1)^ > PNativeFloat(v2)^);
+End;
+
+Function le_Float(v1, v2: Pointer): Pointer;
+Begin
+  result := ComparisonValue(PNativeFloat(v1)^ <= PNativeFloat(v2)^);
+End;
+
+Function ge_Float(v1, v2: Pointer): Pointer;
+Begin
+  result := ComparisonValue(PNativeFloat(v1)^ >= PNativeFloat(v2)^);
+End;
+
+Function Equal_Float(v1, v2: Pointer): Pointer;
+Begin
+  result := ComparisonValue(PNativeFloat(v1)^ = PNativeFloat(v2)^);
+End;
+
+Function NEqual_Float(v1, v2: Pointer): Pointer;
+Begin
+  result := ComparisonValue(PNativeFloat(v1)^ <> PNativeFloat(v2)^);
+End;
+
+Function Add_Floatu(v1: Pointer): Pointer;
+Begin
+  result := NewValue(PNativeFloat(v1)^);
+End;
+
+Function Abs_Float(v1: Pointer): Pointer;
+Begin
+  result := NewValue(Abs(PNativeFloat(v1)^));
+End;
+
+Function sqr_Float(v1: Pointer): Pointer;
+Begin
+  result := NewValue(Sqr(PNativeFloat(v1)^));
+End;
+
+Function sqrt_Float(v1: Pointer): Pointer;
+Begin
+  Result_is_Float := true;
+  If PNativeFloat(v1)^ < 0 Then
+    result := NewValue(NaN)
+  Else
+    result := NewValue(Sqrt(PNativeFloat(v1)^));
+End;
+
+Function sub_Floatu(v1: Pointer): Pointer;
+Begin
+  result := NewValue(-PNativeFloat(v1)^);
+End;
+
+Function trunc_Float(v1: Pointer): Pointer;
+Begin
+  Result_is_Float := false;
+  result := NewValue(Int(PNativeFloat(v1)^));
+End;
+
+Function Ceil_Float(v1: Pointer): Pointer;
+Var
+  Value: Extended;
+Begin
+  Value := PNativeFloat(v1)^;
+  // Match the MP backend: increment the truncated value for any fraction.
+  Result_is_Float := false;
+  result := NewValue(Int(Value) + Ord(Frac(Value) <> 0));
+End;
+
+Function Round_Float(v1: Pointer): Pointer;
+Var
+  Value: Extended;
+Begin
+  Value := PNativeFloat(v1)^;
+  Result_is_Float := false;
+  If Abs(Frac(Value)) >= 0.5 Then
+    result := NewValue(Int(Value) + Sign(Value))
+  Else
+    result := NewValue(Int(Value));
+End;
+
+Function Random_Float(v1: Pointer): Pointer;
+Var
+  Value: Extended;
+Begin
+  Value := Random * PNativeFloat(v1)^;
+  If Not Result_is_Float Then Value := Int(Value);
+  Result_is_Float := false;
+  result := NewValue(Value);
+End;
+
+Function shift_left_Float(v1, v2: Pointer): Pointer;
+Begin
+  result := NewValue(PNativeFloat(v1)^ * Power(2.0, PNativeFloat(v2)^));
+End;
+
+Function shift_right_Float(v1, v2: Pointer): Pointer;
+Begin
+  result := NewValue(PNativeFloat(v1)^ / Power(2.0, PNativeFloat(v2)^));
+End;
+
+Function sub_Float(v1, v2: Pointer): Pointer;
+Begin
+  result := NewValue(PNativeFloat(v1)^ - PNativeFloat(v2)^);
+End;
+
+Function AngleInRadians(Value: Extended): Extended; inline;
+Begin
+{$IFDEF USE_DEG_INSTEAD_OF_RAD}
+  result := DegToRad(Value);
+{$ELSE}
+  result := Value;
+{$ENDIF}
+End;
+
+Function sin_Float(v1: Pointer): Pointer;
+Begin
+  Result_is_Float := true;
+  result := NewValue(Sin(AngleInRadians(PNativeFloat(v1)^)));
+End;
+
+Function cos_Float(v1: Pointer): Pointer;
+Begin
+  Result_is_Float := true;
+  result := NewValue(Cos(AngleInRadians(PNativeFloat(v1)^)));
+End;
+
+Function tan_Float(v1: Pointer): Pointer;
+Begin
+  Result_is_Float := true;
+  result := NewValue(Tan(AngleInRadians(PNativeFloat(v1)^)));
+End;
+
+Function tanh_Float(v1: Pointer): Pointer;
+Begin
+  Result_is_Float := true;
+  result := NewValue(Tanh(PNativeFloat(v1)^));
+End;
+
+Function div_Float(v1, v2: Pointer): Pointer;
+Begin
+  If PNativeFloat(v2)^ = 0 Then exit(NewValue(0));
+  Result_is_Float := true;
+  result := NewValue(PNativeFloat(v1)^ / PNativeFloat(v2)^);
+End;
+
+Function mod_Float(v1, v2: Pointer): Pointer;
+Begin
+  If PNativeFloat(v2)^ = 0 Then exit(NewValue(0));
+  result := NewValue(FMod(PNativeFloat(v1)^, PNativeFloat(v2)^));
+End;
+
+Function Pow_Float(v1, v2: Pointer): Pointer;
+Var
+  Base, Exponent, Value: Extended;
+Begin
+  Base := PNativeFloat(v1)^;
+  Exponent := PNativeFloat(v2)^;
+  If (Base = 0) Or ((Base < 0) And (Frac(Exponent) <> 0)) Then
+    exit(NewValue(0));
+  Value := Power(Abs(Base), Exponent);
+  If (Base < 0) And (FMod(Exponent, 2.0) <> 0) Then Value := -Value;
+  result := NewValue(Value);
+End;
+
+Function Mul_Float(v1, v2: Pointer): Pointer;
+Begin
+  result := NewValue(PNativeFloat(v1)^ * PNativeFloat(v2)^);
+End;
+
+Function Ln_Float(v1: Pointer): Pointer;
+Begin
+  Result_is_Float := true;
+  If PNativeFloat(v1)^ <= 0 Then exit(NewValue(0));
+  result := NewValue(Ln(PNativeFloat(v1)^));
+End;
+
+Function FormatNativeResult(Value: Extended): String;
+Const
+  Int64Limit = 9223372036854775808.0;
+  DecimalDigits = 15 + 3 * Ord(SizeOf(Extended) > SizeOf(Double));
+Begin
+  If Result_is_Float Then Begin
+    result := FloatToStrF(Value, ffGeneral, DecimalDigits, 0, NativeFormat);
+  End
+  Else Begin
+    Value := Int(Value);
+    If (Value >= -Int64Limit) And (Value < Int64Limit) Then
+      result := IntToStr(Trunc(Value))
+    Else
+      Str(Value: 0: 0, result);
+  End;
+End;
+{$ELSE}
 
 Function OnCreate(Value: String): Pointer;
 Var
@@ -646,6 +992,7 @@ Begin
   result := res;
   Result_is_Float := true;
 End;
+{$ENDIF}
 
 Function EvalString(Value: String; DetailedIntFormats: Boolean): String;
   Function PrettyHex(V: int64): String;
@@ -728,60 +1075,76 @@ Var
   tokens: TTokenarray;
   resstring: String;
   tree: PCalcTree;
-  res: pmp_float;
+  res: Pointer;
   bool: Boolean;
   i64: Int64;
 Begin
   result := 'could not evaluate.';
   Result_is_Float := false;
+{$IFDEF USE_MATH_PAS_INSTEAD_OF_MP}
+  EvaluationFailed := false;
+{$ELSE}
   set_mp_error(0); // Zurücksetzen evtl alter Fehler von früheren Auswertungen
+{$ENDIF}
+  tree := Nil;
   Try
-    resstring := '';
-    tokens := tok.Scan(Value);
-    tree := calc.Parse(tokens, Nil);
-    res := calc.Calc(tree, bool);
-    If assigned(res) Then Begin
-      If Result_is_Float Then Begin
-        resstring := mpf_adecimal_alt(res^, 40);
-      End
-      Else Begin
-        mpf_int(res^, res^);
-        resstring := mpf_adecimal_alt(res^, 40);
-        If DetailedIntFormats Then Begin
-          Try
-            i64 := StrToInt64(resstring);
+    Try
+      resstring := '';
+      tokens := tok.Scan(Value);
+      tree := calc.Parse(tokens, Nil);
+      res := calc.Calc(tree, bool);
+      If assigned(res) Then Begin
+        Try
+{$IFDEF USE_MATH_PAS_INSTEAD_OF_MP}
+          resstring := FormatNativeResult(PNativeFloat(res)^);
+{$ELSE}
+          If Not Result_is_Float Then
+            mpf_int(pmp_float(res)^, pmp_float(res)^);
+          resstring := mpf_adecimal_alt(pmp_float(res)^, 40);
+{$ENDIF}
+          If Not Result_is_Float And DetailedIntFormats And TryStrToInt64(resstring, i64) Then
             resstring := resstring + ' (' + PrettyHex(i64) + ' ' + PrettyBool(i64) + ')';
-          Except
-
-          End;
+        Finally
+          If Not bool Then OnFree(res);
         End;
       End;
-      If Not bool Then Begin
-        mpf_clear(res^);
-        dispose(res);
-      End;
+    Finally
+      calc.FreeCalcTree(tree);
     End;
-    calc.FreeCalcTree(tree);
   Except
     exit;
   End;
-  result := resstring;
-  If mp_error <> 0 Then Begin
-    result := 'could not evaluate.';
-  End;
+{$IFDEF USE_MATH_PAS_INSTEAD_OF_MP}
+  If Not EvaluationFailed Then result := resstring;
+{$ELSE}
+  If mp_error = 0 Then result := resstring;
+{$ENDIF}
 End;
 
 Function GetDecimalSeparator(): Char;
 Begin
+{$IFDEF USE_MATH_PAS_INSTEAD_OF_MP}
+  result := NativeFormat.DecimalSeparator;
+{$ELSE}
   result := mp_fract_sep;
+{$ENDIF}
 End;
 
 Procedure SetDecimalSeparator(value: Char);
 Begin
+{$IFDEF USE_MATH_PAS_INSTEAD_OF_MP}
+  NativeFormat.DecimalSeparator := value;
+{$ELSE}
   mp_fract_sep := value;
+{$ENDIF}
 End;
 
 Initialization
+{$IFDEF USE_MATH_PAS_INSTEAD_OF_MP}
+  NativeFormat := DefaultFormatSettings;
+  NativeFormat.DecimalSeparator := '.';
+  NativeFormat.ThousandSeparator := #0;
+{$ENDIF}
 
   tok := TTokenizer.Create;
   tok.AddSeperator(' ');

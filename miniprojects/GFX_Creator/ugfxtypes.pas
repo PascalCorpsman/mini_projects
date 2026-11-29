@@ -72,6 +72,7 @@ Type
   End;
 
   TGfxSegmentKind = (gskLine, gskArc, gskCircle, gskBezier);
+  TGfxCapKind = (gckRound, gckFlat, gckTriangle);
   TGfxNameKind = (gnLayer, gnPoint, gnSegment, gnArea);
   TGfxAntialiasing = (gaaNone, gaa2x2, gaa4x4, gaa8x8);
 

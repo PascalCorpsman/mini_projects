@@ -14,9 +14,12 @@
 (******************************************************************************)
 
 Const
-  GfxJSONVersion = 6;
+  GfxStaticJSONVersion = 6;
+  GfxAnimationJSONVersion = 7;
+  GfxJSONVersion = 8;
   CounterKeys: Array[TGfxNameKind] Of String = ('layer', 'point', 'segment', 'area');
   SegmentKeys: Array[TGfxSegmentKind] Of String = ('line', 'arc', 'circle', 'bezier');
+  CapKeys: Array[TGfxCapKind] Of String = ('round', 'flat', 'triangle');
   AntialiasingKeys: Array[TGfxAntialiasing] Of String = ('none', '2x2', '4x4', '8x8');
   BooleanTokens: Array[Boolean] Of String = ('false', 'true');
 
@@ -126,6 +129,10 @@ Begin
       AddJSONInteger(Item, 'controlPoint2', Segment.ControlPoint2Id);
     AddJSONDouble(Item, 'strokeWidth', Segment.Stroke.Width);
     AddJSONColor(Item, 'strokeColor', Segment.Stroke.Color);
+    If Segment.StartCap <> gckRound Then
+      AddJSONValue(Item, 'startCap', CapKeys[Segment.StartCap], True);
+    If Segment.EndCap <> gckRound Then
+      AddJSONValue(Item, 'endCap', CapKeys[Segment.EndCap], True);
     Gradient := Segment.StrokeGradient;
     If Length(Gradient) > 0 Then WriteJSONGradient(Item, 'strokeGradient', Gradient);
     Wave := Segment.Wave;
@@ -175,14 +182,23 @@ End;
 
 Function TGfxDocument.ToJSON: String;
 Var
-  Root, Counters, Item: TJSONNode;
+  Root, Counters, Item, Animation: TJSONNode;
   Items: TJSONArray;
   Kind: TGfxNameKind;
-  I: Integer;
+  Keyframe: TGfxKeyframeDraft;
+  I, J, Version: Integer;
 Begin
   Root := TJSONNode.Create;
   Try
-    AddJSONInteger(Root, 'version', GfxJSONVersion);
+    If FAnimationDraft.FrameCount = 0 Then
+      Version := GfxStaticJSONVersion
+    Else
+      Version := GfxAnimationJSONVersion;
+    For I := 0 To LayerCount - 1 Do
+      For J := 0 To Layers[I].SegmentCount - 1 Do
+        If (Layers[I].Segments[J].StartCap <> gckRound) Or
+          (Layers[I].Segments[J].EndCap <> gckRound) Then Version := GfxJSONVersion;
+    AddJSONInteger(Root, 'version', Version);
     AddJSONInteger(Root, 'imageSize', ImageSize);
     AddJSONInteger(Root, 'nextId', NextId);
     AddJSONInteger(Root, 'activeLayer', ActiveLayerIndex);
@@ -198,6 +214,19 @@ Begin
       Item := AddJSONItem(Items);
       AddJSONInteger(Item, 'layer', References[I].LayerIndex);
       AddJSONInteger(Item, 'object', References[I].ObjectId);
+    End;
+    If FAnimationDraft.FrameCount <> 0 Then Begin
+      Animation := TJSONNode.Create;
+      Root.AddObj(TJSONNodeObj.Create('animationDraft', Animation));
+      AddJSONInteger(Animation, 'frameCount', FAnimationDraft.FrameCount);
+      AddJSONInteger(Animation, 'sheetColumns', FAnimationDraft.SheetColumns);
+      Items := AddJSONArray(Animation, 'keyframes');
+      For Keyframe In FAnimationDraft.Keyframes Do Begin
+        Item := AddJSONItem(Items);
+        AddJSONValue(Item, 'target', Keyframe.Target, True);
+        AddJSONValue(Item, 'frame', Keyframe.Frame, True);
+        AddJSONValue(Item, 'value', Keyframe.Value, True);
+      End;
     End;
     Result := Root.ToString;
   Finally
@@ -414,9 +443,10 @@ Class Function TGfxDocument.FromJSON(Const AJSON: String): TGfxDocument;
 Var
   Parser: TJSONParser;
   Tree: TJSONObj;
-  Root, Counters, Item: TJSONNode;
+  Root, Counters, Item, Animation: TJSONNode;
   Items: TJSONArray;
   Document: TGfxDocument;
+  Draft: TGfxAnimationDraft;
   StoredActive, StoredNextId, Version: Int64;
   Kind: TGfxNameKind;
   I, LayerIndex: Integer;
@@ -489,6 +519,12 @@ Var
       Segment := Layer.AddSegment(Geometry.Kind, Geometry.PointAId, Geometry.PointBId,
         Geometry.ControlPointId, ControlPoint2, Stroke, Name);
       Segment.FId := Id;
+      If Version >= 8 Then Begin
+        If RequireJSONField(Entry, 'startCap', True) <> Nil Then
+          Segment.StartCap := TGfxCapKind(ReadJSONChoice(Entry, 'startCap', CapKeys));
+        If RequireJSONField(Entry, 'endCap', True) <> Nil Then
+          Segment.EndCap := TGfxCapKind(ReadJSONChoice(Entry, 'endCap', CapKeys));
+      End;
       If RequireJSONField(Entry, 'strokeGradient', True) <> Nil Then
         Segment.StrokeGradient := ReadJSONGradient(Entry, 'strokeGradient');
       If RequireJSONField(Entry, 'lineWave', True) <> Nil Then Begin
@@ -596,6 +632,21 @@ Begin
           (Document.Layers[Ref.LayerIndex].FindObject(Ref.ObjectId) = Nil) Then
           Raise EGfxModelError.CreateFmt('Reference %d targets a missing object.', [I]);
         Document.FReferences[I] := Ref;
+      End;
+      If (Version = GfxAnimationJSONVersion) Or
+        ((Version >= 8) And (RequireJSONField(Root, 'animationDraft', True) <> Nil)) Then Begin
+        Animation := ReadJSONObject(Root, 'animationDraft');
+        Draft.FrameCount := ReadJSONInteger(Animation, 'frameCount', 1, GfxMaxAnimationFrames);
+        Draft.SheetColumns := ReadJSONInteger(Animation, 'sheetColumns', 0, GfxMaxAnimationFrames);
+        Items := ReadJSONArray(Animation, 'keyframes');
+        SetLength(Draft.Keyframes, Items.ObjCount);
+        For I := 0 To Items.ObjCount - 1 Do Begin
+          Item := RequireJSONNode(Items[I], 'keyframes item');
+          Draft.Keyframes[I].Target := ReadJSONScalar(Item, 'target', True);
+          Draft.Keyframes[I].Frame := ReadJSONScalar(Item, 'frame', True);
+          Draft.Keyframes[I].Value := ReadJSONScalar(Item, 'value', True);
+        End;
+        Document.AnimationDraft := Draft;
       End;
       Result := Document;
     Except

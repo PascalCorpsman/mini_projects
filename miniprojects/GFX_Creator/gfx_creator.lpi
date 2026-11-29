@@ -18,8 +18,8 @@
             <Filename Value="gfx_creator"/>
           </Target>
           <SearchPaths>
-            <IncludeFiles Value="$(ProjOutDir)"/>
-            <OtherUnitFiles Value="../../Sample/DatenSteuerung;../../Sample/Graphik;../../DatenSteuerung;.."/>
+            <IncludeFiles Value="$(ProjOutDir);."/>
+            <OtherUnitFiles Value="../../Sample/DatenSteuerung;../../Sample/Graphik;../../DatenSteuerung;..;../../mp/library"/>
             <UnitOutputDirectory Value="lib/$(TargetCPU)-$(TargetOS)"/>
           </SearchPaths>
           <Parsing>
@@ -84,6 +84,21 @@
       </Unit>
       <Unit>
         <Filename Value="ugfxtypes.pas"/>
+        <IsPartOfProject Value="True"/>
+      </Unit>
+      <Unit>
+        <Filename Value="ugfxformula.pas"/>
+        <IsPartOfProject Value="True"/>
+      </Unit>
+      <Unit>
+        <Filename Value="ugfxformuladialog.pas"/>
+        <IsPartOfProject Value="True"/>
+        <ComponentName Value="GfxFormulaDialog"/>
+        <HasResources Value="True"/>
+        <ResourceBaseClass Value="Form"/>
+      </Unit>
+      <Unit>
+        <Filename Value="ugenmathcalc.inc"/>
         <IsPartOfProject Value="True"/>
       </Unit>
       <Unit>
@@ -166,8 +181,28 @@
         <Filename Value="unit3.pas"/>
         <IsPartOfProject Value="True"/>
         <ComponentName Value="Form3"/>
+        <HasResources Value="True"/>
         <ResourceBaseClass Value="Form"/>
         <UnitName Value="Unit3"/>
+      </Unit>
+      <Unit>
+        <Filename Value="ugfxtargetdialog.pas"/>
+        <IsPartOfProject Value="True"/>
+        <ComponentName Value="GfxTargetDialog"/>
+        <HasResources Value="True"/>
+        <ResourceBaseClass Value="Form"/>
+      </Unit>
+      <Unit>
+        <Filename Value="../../DatenSteuerung/umathsolver.pas"/>
+        <IsPartOfProject Value="True"/>
+      </Unit>
+      <Unit>
+        <Filename Value="../../DatenSteuerung/utokenizer.pas"/>
+        <IsPartOfProject Value="True"/>
+      </Unit>
+      <Unit>
+        <Filename Value="../../DatenSteuerung/ugenmathcalc.pas"/>
+        <IsPartOfProject Value="True"/>
       </Unit>
     </Units>
   </ProjectOptions>
@@ -177,8 +212,8 @@
       <Filename Value="gfx_creator"/>
     </Target>
     <SearchPaths>
-      <IncludeFiles Value="$(ProjOutDir)"/>
-      <OtherUnitFiles Value="../../Sample/DatenSteuerung;../../Sample/Graphik;../../DatenSteuerung;.."/>
+      <IncludeFiles Value="$(ProjOutDir);."/>
+      <OtherUnitFiles Value="../../DatenSteuerung;..;../../mp/library"/>
       <UnitOutputDirectory Value="lib/$(TargetCPU)-$(TargetOS)"/>
     </SearchPaths>
     <Linking>
@@ -195,7 +230,9 @@
       <CompilerMessages>
         <IgnoredMessages idx5024="True"/>
       </CompilerMessages>
-      <CustomOptions Value="-duse_inc_file_to_not_use_default_settings"/>
+      <CustomOptions Value="-duse_inc_file_to_not_use_default_settings
+-dUSE_MATH_PAS_INSTEAD_OF_MP
+-dUSE_DEG_INSTEAD_OF_RAD"/>
     </Other>
   </CompilerOptions>
   <Debugging>

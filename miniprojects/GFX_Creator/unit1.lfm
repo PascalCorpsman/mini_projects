@@ -280,6 +280,25 @@ object Form1: TForm1
       OnClick = SegmentTypeClick
     end
   end
+  object SegmentCapMenu: TPopupMenu
+    Left = 184
+    Top = 184
+    object SegmentCapRound: TMenuItem
+      Caption = 'Round'
+      RadioItem = True
+      OnClick = SegmentCapClick
+    end
+    object SegmentCapFlat: TMenuItem
+      Caption = 'Flat'
+      RadioItem = True
+      OnClick = SegmentCapClick
+    end
+    object SegmentCapTriangle: TMenuItem
+      Caption = 'Triangle'
+      RadioItem = True
+      OnClick = SegmentCapClick
+    end
+  end
   object AreaPointMenu: TPopupMenu
     Left = 232
     Top = 248
@@ -365,6 +384,28 @@ object Form1: TForm1
         Caption = 'Redo'
         ShortCut = 16473
         OnClick = MenuItem11Click
+      end
+      object EditSelectionSeparator: TMenuItem
+        Caption = '-'
+      end
+      object CopySelectionMenuItem: TMenuItem
+        Caption = 'Copy'
+        ShortCut = 16451
+        OnClick = CopySelectionClick
+      end
+      object PasteSelectionMenuItem: TMenuItem
+        Caption = 'Paste'
+        ShortCut = 16470
+        OnClick = PasteSelectionClick
+      end
+      object DeleteSelectionMenuItem: TMenuItem
+        Caption = 'Delete'
+        ShortCut = 46
+        OnClick = DeleteSelectionClick
+      end
+      object FormulaPointsMenuItem: TMenuItem
+        Caption = 'Formula points...'
+        OnClick = FormulaPointsClick
       end
     end
     object MenuItem3: TMenuItem

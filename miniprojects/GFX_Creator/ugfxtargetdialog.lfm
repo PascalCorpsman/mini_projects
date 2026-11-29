@@ -1,0 +1,115 @@
+object GfxTargetDialog: TGfxTargetDialog
+  Left = 320
+  Height = 470
+  Top = 220
+  Width = 580
+  BorderStyle = bsDialog
+  Caption = 'Choose animation target'
+  ClientHeight = 470
+  ClientWidth = 580
+  Position = poOwnerFormCenter
+  object Toolbar: TPanel
+    Height = 70
+    Width = 580
+    Align = alTop
+    BevelOuter = bvNone
+    ClientHeight = 70
+    ClientWidth = 580
+    TabOrder = 0
+    object ScopeLabel: TLabel
+      Left = 12
+      Top = 9
+      Caption = 'Document / layer'
+      FocusControl = LayerCombo
+    end
+    object LayerCombo: TComboBox
+      Left = 12
+      Height = 28
+      Top = 29
+      Width = 156
+      Style = csDropDownList
+      OnChange = LayerChange
+      TabOrder = 0
+    end
+    object TargetKind: TRadioGroup
+      Left = 180
+      Height = 60
+      Top = 4
+      Width = 244
+      AutoFill = True
+      Caption = 'Target type'
+      Columns = 2
+      ItemIndex = 0
+      Items.Strings = (
+        'Points'
+        'Segments'
+        'Areas'
+        'Layer'
+      )
+      OnClick = KindChange
+      TabOrder = 1
+    end
+    object PropertyLabel: TLabel
+      Left = 436
+      Top = 9
+      Caption = 'Property'
+      FocusControl = PropertyCombo
+    end
+    object PropertyCombo: TComboBox
+      Left = 436
+      Height = 28
+      Top = 29
+      Width = 132
+      Style = csDropDownList
+      TabOrder = 2
+    end
+  end
+  object Footer: TPanel
+    Height = 44
+    Top = 426
+    Width = 580
+    Align = alBottom
+    BevelOuter = bvNone
+    ClientHeight = 44
+    ClientWidth = 580
+    TabOrder = 1
+    object SelectionLabel: TLabel
+      Left = 12
+      Height = 17
+      Top = 13
+      Width = 318
+      AutoSize = False
+      Caption = 'Click a point.'
+      ShowAccelChar = False
+    end
+    object SelectPropertyButton: TButton
+      Left = 338
+      Height = 30
+      Top = 6
+      Width = 142
+      Caption = 'Select property'
+      OnClick = SelectPropertyClick
+      TabOrder = 0
+    end
+    object CancelButton: TButton
+      Left = 488
+      Height = 30
+      Top = 6
+      Width = 80
+      Cancel = True
+      Caption = 'Cancel'
+      ModalResult = 2
+      TabOrder = 1
+    end
+  end
+  object Preview: TPaintBox
+    Height = 356
+    Top = 70
+    Width = 580
+    Align = alClient
+    OnMouseDown = PreviewMouseDown
+    OnMouseLeave = PreviewMouseLeave
+    OnMouseMove = PreviewMouseMove
+    OnPaint = PreviewPaint
+  end
+end

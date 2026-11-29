@@ -1,0 +1,141 @@
+object GfxFormulaDialog: TGfxFormulaDialog
+  Left = 240
+  Height = 512
+  Top = 160
+  Width = 720
+  ActiveControl = XEdit
+  BorderStyle = bsDialog
+  Caption = 'Formula points'
+  ClientHeight = 512
+  ClientWidth = 720
+  Position = poOwnerFormCenter
+  object XLabel: TLabel
+    Left = 12
+    Top = 12
+    Caption = 'X(t)'
+    FocusControl = XEdit
+  end
+  object XEdit: TEdit
+    Left = 12
+    Height = 28
+    Top = 34
+    Width = 400
+    OnChange = InputChange
+    TabOrder = 0
+    Text = 't / N - 0.5'
+  end
+  object YLabel: TLabel
+    Left = 12
+    Top = 76
+    Caption = 'Y(t)'
+    FocusControl = YEdit
+  end
+  object YEdit: TEdit
+    Left = 12
+    Height = 28
+    Top = 98
+    Width = 400
+    OnChange = InputChange
+    TabOrder = 1
+    Text = '0'
+  end
+  object NLabel: TLabel
+    Left = 12
+    Top = 140
+    Caption = 'Last t (N)'
+    FocusControl = NEdit
+  end
+  object NEdit: TEdit
+    Left = 12
+    Height = 28
+    Top = 162
+    Width = 88
+    OnChange = InputChange
+    TabOrder = 2
+    Text = '15'
+  end
+  object ConnectCheck: TCheckBox
+    Left = 116
+    Height = 28
+    Top = 162
+    Width = 296
+    Caption = 'Connect consecutive points'
+    Hint = 'Create an open chain of straight segments. The last point is not connected to the first.'
+    OnChange = ConnectChange
+    ShowHint = True
+    TabOrder = 3
+  end
+  object SyntaxLabel: TLabel
+    Left = 12
+    Height = 102
+    Top = 218
+    Width = 400
+    AutoSize = False
+    Caption = 't runs from 0 through N, creating N + 1 points. N must be 0..127 (at most 128 points). Use t, N, pi, e, + - * / ^, sin, cos, tan, sqrt, abs. Angles are in degrees; use a decimal point or comma. X points right, Y points up. Coordinates are clamped to -0.5..0.5.'
+    WordWrap = True
+  end
+  object CircleExampleMemo: TMemo
+    Left = 12
+    Height = 100
+    Top = 328
+    Width = 400
+    Color = clBtnFace
+    Lines.Strings = (
+      'Circle without a repeated endpoint:'
+      'X = 0.25*cos(360*t/(N+1))'
+      'Y = 0.25*sin(360*t/(N+1))'
+      'The formulas are not saved, only their generated points.'
+    )
+    ReadOnly = True
+    TabOrder = 4
+    WordWrap = True
+  end
+  object PreviewLabel: TLabel
+    Left = 430
+    Top = 12
+    Caption = 'Preview'
+  end
+  object Preview: TPaintBox
+    Left = 430
+    Height = 350
+    Top = 34
+    Width = 278
+    OnPaint = PreviewPaint
+  end
+  object StatusLabel: TLabel
+    Left = 12
+    Height = 38
+    Top = 432
+    Width = 696
+    AutoSize = False
+    WordWrap = True
+  end
+  object CreateButton: TButton
+    Left = 510
+    Height = 30
+    Top = 474
+    Width = 94
+    Caption = '&Create'
+    Default = True
+    Enabled = False
+    OnClick = CreateClick
+    TabOrder = 5
+  end
+  object CancelButton: TButton
+    Left = 614
+    Height = 30
+    Top = 474
+    Width = 94
+    Cancel = True
+    Caption = 'Cancel'
+    ModalResult = 2
+    TabOrder = 6
+  end
+  object PreviewTimer: TTimer
+    Enabled = False
+    Interval = 300
+    OnTimer = UpdatePreview
+    Left = 466
+    Top = 470
+  end
+end

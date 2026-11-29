@@ -30,20 +30,25 @@ Type
     TransformSlider: TTrackBar;
     ValueLabel: TLabel;
     StatusLabel: TLabel;
+    FitRotationCheckBox: TCheckBox;
     Procedure TransformChange(Sender: TObject);
   private
     FDocument: TGfxDocument;
     FScale: Boolean;
     FBackground: Integer;
     FMaxCoordinate: Double;
+    FFitScale: Double;
     Function TransformValue: Double;
+    Function RotationScale: Double;
   public
     Class Function ChooseTransform(AOwner: TComponent; ADocument: TGfxDocument;
-      AScale: Boolean; ABackground: Integer; Out AValue: Double): Boolean;
+      AScale: Boolean; ABackground: Integer; Out AValue, ARotationScale: Double): Boolean;
   End;
 
 Procedure LoadGfxPreviewBitmap(ABitmap: TBitmap; ASize, ABackground: Integer;
   Const APixels: TGfxPixels);
+Procedure DrawGfxPreviewBitmap(ACanvas: TCanvas; Const ABounds: TRect;
+  ABitmap: TBitmap; Var AScaled: TBitmap);
 
 Implementation
 
@@ -91,8 +96,50 @@ Begin
   End;
 End;
 
+Procedure DrawGfxPreviewBitmap(ACanvas: TCanvas; Const ABounds: TRect;
+  ABitmap: TBitmap; Var AScaled: TBitmap);
+Var
+  W, H, X, Y, SourceY: Integer;
+  Source, ScaledImage: TLazIntfImage;
+Begin
+  W := ABounds.Right - ABounds.Left;
+  H := ABounds.Bottom - ABounds.Top;
+  If (W <= 0) Or (H <= 0) Then Exit;
+  If (W <= ABitmap.Width) And (H <= ABitmap.Height) Then Begin
+    If (W = ABitmap.Width) And (H = ABitmap.Height) Then
+      ACanvas.Draw(ABounds.Left, ABounds.Top, ABitmap)
+    Else
+      ACanvas.StretchDraw(ABounds, ABitmap);
+    Exit;
+  End;
+
+  If AScaled = Nil Then AScaled := TBitmap.Create;
+  If (AScaled.Width <> W) Or (AScaled.Height <> H) Then Begin
+    Source := ABitmap.CreateIntfImage;
+    Try
+      ScaledImage := TLazIntfImage.CreateCompatible(Source, W, H);
+      Try
+        // Sample at pixel centers so integer zooms reproduce equally sized blocks.
+        For Y := 0 To H - 1 Do Begin
+          SourceY := ((2 * Y + 1) * Source.Height) Div (2 * H);
+          For X := 0 To W - 1 Do
+            ScaledImage.Colors[X, Y] := Source.Colors[
+              ((2 * X + 1) * Source.Width) Div (2 * W), SourceY];
+        End;
+        AScaled.LoadFromIntfImage(ScaledImage);
+      Finally
+        ScaledImage.Free;
+      End;
+    Finally
+      Source.Free;
+    End;
+  End;
+  ACanvas.Draw(ABounds.Left, ABounds.Top, AScaled);
+End;
+
 Class Function TGfxTransformDialog.ChooseTransform(AOwner: TComponent;
-  ADocument: TGfxDocument; AScale: Boolean; ABackground: Integer; Out AValue: Double): Boolean;
+  ADocument: TGfxDocument; AScale: Boolean; ABackground: Integer;
+  Out AValue, ARotationScale: Double): Boolean;
 Var
   Dialog: TGfxTransformDialog;
   PointPosition: TGfxPosition;
@@ -102,6 +149,7 @@ Begin
   Try
     Dialog.FScale := AScale;
     Dialog.FBackground := ABackground;
+    Dialog.FitRotationCheckBox.Visible := Not AScale;
     If AScale Then Begin
       Dialog.Caption := 'Scale all geometry';
       Dialog.TransformSlider.SetParams(100, 10, 200);
@@ -115,11 +163,15 @@ Begin
     Else Begin
       Dialog.Caption := 'Rotate all geometry';
       Dialog.TransformSlider.SetParams(0, 0, 360);
+      Dialog.FFitScale := GfxRotationFitScale(ADocument);
     End;
     Dialog.FDocument := ADocument;
     Dialog.TransformChange(Nil);
     Result := Dialog.ShowModal = mrOk;
-    If Result Then AValue := Dialog.TransformValue;
+    If Result Then Begin
+      AValue := Dialog.TransformValue;
+      ARotationScale := Dialog.RotationScale;
+    End;
   Finally
     Dialog.Free;
   End;
@@ -131,12 +183,18 @@ Begin
   If FScale Then Result := Result / 100;
 End;
 
+Function TGfxTransformDialog.RotationScale: Double;
+Begin
+  Result := 1;
+  If Not FScale And FitRotationCheckBox.Checked Then Result := FFitScale;
+End;
+
 Procedure TGfxTransformDialog.TransformChange(Sender: TObject);
 Const
   MaxPreviewSize = 128;
 Var
   Candidate: TGfxDocument;
-  Value: Double;
+  Value, FitScale: Double;
 Begin
   If FDocument = Nil Then Exit;
   Value := TransformValue;
@@ -146,15 +204,25 @@ Begin
     If FMaxCoordinate * Value > 0.5 Then
       StatusLabel.Caption := 'Some points are clamped to the canvas edge.';
   End
-  Else
+  Else Begin
     ValueLabel.Caption := Format('Angle: %d degrees counterclockwise', [TransformSlider.Position]);
+    If FitRotationCheckBox.Checked Then Begin
+      FitScale := RotationScale;
+      If FitScale < 1 Then
+        StatusLabel.Caption := Format('Scale: %.2f%% of the original.', [FitScale * 100])
+      Else
+        StatusLabel.Caption := 'The drawing already fits at every angle.';
+    End;
+  End;
   Candidate := FDocument.Clone;
   Try
     Try
       If FScale Then
         Candidate.ScaleGeometry(Value)
-      Else
+      Else Begin
+        Candidate.ScaleGeometry(RotationScale);
         Candidate.RotateGeometry(Value);
+      End;
       ApplyButton.Enabled := True;
     Except
       On E: EGfxModelError Do Begin

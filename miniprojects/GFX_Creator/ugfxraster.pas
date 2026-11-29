@@ -24,9 +24,14 @@ Uses
 
 Type
   TGfxPixels = Array Of TGfxColor;
+  TGfxPickKind = (gpkPoint, gpkSegment, gpkArea);
+  TGfxPickMap = Array Of Integer;
 
   // Row-major straight RGBA, top row first. Area boundaries still use straight edges.
 Function RenderGfxDocument(ADocument: TGfxDocument): TGfxPixels;
+Function GfxRotationFitScale(ADocument: TGfxDocument): Double;
+// Row-major coverage map: zero is background; positive values are object indices + 1.
+Function RenderGfxPickMap(ALayer: TGfxLayer; ASize: Integer; AKind: TGfxPickKind): TGfxPickMap;
 Function TryAreaInteriorPoint(Area: TGfxArea; Out Position: TGfxPosition): Boolean;
 
 Implementation
@@ -40,6 +45,7 @@ Type
   End;
   TSampleBuffer = Array Of TPremultiplied;
   TContour = Array Of TGfxPosition;
+  PGfxPosition = ^TGfxPosition;
   TBounds = Record
     Left, Top, Right, Bottom: Integer;
   End;
@@ -70,6 +76,12 @@ Begin
   Result.R := C.R * Result.A;
   Result.G := C.G * Result.A;
   Result.B := C.B * Result.A;
+End;
+
+Function PickSample(AIndex: Integer): TPremultiplied;
+Begin
+  Result := Premultiply(GfxColor(AIndex And $FF, (AIndex Shr 8) And $FF,
+    (AIndex Shr 16) And $FF, 255));
 End;
 
 Procedure Over(Var Dest: TPremultiplied; Const Source: TPremultiplied);
@@ -474,7 +486,8 @@ Begin
   Result := False;
 End;
 
-Procedure RasterArea(Var Samples: TSampleBuffer; ASize: Integer; Area: TGfxArea);
+Procedure RasterArea(Var Samples: TSampleBuffer; ASize: Integer; Area: TGfxArea;
+  APickIndex: Integer = 0);
 Var
   Contour: TContour;
   Bounds: TBounds;
@@ -487,8 +500,14 @@ Var
   Gradient: TGfxGradient;
   Kind: TGfxFillKind;
 Begin
-  Source := Premultiply(Area.Fill.Color);
-  Kind := Area.FillKind;
+  If APickIndex > 0 Then Begin
+    Source := PickSample(APickIndex);
+    Kind := gfkSolid;
+  End
+  Else Begin
+    Source := Premultiply(Area.Fill.Color);
+    Kind := Area.FillKind;
+  End;
   FillStart := GfxPosition(0, 0);
   FillDX := 0;
   FillDY := 0;
@@ -691,20 +710,32 @@ Begin
   End;
 End;
 
+Function OutsideCap(Cap: TGfxCapKind; Along, Normal, Radius: Double): Boolean;
+Begin
+  If Along >= 0 Then Exit(False);
+  Case Cap Of
+    gckRound: Result := Sqr(Along) + Sqr(Normal) > Sqr(Radius);
+    gckFlat: Result := True;
+    gckTriangle: Result := Abs(Normal) - Along > Radius;
+  End;
+End;
+
 Procedure RasterJoinedLine(Var Samples: TSampleBuffer; ASize: Integer;
   Const A, B: TGfxPosition; Radius: Double; Const Source: TPremultiplied;
-  Const Gradient: TGfxGradient; Const JoinA, JoinB: TStrokeJoin);
+  Const Gradient: TGfxGradient; Const JoinA, JoinB: TStrokeJoin;
+  StartCap, EndCap: TGfxCapKind);
 Var
   Bounds: TBounds;
   X, Y: Integer;
-  Extent, DX, DY, L, PX, PY, QX, QY, Normal, Projection, RadiusSquared: Double;
+  Extent, DX, DY, L, PX, PY, QX, QY, Normal, Projection: Double;
 
-  Function OutsideEnd(Const Join: TStrokeJoin; PX, PY, Along: Double): Boolean;
+  Function OutsideEnd(Const Join: TStrokeJoin; Cap: TGfxCapKind;
+    PX, PY, Along: Double): Boolean;
   Var
     Side: Double;
   Begin
     If Not Join.Active Then
-      Exit((Along < 0) And (Sqr(PX) + Sqr(PY) > RadiusSquared));
+      Exit(OutsideCap(Cap, Along, Normal, Radius));
     // Both strips meet on the angle bisector without blending the seam twice.
     Side := PX * Join.Split.X + PY * Join.Split.Y;
     Result := (Side < 0) Or ((Side = 0) And Not Join.OwnsSeam) Or
@@ -720,7 +751,6 @@ Begin
   L := Hypot(DX, DY);
   DX := DX / L;
   DY := DY / L;
-  RadiusSquared := Sqr(Radius);
   For Y := Bounds.Top To Bounds.Bottom Do
     For X := Bounds.Left To Bounds.Right Do Begin
       PX := X + 0.5 - A.X;
@@ -730,21 +760,44 @@ Begin
       Projection := DX * PX + DY * PY;
       QX := X + 0.5 - B.X;
       QY := Y + 0.5 - B.Y;
-      If OutsideEnd(JoinA, PX, PY, Projection) Or
-        OutsideEnd(JoinB, QX, QY, L - Projection) Then Continue;
+      If OutsideEnd(JoinA, StartCap, PX, PY, Projection) Or
+        OutsideEnd(JoinB, EndCap, QX, QY, L - Projection) Then Continue;
       Over(Samples[Y * ASize + X], StrokeSample(Gradient, Source, Normal, Radius));
     End;
 End;
 
 Procedure RasterRoundStroke(Var Samples: TSampleBuffer; ASize: Integer;
   Const A, B, Center: TGfxPosition; CircleRadius, StrokeRadius, ControlSide: Double;
-  IsArc: Boolean; Const Source: TPremultiplied; Const Gradient: TGfxGradient);
+  IsArc: Boolean; Const Source: TPremultiplied; Const Gradient: TGfxGradient;
+  StartCap, EndCap: TGfxCapKind);
 Var
   Bounds: TBounds;
   X, Y: Integer;
   Extent, PX, PY, CX, CY, Distance, ChordX, ChordY, CenterSide,
     StrokeSquared, Normal: Double;
   OnArc: Boolean;
+
+  Function InCap(Const Endpoint: TGfxPosition; Cap: TGfxCapKind;
+    AtStart: Boolean): Boolean;
+  Var
+    TX, TY, EX, EY, Along, Across: Double;
+  Begin
+    EX := PX - Endpoint.X;
+    EY := PY - Endpoint.Y;
+    If Sqr(EX) + Sqr(EY) > StrokeSquared Then Exit(False);
+    If Cap = gckRound Then Exit(True);
+    If Cap = gckFlat Then Exit(False);
+    TX := (Center.Y - Endpoint.Y) / CircleRadius;
+    TY := (Endpoint.X - Center.X) / CircleRadius;
+    If (ControlSide > 0) = AtStart Then Begin
+      TX := -TX;
+      TY := -TY;
+    End;
+    Along := EX * TX + EY * TY;
+    Across := EX * TY - EY * TX;
+    Result := (Along <= 0) And (Abs(Across) - Along <= StrokeRadius);
+  End;
+
 Begin
   Extent := CircleRadius + StrokeRadius;
   Bounds := SampleBounds(Center.X - Extent, Center.Y - Extent,
@@ -768,8 +821,7 @@ Begin
       If OnArc Then Begin
         If Abs(Distance - CircleRadius) > StrokeRadius Then Continue;
       End
-      Else If (Sqr(PX - A.X) + Sqr(PY - A.Y) > StrokeSquared) And
-        (Sqr(PX - B.X) + Sqr(PY - B.Y) > StrokeSquared) Then
+      Else If Not InCap(A, StartCap, True) And Not InCap(B, EndCap, False) Then
         Continue;
       Normal := CircleRadius - Distance;
       If IsArc And (ControlSide < 0) Then Normal := -Normal;
@@ -790,10 +842,13 @@ End;
 
 Procedure RasterLineStroke(Var Samples: TSampleBuffer; ASize: Integer;
   Const A, B: TGfxPosition; Radius: Double; Const Source: TPremultiplied;
-  Const Gradient: TGfxGradient; AMask: PStrokeMask);
+  Const Gradient: TGfxGradient; AMask: PStrokeMask;
+  StartCap: TGfxCapKind = gckRound; EndCap: TGfxCapKind = gckRound;
+  Previous: PGfxPosition = Nil);
 Var
   Bounds: TBounds;
-  DX, DY, LengthSquared, RadiusSquared, InverseLength, PX, PY, Distance, Normal: Double;
+  DX, DY, LengthSquared, RadiusSquared, InverseLength, PX, PY, Distance, Normal,
+    Projection: Double;
   X, Y, Index: Integer;
 Begin
   Bounds := SampleBounds(Min(A.X, B.X) - Radius, Min(A.Y, B.Y) - Radius,
@@ -801,8 +856,10 @@ Begin
   DX := B.X - A.X;
   DY := B.Y - A.Y;
   LengthSquared := Sqr(DX) + Sqr(DY);
+  If (LengthSquared = 0) And (StartCap <> gckRound) And (EndCap <> gckRound) Then Exit;
   InverseLength := 0;
-  If (Length(Gradient) > 0) And (LengthSquared > 0) Then
+  If (LengthSquared > 0) And ((Length(Gradient) > 0) Or
+    (StartCap <> gckRound) Or (EndCap <> gckRound) Or (Previous <> Nil)) Then
     InverseLength := 1 / Sqrt(LengthSquared);
   RadiusSquared := Sqr(Radius);
   For Y := Bounds.Top To Bounds.Bottom Do
@@ -812,6 +869,14 @@ Begin
       Distance := ChordDistanceSquared(PX, PY, DX, DY, LengthSquared);
       If Distance > RadiusSquared Then Continue;
       Normal := (DY * PX - DX * PY) * InverseLength;
+      If LengthSquared > 0 Then Begin
+        Projection := (PX * DX + PY * DY) * InverseLength;
+        If OutsideCap(StartCap, Projection, Normal, Radius) Or
+          OutsideCap(EndCap, LengthSquared * InverseLength - Projection, Normal, Radius) Then Continue;
+        // An internal round join adds only the sector beyond the preceding strip.
+        If (Previous <> Nil) And (Projection < 0) And
+          (PX * (A.X - Previous^.X) + PY * (A.Y - Previous^.Y) <= 0) Then Continue;
+      End;
       If AMask = Nil Then
         Over(Samples[Y * ASize + X], StrokeSample(Gradient, Source, Normal, Radius))
       Else Begin
@@ -865,12 +930,31 @@ End;
 
 Procedure RasterPathStroke(Var Samples: TSampleBuffer; ASize: Integer;
   Const Chords: TContour; Radius: Double; Const Source: TPremultiplied;
-  Const Gradient: TGfxGradient);
+  Const Gradient: TGfxGradient; StartCap, EndCap: TGfxCapKind);
 Var
   Mask: TStrokeMask;
-  I, X, Y, Index: Integer;
+  I, X, Y, Index, Last, Current, PreviousIndex: Integer;
   MinX, MinY, MaxX, MaxY, Normal: Double;
+  HasCaps: Boolean;
+  CapA, CapB: TGfxCapKind;
+  Previous: PGfxPosition;
+
+  Function SamePoint(A, B: Integer): Boolean;
+  Begin
+    Result := (Chords[A].X = Chords[B].X) And (Chords[A].Y = Chords[B].Y);
+  End;
+
 Begin
+  HasCaps := (StartCap <> gckRound) Or (EndCap <> gckRound);
+  Last := High(Chords);
+  If HasCaps Then Begin
+    While (Last > 0) And SamePoint(Last, Last - 1) Do Dec(Last);
+    If Last = 0 Then Begin
+      RasterLineStroke(Samples, ASize, Chords[0], Chords[0], Radius, Source,
+        Gradient, Nil, StartCap, EndCap);
+      Exit;
+    End;
+  End;
   MinX := Chords[0].X;
   MaxX := MinX;
   MinY := Chords[0].Y;
@@ -889,8 +973,28 @@ Begin
   Mask.Covered := Nil;
   SetLength(Mask.Covered, Mask.Stride * (Mask.Bounds.Bottom - Mask.Bounds.Top + 1));
   If Length(Gradient) > 0 Then SetLength(Mask.Nearest, Length(Mask.Covered));
-  For I := 1 To High(Chords) Do
-    RasterLineStroke(Samples, ASize, Chords[I - 1], Chords[I], Radius, Source, Gradient, @Mask);
+  If HasCaps Then Begin
+    Current := 0;
+    PreviousIndex := -1;
+    For I := 1 To Last Do Begin
+      If SamePoint(Current, I) Then Continue;
+      Previous := Nil;
+      CapA := StartCap;
+      If PreviousIndex >= 0 Then Begin
+        Previous := @Chords[PreviousIndex];
+        CapA := gckRound;
+      End;
+      CapB := gckFlat;
+      If I = Last Then CapB := EndCap;
+      RasterLineStroke(Samples, ASize, Chords[Current], Chords[I], Radius, Source,
+        Gradient, @Mask, CapA, CapB, Previous);
+      PreviousIndex := Current;
+      Current := I;
+    End;
+  End
+  Else
+    For I := 1 To High(Chords) Do
+      RasterLineStroke(Samples, ASize, Chords[I - 1], Chords[I], Radius, Source, Gradient, @Mask);
   // Blend once per sample even where adjacent chords or the curve overlap.
   For Y := Mask.Bounds.Top To Mask.Bounds.Bottom Do
     For X := Mask.Bounds.Left To Mask.Bounds.Right Do Begin
@@ -903,7 +1007,7 @@ Begin
 End;
 
 Procedure RasterStroke(Var Samples: TSampleBuffer; ASize: Integer;
-  Segment: TGfxSegment; Const JoinA, JoinB: TStrokeJoin);
+  Segment: TGfxSegment; Const JoinA, JoinB: TStrokeJoin; APickIndex: Integer = 0);
 Var
   A, B, Center: TGfxPosition;
   Chords: TContour;
@@ -911,21 +1015,36 @@ Var
   Count: Integer;
   Source: TPremultiplied;
   Radius, ControlSide: Double;
+  StartCap, EndCap: TGfxCapKind;
 Begin
-  Source := Premultiply(Segment.Stroke.Color);
-  Gradient := Segment.StrokeGradient;
-  If ((Source.A = 0) And (Length(Gradient) = 0)) Or (Segment.Stroke.Width = 0) Then Exit;
+  StartCap := gckRound;
+  EndCap := gckRound;
+  If APickIndex > 0 Then Begin
+    Source := PickSample(APickIndex);
+    Gradient := Nil;
+    Radius := 4;
+  End
+  Else Begin
+    If Segment.Kind <> gskCircle Then Begin
+      StartCap := Segment.StartCap;
+      EndCap := Segment.EndCap;
+    End;
+    Source := Premultiply(Segment.Stroke.Color);
+    Gradient := Segment.StrokeGradient;
+    If ((Source.A = 0) And (Length(Gradient) = 0)) Or (Segment.Stroke.Width = 0) Then Exit;
+    Radius := Min(Segment.Stroke.Width, 4.0) * (ASize / 2);
+  End;
   A := ToSample(Segment.PointA.Position, ASize);
   B := ToSample(Segment.PointB.Position, ASize);
-  Radius := Min(Segment.Stroke.Width, 4.0) * (ASize / 2);
   If Radius = 0 Then Exit;
   If JoinA.Active Or JoinB.Active Then Begin
-    RasterJoinedLine(Samples, ASize, A, B, Radius, Source, Gradient, JoinA, JoinB);
+    RasterJoinedLine(Samples, ASize, A, B, Radius, Source, Gradient, JoinA, JoinB,
+      StartCap, EndCap);
     Exit;
   End;
   Chords := MakeWavePath(Segment, ASize);
   If Length(Chords) > 0 Then Begin
-    RasterPathStroke(Samples, ASize, Chords, Radius, Source, Gradient);
+    RasterPathStroke(Samples, ASize, Chords, Radius, Source, Gradient, StartCap, EndCap);
     Exit;
   End;
   If Segment.Kind = gskBezier Then Begin
@@ -935,21 +1054,22 @@ Begin
       ToSample(Segment.ControlPoint2.Position, ASize), B);
     AppendContourPoint(Chords, Count, B);
     SetLength(Chords, Count);
-    RasterPathStroke(Samples, ASize, Chords, Radius, Source, Gradient);
+    RasterPathStroke(Samples, ASize, Chords, Radius, Source, Gradient, StartCap, EndCap);
     Exit;
   End;
   If Segment.Kind = gskCircle Then Begin
     RasterRoundStroke(Samples, ASize, A, B, A, Hypot(B.X - A.X, B.Y - A.Y),
-      Radius, 0, False, Source, Gradient);
+      Radius, 0, False, Source, Gradient, gckRound, gckRound);
     Exit;
   End;
   If (Segment.Kind = gskArc) And TryArcCenter(A, B,
     ToSample(Segment.ControlPoint.Position, ASize), Center, ControlSide) Then Begin
     RasterRoundStroke(Samples, ASize, A, B, Center,
-      Hypot(A.X - Center.X, A.Y - Center.Y), Radius, ControlSide, True, Source, Gradient);
+      Hypot(A.X - Center.X, A.Y - Center.Y), Radius, ControlSide, True, Source, Gradient,
+      StartCap, EndCap);
     Exit;
   End;
-  RasterLineStroke(Samples, ASize, A, B, Radius, Source, Gradient, Nil);
+  RasterLineStroke(Samples, ASize, A, B, Radius, Source, Gradient, Nil, StartCap, EndCap);
 End;
 
 Procedure CompositeLayer(Var Dest: TSampleBuffer; ASize: Integer;
@@ -1007,6 +1127,131 @@ Begin
     If Round(P.A * 255) > 0 Then
       Result[I] := GfxColor(Round(P.R / P.A), Round(P.G / P.A),
         Round(P.B / P.A), Round(P.A * 255));
+  End;
+End;
+
+Function GfxRotationFitScale(ADocument: TGfxDocument): Double;
+Var
+  Layer: TGfxLayer;
+  Segment: TGfxSegment;
+  Area: TGfxArea;
+  Joins: TStrokeJoins;
+  I, J, K: Integer;
+  Extent, Radius, StrokeExtent: Double;
+
+  Function HasVisibleColor(Const AColor: TGfxColor; Const AGradient: TGfxGradient): Boolean;
+  Var
+    Stop: TGfxGradientStop;
+  Begin
+    If Length(AGradient) = 0 Then Exit(AColor.A > 0);
+    For Stop In AGradient Do
+      If Stop.Color.A > 0 Then Exit(True);
+    Result := False;
+  End;
+
+  Function PointRadius(P: TGfxPoint): Double;
+  Begin
+    Result := Hypot(P.Position.X, P.Position.Y);
+  End;
+
+  Function PathRadius(S: TGfxSegment): Double;
+  Var
+    A, B, Control, Center: TGfxPosition;
+    Side, StartAngle, Sweep, Delta: Double;
+  Begin
+    A := S.PointA.Position;
+    B := S.PointB.Position;
+    Result := Max(PointRadius(S.PointA), PointRadius(S.PointB));
+    Case S.Kind Of
+      gskBezier:
+        // The entire Bezier lies within its control polygon.
+        Result := Max(Result, Max(PointRadius(S.ControlPoint), PointRadius(S.ControlPoint2)));
+      gskCircle: Result := PointRadius(S.PointA) + Hypot(B.X - A.X, B.Y - A.Y);
+      gskArc: Begin
+        Control := S.ControlPoint.Position;
+        If TryArcCenter(A, B, Control, Center, Side) Then Begin
+          StartAngle := ArcTan2(A.Y - Center.Y, A.X - Center.X);
+          Sweep := ArcSweep(A, B, Center, Side);
+          Delta := ArcTan2(Center.Y, Center.X) - StartAngle;
+          If Sweep < 0 Then Delta := -Delta;
+          If Delta < 0 Then Delta := Delta + 2 * Pi;
+          If Delta <= Abs(Sweep) Then
+            Result := Max(Result, Hypot(Center.X, Center.Y) + Hypot(A.X - Center.X, A.Y - Center.Y));
+        End;
+      End;
+    End;
+    Result := Result + S.Wave.Amplitude;
+  End;
+
+Begin
+  Extent := 0;
+  For I := 0 To ADocument.LayerCount - 1 Do Begin
+    Layer := ADocument.Layers[I];
+    If Not Layer.Visible Then Continue;
+    Joins := BuildStrokeJoins(Layer, 1);
+    For J := 0 To Layer.SegmentCount - 1 Do Begin
+      Segment := Layer.Segments[J];
+      If (Segment.Stroke.Width = 0) Or
+        Not HasVisibleColor(Segment.Stroke.Color, Segment.StrokeGradient) Then Continue;
+      Radius := Segment.Stroke.Width / 2;
+      StrokeExtent := Max(Radius, Max(Joins[2 * J].Extent, Joins[2 * J + 1].Extent) *
+        Max(1, Segment.Stroke.Width / 4));
+      Extent := Max(Extent, PathRadius(Segment) + StrokeExtent);
+    End;
+    For J := 0 To Layer.AreaCount - 1 Do Begin
+      Area := Layer.Areas[J];
+      If Not HasVisibleColor(Area.Fill.Color, Area.FillGradient) Then Continue;
+      For K := 0 To Area.BoundaryCount - 1 Do Begin
+        Segment := Area.BoundarySegment(K);
+        If Segment <> Nil Then Extent := Max(Extent, PathRadius(Segment))
+        Else Extent := Max(Extent, PointRadius(Layer.RequirePoint(GfxEdgeStartId(Area.Boundary[K]))));
+      End;
+    End;
+  End;
+  Result := 1;
+  If Extent > 0.5 Then Result := 0.5 / Extent;
+End;
+
+Function RenderGfxPickMap(ALayer: TGfxLayer; ASize: Integer; AKind: TGfxPickKind): TGfxPickMap;
+Const
+  PointRadius = 7;
+Var
+  Samples: TSampleBuffer;
+  NoJoin: TStrokeJoin;
+  Bounds: TBounds;
+  Center: TGfxPosition;
+  Sample: TPremultiplied;
+  I, X, Y: Integer;
+Begin
+  Result := Nil;
+  SetLength(Result, Sqr(ASize));
+  If AKind = gpkPoint Then Begin
+    For I := 0 To ALayer.PointCount - 1 Do Begin
+      Center := ToSample(ALayer.Points[I].Position, ASize);
+      Bounds := SampleBounds(Center.X - PointRadius, Center.Y - PointRadius,
+        Center.X + PointRadius, Center.Y + PointRadius, ASize);
+      For Y := Bounds.Top To Bounds.Bottom Do
+        For X := Bounds.Left To Bounds.Right Do
+          If Sqr(X + 0.5 - Center.X) + Sqr(Y + 0.5 - Center.Y) <= Sqr(PointRadius) Then
+            Result[Y * ASize + X] := I + 1;
+    End;
+    Exit;
+  End;
+  Samples := Nil;
+  SetLength(Samples, Length(Result));
+  Case AKind Of
+    gpkSegment: Begin
+      NoJoin := Default(TStrokeJoin);
+      For I := 0 To ALayer.SegmentCount - 1 Do
+        RasterStroke(Samples, ASize, ALayer.Segments[I], NoJoin, NoJoin, I + 1);
+    End;
+    gpkArea:
+      For I := 0 To ALayer.AreaCount - 1 Do
+        RasterArea(Samples, ASize, ALayer.Areas[I], I + 1);
+  End;
+  For I := 0 To High(Samples) Do Begin
+    Sample := Samples[I];
+    Result[I] := Round(Sample.R) Or (Round(Sample.G) Shl 8) Or (Round(Sample.B) Shl 16);
   End;
 End;
 

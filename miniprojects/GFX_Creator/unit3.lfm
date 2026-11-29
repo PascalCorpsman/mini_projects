@@ -1,8 +1,259 @@
 object Form3: TForm3
-  Left = 727
-  Height = 240
-  Top = 120
-  Width = 320
-  Caption = 'Form3'
+  Left = 347
+  Height = 620
+  Top = 117
+  Width = 1000
+  Caption = 'Animation Editor'
+  ClientHeight = 620
+  ClientWidth = 1000
+  Constraints.MinHeight = 400
+  Constraints.MinWidth = 760
+  Position = poMainFormCenter
   LCLVersion = '5.99.0.0'
+  object EditorPanel: TPanel
+    Left = 8
+    Height = 530
+    Top = 8
+    Width = 458
+    Align = alLeft
+    BorderSpacing.Around = 8
+    BevelOuter = bvNone
+    ClientHeight = 530
+    ClientWidth = 458
+    Constraints.MinWidth = 360
+    TabOrder = 0
+    object EditorHeader: TPanel
+      Left = 0
+      Height = 84
+      Top = 0
+      Width = 458
+      Align = alTop
+      BevelOuter = bvNone
+      ClientHeight = 84
+      ClientWidth = 458
+      TabOrder = 0
+      object FrameCountLabel: TLabel
+        Left = 0
+        Height = 16
+        Top = 11
+        Width = 116
+        Caption = 'Frame count (1-256)'
+        FocusControl = FrameCountEdit
+      end
+      object FrameCountEdit: TSpinEdit
+        Left = 147
+        Height = 30
+        Top = 5
+        Width = 76
+        MaxValue = 256
+        MinValue = 1
+        TabOrder = 0
+        Value = 32
+        OnChange = FrameCountChange
+      end
+      object SheetColumnsLabel: TLabel
+        Left = 232
+        Height = 16
+        Top = 11
+        Width = 142
+        Caption = 'Sheet columns (0 = Auto)'
+        FocusControl = SheetColumnsEdit
+      end
+      object SheetColumnsEdit: TSpinEdit
+        Left = 379
+        Height = 30
+        Top = 5
+        Width = 76
+        MaxValue = 256
+        TabOrder = 1
+        Value = 8
+        OnChange = SheetColumnsChange
+      end
+      object AddKeyframeButton: TButton
+        Left = 0
+        Height = 30
+        Top = 48
+        Width = 74
+        Caption = 'Add'
+        TabOrder = 2
+        OnClick = AddKeyframeClick
+      end
+      object RemoveKeyframeButton: TButton
+        Left = 80
+        Height = 30
+        Top = 48
+        Width = 74
+        Caption = 'Remove'
+        TabOrder = 3
+        OnClick = RemoveKeyframeClick
+      end
+      object ClearKeyframesButton: TButton
+        Left = 160
+        Height = 30
+        Top = 48
+        Width = 74
+        Caption = 'Clear all'
+        TabOrder = 4
+        OnClick = ClearKeyframesClick
+      end
+    end
+    object KeyframeGrid: TStringGrid
+      Left = 0
+      Height = 352
+      Top = 84
+      Width = 458
+      Align = alClient
+      ColCount = 3
+      Columns = <
+        item
+          ButtonStyle = cbsEllipsis
+          Title.Caption = 'Target property'
+          Width = 214
+        end
+        item
+          Title.Caption = 'Frame'
+          Width = 57
+        end
+        item
+          Title.Caption = 'Value'
+          Width = 90
+        end>
+      FixedCols = 0
+      OnButtonClick = TargetCellButtonClick
+      Options = [goFixedVertLine, goFixedHorzLine, goVertLine, goHorzLine, goColSizing, goColMoving, goEditing, goTabs, goAlwaysShowEditor, goThumbTracking]
+      RowCount = 2
+      TabOrder = 1
+    end
+    object EditorFooter: TPanel
+      Left = 0
+      Height = 94
+      Top = 436
+      Width = 458
+      Align = alBottom
+      BevelOuter = bvNone
+      ClientHeight = 94
+      ClientWidth = 458
+      TabOrder = 2
+      object PrototypeLabel: TLabel
+        Left = 0
+        Height = 32
+        Top = 4
+        Width = 458
+        Align = alTop
+        BorderSpacing.Top = 4
+        Caption = 'Demo: one full turn, ending on the first frame of the next loop. Keyframe edits are saved but not evaluated yet.'
+        WordWrap = True
+      end
+      object SaveAsButton: TButton
+        Left = 188
+        Height = 30
+        Top = 59
+        Width = 132
+        Anchors = [akRight, akBottom]
+        Caption = 'Save As...'
+        TabOrder = 0
+        OnClick = SaveAsClick
+      end
+      object ExportButton: TButton
+        Left = 326
+        Height = 30
+        Top = 59
+        Width = 132
+        Anchors = [akRight, akBottom]
+        Caption = 'Export sheet...'
+        TabOrder = 1
+        OnClick = ExportClick
+      end
+      object SpriteSheetSaveDialog: TSaveDialog
+        Title = 'Export sprite sheet'
+        DefaultExt = '.png'
+        Filter = 'PNG image (*.png)|*.png'
+        Options = [ofHideReadOnly, ofPathMustExist, ofEnableSizing]
+        Left = 320
+        Top = 144
+      end
+    end
+  end
+  object EditorSplitter: TSplitter
+    Left = 474
+    Height = 538
+    Top = 0
+    Width = 6
+    MinSize = 360
+  end
+  object TimelinePanel: TPanel
+    Left = 8
+    Height = 66
+    Top = 546
+    Width = 984
+    Align = alBottom
+    BorderSpacing.Around = 8
+    BevelOuter = bvNone
+    ClientHeight = 66
+    ClientWidth = 984
+    TabOrder = 1
+    object FrameLabel: TLabel
+      Left = 0
+      Height = 16
+      Top = 0
+      Width = 984
+      Align = alTop
+      Alignment = taCenter
+      Caption = 'Frame 1 / 32'
+      FocusControl = FrameSlider
+    end
+    object FrameSlider: TTrackBar
+      Left = 0
+      Height = 50
+      Top = 16
+      Width = 984
+      Max = 32
+      Min = 1
+      Position = 1
+      ShowSelRange = False
+      TickStyle = tsNone
+      OnChange = FrameSliderChange
+      Align = alClient
+      TabOrder = 0
+    end
+  end
+  object PreviewTabs: TPageControl
+    Left = 488
+    Height = 530
+    Top = 8
+    Width = 504
+    ActivePage = FrameTab
+    Align = alClient
+    BorderSpacing.Around = 8
+    TabIndex = 0
+    TabOrder = 2
+    OnChange = PreviewTabChange
+    object FrameTab: TTabSheet
+      Caption = 'Single frame'
+      ClientHeight = 503
+      ClientWidth = 502
+      object FramePreview: TPaintBox
+        Left = 0
+        Height = 503
+        Top = 0
+        Width = 502
+        Align = alClient
+        OnPaint = FramePreviewPaint
+      end
+    end
+    object SheetTab: TTabSheet
+      Caption = 'Sprite sheet'
+      ClientHeight = 503
+      ClientWidth = 502
+      object SheetPreview: TPaintBox
+        Left = 0
+        Height = 503
+        Top = 0
+        Width = 502
+        Align = alClient
+        OnMouseDown = SheetPreviewMouseDown
+        OnPaint = SheetPreviewPaint
+      end
+    end
+  end
 end

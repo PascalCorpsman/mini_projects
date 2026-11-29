@@ -18,7 +18,7 @@
 (*                                                                            *)
 (* Warranty    : There is no warranty, neither in correctness of the          *)
 (*               implementation, nor anything other that could happen         *)
-(*               go wrong, use at your own risk.                             *)
+(*               go wrong, use at your own risk.                              *)
 (*                                                                            *)
 (* Known Issues: Work in progress.                                            *)
 (*                                                                            *)
@@ -42,7 +42,8 @@ Type
     ipSegmentStroke, ipSegmentWidth, ipSegmentPointA, ipSegmentPointB, ipSegmentControlPoint,
     ipSegmentControlPoint2, ipAreaPoint, ipAreaFill, ipFillStart, ipFillEnd,
     ipPointX, ipPointY, ipWaveAmplitude,
-    ipWaveCycles, ipWavePhase, ipWaveStart, ipWaveEnd, ipScaleGeometry, ipRotateGeometry);
+    ipWaveCycles, ipWavePhase, ipWaveStart, ipWaveEnd, ipScaleGeometry, ipRotateGeometry,
+    ipStartCap, ipEndCap);
   TDocumentSnapshots = Array Of TGfxDocument;
   TDraggedPoint = Record
     Point: TGfxPoint;
@@ -77,6 +78,10 @@ Type
     SegmentTypeArc: TMenuItem;
     SegmentTypeCircle: TMenuItem;
     SegmentTypeBezier: TMenuItem;
+    SegmentCapMenu: TPopupMenu;
+    SegmentCapRound: TMenuItem;
+    SegmentCapFlat: TMenuItem;
+    SegmentCapTriangle: TMenuItem;
     AreaPointMenu: TPopupMenu;
     AreaPointReplace: TMenuItem;
     AreaPointInsert: TMenuItem;
@@ -98,6 +103,11 @@ Type
     MenuItem7: TMenuItem;
     MenuItem8: TMenuItem;
     MenuItem9: TMenuItem;
+    CopySelectionMenuItem: TMenuItem;
+    PasteSelectionMenuItem: TMenuItem;
+    DeleteSelectionMenuItem: TMenuItem;
+    FormulaPointsMenuItem: TMenuItem;
+    EditSelectionSeparator: TMenuItem;
     PointPick_Timer: TTimer;
     Separator1: TMenuItem;
     Separator2: TMenuItem;
@@ -114,11 +124,16 @@ Type
     Procedure FormCreate(Sender: TObject);
     Procedure FormCloseQuery(Sender: TObject; Var CanClose: Boolean);
     Procedure FormDestroy(Sender: TObject);
+    Procedure CopySelectionClick(Sender: TObject);
+    Procedure PasteSelectionClick(Sender: TObject);
+    Procedure DeleteSelectionClick(Sender: TObject);
+    Procedure FormulaPointsClick(Sender: TObject);
     Procedure FormDeactivate(Sender: TObject);
     Procedure FormKeyDown(Sender: TObject; Var Key: Word; Shift: TShiftState);
     Procedure BackgroundChange(Sender: TObject);
     Procedure AntialiasingClick(Sender: TObject);
     Procedure SegmentTypeClick(Sender: TObject);
+    Procedure SegmentCapClick(Sender: TObject);
     Procedure AreaPointClick(Sender: TObject);
     Procedure InspectorSelectEditor(Sender: TObject; ACol, ARow: Integer;
       Var Editor: TWinControl);
@@ -172,18 +187,24 @@ Type
     FSelectedObject, FHoveredObject: TGfxObject;
     FPickedPoint: TGfxPoint;
     FDragPoint: TGfxPoint;
-    FDragArea: TGfxArea;
+    FDragObject: TGfxObject;
     FDragMouse: TPoint;
     FDraggedPoints: Array Of TDraggedPoint;
     FDragSnapshot: TGfxDocument;
     FSelectingRect, FSelectionRectVisible: Boolean;
     FSelectionRect: TRect;
     FRectanglePointIds, FSelectedPointIds: TGfxIdArray;
+    FSelectionClipboard: TGfxDocument;
+    Function SelectedPoints: TGfxIdArray;
+    Procedure SetPointSelection(Const APoints: TGfxIdArray);
+    Function ConfirmPartialSelection(ALayer: TGfxLayer; Const APoints: TGfxIdArray;
+      ADeleting: Boolean): Boolean;
     Procedure CreateDemo;
     Procedure MarkDocumentSaved(Const AFileName: String);
     Function ConfirmDiscardChanges: Boolean;
     Procedure ReplaceDocument(Var ADocument: TGfxDocument; Const AFileName: String);
     Procedure SaveDocument(Const AFileName: String);
+    Procedure ApplyAnimationDraft(Const ADraft: TGfxAnimationDraft; ASaveAs: Boolean);
     Function LayerIndexAtRow(ARow: Integer): Integer;
     Procedure UpdateLayerGrid(ASelectedIndex: Integer);
     Procedure UpdateObjectInspector;
@@ -239,8 +260,8 @@ Var
 Implementation
 
 Uses
-  Math, Types, IntfGraphics, FPImage, LCLType, ugraphics, ugfxexport, ugfxtransformdialog,
-  ugfxareadialog, ugfxnames, unit2, unit3;
+  Math, Types, FPImage, LCLType, ugraphics, ugfxexport, ugfxtransformdialog,
+  ugfxareadialog, ugfxformuladialog, ugfxnames, unit2, unit3;
 
 Const
   PointHitRadius = 7;
@@ -598,6 +619,13 @@ Begin
     AddProperty('Stroke', StrokeText,
       'Edit the solid color or a gradient across the stroke width, including opacity.',
       ipSegmentStroke);
+    If Segment.Kind <> gskCircle Then Begin
+      AddProperty('Start cap', SegmentCapMenu.Items[Ord(Segment.StartCap)].Caption,
+        'Round, flat at the endpoint, or triangular with a half-width tip. Joined corners stay unchanged.',
+        ipStartCap);
+      AddProperty('End cap', SegmentCapMenu.Items[Ord(Segment.EndCap)].Caption,
+        'Choose the end independently of the start. Joined corners stay unchanged.', ipEndCap);
+    End;
     Wave := Segment.Wave;
     AddProperty('Wave (px)', FormatFloat(PointCoordinateFormat,
       Wave.Amplitude * FDocument.ImageSize),
@@ -1022,6 +1050,15 @@ Begin
         CancelPointAssignment;
         EditSegmentStroke;
       End;
+    ipStartCap, ipEndCap: Begin
+        CancelPointAssignment;
+        Segment := TGfxSegment(FSelectedObject);
+        SegmentCapMenu.Tag := Ord(Field);
+        If Field = ipStartCap Then
+          ShowInspectorMenu(SegmentCapMenu, ACol, ARow, Ord(Segment.StartCap))
+        Else
+          ShowInspectorMenu(SegmentCapMenu, ACol, ARow, Ord(Segment.EndCap));
+      End;
     ipAreaFill: Begin
         CancelPointAssignment;
         EditAreaFill;
@@ -1078,19 +1115,21 @@ End;
 
 Procedure TForm1.EditGlobalGeometry(AProperty: TInspectorProperty);
 Var
-  Value: Double;
+  Value, RotationScale: Double;
   Snapshot: TGfxDocument;
   Scale, GeometryChanged: Boolean;
 Begin
   Scale := AProperty = ipScaleGeometry;
   If Not TGfxTransformDialog.ChooseTransform(Self, FDocument, Scale,
-    BackGround_ComboBox.ItemIndex, Value) Then Exit;
+    BackGround_ComboBox.ItemIndex, Value, RotationScale) Then Exit;
   Snapshot := FDocument.Clone;
   Try
     If Scale Then
       GeometryChanged := FDocument.ScaleGeometry(Value)
-    Else
-      GeometryChanged := FDocument.RotateGeometry(Value);
+    Else Begin
+      GeometryChanged := FDocument.ScaleGeometry(RotationScale);
+      If FDocument.RotateGeometry(Value) Then GeometryChanged := True;
+    End;
     If GeometryChanged Then Begin
       PushUndoSnapshot(Snapshot);
       RefreshDocumentPreview;
@@ -1262,6 +1301,7 @@ End;
 
 Procedure TForm1.FormDestroy(Sender: TObject);
 Begin
+  FSelectionClipboard.Free;
   FreeAndNil(FDragSnapshot);
   ClearSnapshots(FUndo);
   ClearSnapshots(FRedo);
@@ -1371,6 +1411,27 @@ Begin
   End;
   RememberDocument;
   Segment.SetGeometry(Kind, Segment.PointAId, Segment.PointBId, GfxNoId);
+  UpdateObjectInspector;
+  RefreshDocumentPreview;
+End;
+
+Procedure TForm1.SegmentCapClick(Sender: TObject);
+Var
+  Segment: TGfxSegment;
+  Cap: TGfxCapKind;
+  AtStart: Boolean;
+Begin
+  If Not (FSelectedObject Is TGfxSegment) Then Exit;
+  Segment := TGfxSegment(FSelectedObject);
+  Cap := TGfxCapKind(TMenuItem(Sender).MenuIndex);
+  AtStart := TInspectorProperty(SegmentCapMenu.Tag) = ipStartCap;
+  If (AtStart And (Segment.StartCap = Cap)) Or
+    (Not AtStart And (Segment.EndCap = Cap)) Then Exit;
+  RememberDocument;
+  If AtStart Then
+    Segment.StartCap := Cap
+  Else
+    Segment.EndCap := Cap;
   UpdateObjectInspector;
   RefreshDocumentPreview;
 End;
@@ -1554,43 +1615,8 @@ Begin
 End;
 
 Procedure TForm1.DrawPreviewBitmap(Const Bounds: TRect);
-Var
-  W, H, X, Y, SourceY: Integer;
-  Source, ScaledImage: TLazIntfImage;
 Begin
-  W := Bounds.Right - Bounds.Left;
-  H := Bounds.Bottom - Bounds.Top;
-  If (W <= 0) Or (H <= 0) Then Exit;
-  If (W <= FPreview.Width) And (H <= FPreview.Height) Then Begin
-    If (W = FPreview.Width) And (H = FPreview.Height) Then
-      Preview_PaintBox.Canvas.Draw(Bounds.Left, Bounds.Top, FPreview)
-    Else
-      Preview_PaintBox.Canvas.StretchDraw(Bounds, FPreview);
-    Exit;
-  End;
-
-  If FScaledPreview = Nil Then FScaledPreview := TBitmap.Create;
-  If (FScaledPreview.Width <> W) Or (FScaledPreview.Height <> H) Then Begin
-    Source := FPreview.CreateIntfImage;
-    Try
-      ScaledImage := TLazIntfImage.CreateCompatible(Source, W, H);
-      Try
-        // Sample at pixel centers so integer zooms reproduce equally sized blocks.
-        For Y := 0 To H - 1 Do Begin
-          SourceY := ((2 * Y + 1) * Source.Height) Div (2 * H);
-          For X := 0 To W - 1 Do
-            ScaledImage.Colors[X, Y] := Source.Colors[
-              ((2 * X + 1) * Source.Width) Div (2 * W), SourceY];
-        End;
-        FScaledPreview.LoadFromIntfImage(ScaledImage);
-      Finally
-        ScaledImage.Free;
-      End;
-    Finally
-      Source.Free;
-    End;
-  End;
-  Preview_PaintBox.Canvas.Draw(Bounds.Left, Bounds.Top, FScaledPreview);
+  DrawGfxPreviewBitmap(Preview_PaintBox.Canvas, Bounds, FPreview, FScaledPreview);
 End;
 
 Procedure TForm1.PreviewPaint(Sender: TObject);
@@ -1773,6 +1799,151 @@ Begin
   FSelectedPointIds := FRectanglePointIds;
 End;
 
+Function TForm1.SelectedPoints: TGfxIdArray;
+Begin
+  Result := FSelectedPointIds;
+  If (Length(Result) = 0) And (FSelectedObject Is TGfxPoint) Then
+    Result := TGfxIdArray.Create(FSelectedObject.Id);
+End;
+
+Procedure TForm1.SetPointSelection(Const APoints: TGfxIdArray);
+Begin
+  SelectObject(Nil);
+  FSelectedPointIds := APoints;
+End;
+
+Function ConfirmWithDefaultNo(Const ATitle, AMessage: String): Boolean;
+Var
+  I: Integer;
+  Confirmation: TForm;
+  Button: TCustomButton;
+Begin
+  // The GTK3 native message dialog can ignore the requested default button.
+  Confirmation := CreateMessageDialog(ATitle, AMessage, mtConfirmation, [mbYes, mbNo]);
+  Try
+    For I := 0 To Confirmation.ComponentCount - 1 Do
+      If Confirmation.Components[I] Is TCustomButton Then Begin
+        Button := TCustomButton(Confirmation.Components[I]);
+        Button.Default := Button.ModalResult = mrNo;
+        If Button.Default Then Confirmation.ActiveControl := Button;
+      End;
+    Result := Confirmation.ShowModal = mrYes;
+  Finally
+    Confirmation.Free;
+  End;
+End;
+
+Function TForm1.ConfirmPartialSelection(ALayer: TGfxLayer; Const APoints: TGfxIdArray;
+  ADeleting: Boolean): Boolean;
+Var
+  Segments, Areas: Integer;
+  Title, Consequence: String;
+Begin
+  ALayer.CountPartialSelection(APoints, Segments, Areas);
+  If (Segments = 0) And (Areas = 0) Then Exit(True);
+  If ADeleting Then Begin
+    Title := 'Delete selected points';
+    Consequence := 'They will also be deleted. Continue?';
+  End
+  Else Begin
+    Title := 'Copy selected points';
+    Consequence := 'They will not be copied. Continue?';
+  End;
+  Result := ConfirmWithDefaultNo(Title,
+    Format('The selection includes only part of %d segment(s) and %d area(s).',
+    [Segments, Areas]) + LineEnding + Consequence);
+End;
+
+Procedure TForm1.CopySelectionClick(Sender: TObject);
+Var
+  Points: TGfxIdArray;
+  ClipboardDocument: TGfxDocument;
+  Layer: TGfxLayer;
+Begin
+  CancelPreviewGesture;
+  Layer := ActiveLayer;
+  Points := SelectedPoints;
+  If (Layer = Nil) Or (Length(Points) = 0) Then Exit;
+  If Not ConfirmPartialSelection(Layer, Points, False) Then Exit;
+  ClipboardDocument := TGfxDocument.Create;
+  Try
+    Layer.CopySelectionTo(ClipboardDocument.Layers[0], Points);
+    FSelectionClipboard.Free;
+    FSelectionClipboard := ClipboardDocument;
+    ClipboardDocument := Nil;
+  Finally
+    ClipboardDocument.Free;
+  End;
+End;
+
+Procedure TForm1.PasteSelectionClick(Sender: TObject);
+Var
+  Candidate, PreviousDocument: TGfxDocument;
+  Source: TGfxLayer;
+  Ids, Pasted: TGfxIdArray;
+  I: Integer;
+Begin
+  CancelPreviewGesture;
+  If (ActiveLayer = Nil) Or (FSelectionClipboard = Nil) Then Exit;
+  Source := FSelectionClipboard.Layers[0];
+  Ids := Nil;
+  SetLength(Ids, Source.PointCount);
+  For I := 0 To High(Ids) Do
+    Ids[I] := Source.Points[I].Id;
+  Candidate := FDocument.Clone;
+  Try
+    Pasted := Source.CopySelectionTo(Candidate.Layers[FDocument.ActiveLayerIndex], Ids);
+    FPickedPoint := Nil;
+    FHoveredObject := Nil;
+    PreviousDocument := FDocument;
+    FDocument := Candidate;
+    Candidate := Nil;
+    PushUndoSnapshot(PreviousDocument);
+    SetPointSelection(Pasted);
+    RefreshDocumentPreview;
+  Finally
+    Candidate.Free;
+  End;
+End;
+
+Procedure TForm1.FormulaPointsClick(Sender: TObject);
+Var
+  Candidate, PreviousDocument: TGfxDocument;
+  Ids: TGfxIdArray;
+Begin
+  CancelPreviewGesture;
+  If ActiveLayer = Nil Then Begin
+    MessageDlg('Formula points', 'Choose a visible active layer first.', mtError, [mbOK], 0);
+    Exit;
+  End;
+  If Not TGfxFormulaDialog.Choose(Self, FDocument, FPreview, Candidate, Ids) Then Exit;
+  FPickedPoint := Nil;
+  FHoveredObject := Nil;
+  PreviousDocument := FDocument;
+  FDocument := Candidate;
+  PushUndoSnapshot(PreviousDocument);
+  SetPointSelection(Ids);
+  RefreshDocumentPreview;
+End;
+
+Procedure TForm1.DeleteSelectionClick(Sender: TObject);
+Var
+  Points: TGfxIdArray;
+  Layer: TGfxLayer;
+Begin
+  CancelPreviewGesture;
+  Layer := ActiveLayer;
+  Points := SelectedPoints;
+  If (Layer = Nil) Or (Length(Points) = 0) Then Exit;
+  If Not ConfirmPartialSelection(Layer, Points, True) Then Exit;
+  RememberDocument;
+  FPickedPoint := Nil;
+  FHoveredObject := Nil;
+  Layer.DeleteSelection(Points);
+  SetPointSelection(Nil);
+  RefreshDocumentPreview;
+End;
+
 Procedure TForm1.CreateGeometryClick(Sender: TObject);
 Var
   Layer: TGfxLayer;
@@ -1818,32 +1989,15 @@ Var
   Layer: TGfxLayer;
   SelectedId: TGfxId;
   Segments, Areas: TGfxIdArray;
-  Confirmation: TForm;
-  Button: TCustomButton;
-  I: Integer;
 Begin
   P := TGfxPoint(FMenuTargets[TMenuItem(Sender).Tag]);
   Layer := P.Layer;
   Segments := Layer.IncidentSegments(P.Id);
   Areas := Layer.IncidentAreas(P.Id);
-  If (Length(Segments) > 0) Or (Length(Areas) > 0) Then Begin
-    // The GTK3 native message dialog can ignore the requested default button.
-    Confirmation := CreateMessageDialog('Delete point', Format(
-      'Delete "%s" and the %d segment(s) and %d area(s) that use it?',
-      [P.Name, Length(Segments), Length(Areas)]), mtConfirmation,
-      [mbYes, mbNo]);
-    Try
-      For I := 0 To Confirmation.ComponentCount - 1 Do
-        If Confirmation.Components[I] Is TCustomButton Then Begin
-          Button := TCustomButton(Confirmation.Components[I]);
-          Button.Default := Button.ModalResult = mrNo;
-          If Button.Default Then Confirmation.ActiveControl := Button;
-        End;
-      If Confirmation.ShowModal <> mrYes Then Exit;
-    Finally
-      Confirmation.Free;
-    End;
-  End;
+  If ((Length(Segments) > 0) Or (Length(Areas) > 0)) And
+    Not ConfirmWithDefaultNo('Delete point', Format(
+    'Delete "%s" and the %d segment(s) and %d area(s) that use it?',
+    [P.Name, Length(Segments), Length(Areas)])) Then Exit;
 
   SelectedId := GfxNoId;
   If FSelectedObject <> Nil Then SelectedId := FSelectedObject.Id;
@@ -1871,8 +2025,8 @@ Var
   P: TGfxPoint;
   Area: TGfxArea;
   Layer: TGfxLayer;
-  CreationPoints, Targets, SelectedPoints: TGfxIdArray;
-  I: Integer;
+  CreationPoints, Targets, Points: TGfxIdArray;
+  I, SelectedIndex: Integer;
 Begin
   If Button = mbRight Then Begin
     If (FDragPoint <> Nil) Or FSelectingRect Or (FAssignRow <> 0) Then
@@ -1905,15 +2059,17 @@ Begin
   End;
   If (Button <> mbLeft) Or Not ShowPoints_CheckBox.Checked Or (ActiveLayer = Nil) Then Exit;
   P := PickPoint(X, Y);
-  If (ssShift In Shift) And (FAssignRow = 0) Then Begin
+  If ((ssCtrl In Shift) Or (ssShift In Shift)) And (FAssignRow = 0) Then Begin
     If P = Nil Then Exit;
-    SelectedPoints := FSelectedPointIds;
-    If (Length(SelectedPoints) = 0) And (FSelectedObject Is TGfxPoint) Then
-      SelectedPoints := TGfxIdArray.Create(FSelectedObject.Id);
-    If Not IncludesPoint(SelectedPoints, P.Id) Then
-      SelectedPoints := Concat(SelectedPoints, TGfxIdArray.Create(P.Id));
-    SelectObject(Nil);
-    FSelectedPointIds := SelectedPoints;
+    Points := SelectedPoints;
+    SelectedIndex := 0;
+    While (SelectedIndex < Length(Points)) And (Points[SelectedIndex] <> P.Id) Do
+      Inc(SelectedIndex);
+    If SelectedIndex = Length(Points) Then
+      Points := Concat(Points, TGfxIdArray.Create(P.Id))
+    Else If ssCtrl In Shift Then
+      System.Delete(Points, SelectedIndex, 1);
+    SetPointSelection(Points);
     Exit;
   End;
   If (P <> Nil) And (FAssignRow = 0) Then Begin
@@ -1928,8 +2084,11 @@ Begin
         Area := TGfxArea(FSelectedObject);
         If Area.UsesPoint(P.Id) Or (P.Id = Area.FillStartId) Or
           (P.Id = Area.FillEndId) Then
-          FDragArea := Area;
-      End;
+          FDragObject := Area;
+      End
+      Else If (FSelectedObject Is TGfxSegment) And
+        TGfxSegment(FSelectedObject).UsesPoint(P.Id) Then
+        FDragObject := FSelectedObject;
       If (P <> FSelectedObject) And Not
         ((FSelectedObject Is TGfxSegment) And
         (TGfxSegment(FSelectedObject).Kind = gskBezier) And
@@ -1996,16 +2155,16 @@ End;
 Procedure TForm1.FinishPointDrag(Commit: Boolean);
 Var
   P: TGfxPoint;
-  AreaToRestore: TGfxArea;
+  ObjectToRestore: TGfxObject;
   Dragged: TDraggedPoint;
   PointsMoved: Boolean;
 Begin
   If FDragPoint = Nil Then Exit;
   P := FDragPoint;
   FDragPoint := Nil;
-  AreaToRestore := FDragArea;
-  FDragArea := Nil;
-  If Commit And (FDragSnapshot = Nil) Then AreaToRestore := Nil;
+  ObjectToRestore := FDragObject;
+  FDragObject := Nil;
+  If Commit And (FDragSnapshot = Nil) Then ObjectToRestore := Nil;
   If GetCaptureControl = Preview_PaintBox Then SetCaptureControl(Nil);
   Try
     If FDragSnapshot = Nil Then Begin
@@ -2024,13 +2183,13 @@ Begin
     If Commit Then
       PushUndoSnapshot(FDragSnapshot)
     Else Begin
-      If AreaToRestore = Nil Then UpdateObjectInspector;
+      If ObjectToRestore = Nil Then UpdateObjectInspector;
       RefreshDocumentPreview;
     End;
   Finally
     FDraggedPoints := Nil;
     FreeAndNil(FDragSnapshot);
-    If AreaToRestore <> Nil Then SelectObject(AreaToRestore);
+    If ObjectToRestore <> Nil Then SelectObject(ObjectToRestore);
   End;
 End;
 
@@ -2159,8 +2318,17 @@ End;
 
 Procedure TForm1.MenuItem12Click(Sender: TObject);
 Begin
-  // Animation Editor
-  form3.Showmodal;
+  CancelPreviewGesture;
+  Form3.ShowPrototype(FDocument, BackGround_ComboBox.ItemIndex, @ApplyAnimationDraft);
+End;
+
+Procedure TForm1.ApplyAnimationDraft(Const ADraft: TGfxAnimationDraft; ASaveAs: Boolean);
+Begin
+  If Not SameAnimationDraft(ADraft, FDocument.AnimationDraft) Then Begin
+    RememberDocument;
+    FDocument.AnimationDraft := ADraft;
+  End;
+  If ASaveAs Then MenuItem6Click(Self);
 End;
 
 Procedure TForm1.MarkDocumentSaved(Const AFileName: String);

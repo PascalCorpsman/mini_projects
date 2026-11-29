@@ -22,9 +22,21 @@ Interface
 Uses
   ugfxtypes;
 
+Const
+  GfxMaxAnimationFrames = 256;
+
 Type
   TGfxDocument = Class;
   TGfxLayer = Class;
+
+  TGfxKeyframeDraft = Record
+    Target, Frame, Value: String;
+  End;
+
+  TGfxAnimationDraft = Record
+    FrameCount, SheetColumns: Integer; // Zero means no draft or automatic columns, respectively.
+    Keyframes: Array Of TGfxKeyframeDraft;
+  End;
 
   // Instances belong to their layer; create them through the layer's Add methods.
   TGfxObject = Class
@@ -53,6 +65,7 @@ Type
     FKind: TGfxSegmentKind;
     FPointAId, FPointBId, FControlPointId, FControlPoint2Id: TGfxId;
     FStroke: TGfxStroke;
+    FStartCap, FEndCap: TGfxCapKind;
     FStrokeGradient: TGfxGradient;
     FWave: TGfxWave;
     Function GetPointA: TGfxPoint;
@@ -80,6 +93,8 @@ Type
     Property ControlPoint: TGfxPoint read GetControlPoint;
     Property ControlPoint2: TGfxPoint read GetControlPoint2;
     Property Stroke: TGfxStroke read FStroke write SetStroke;
+    Property StartCap: TGfxCapKind read FStartCap write FStartCap;
+    Property EndCap: TGfxCapKind read FEndCap write FEndCap;
     Property StrokeGradient: TGfxGradient read GetStrokeGradient write SetStrokeGradient;
     Property Wave: TGfxWave read FWave write SetWave;
   End;
@@ -149,6 +164,9 @@ Type
     Function AddPoint(Const APosition: TGfxPosition;
       Const AName: String = ''): TGfxPoint;
     Procedure DeletePoint(AId: TGfxId);
+    Procedure CountPartialSelection(Const APoints: TGfxIdArray; Out ASegments, AAreas: Integer);
+    Function CopySelectionTo(ADestination: TGfxLayer; Const APoints: TGfxIdArray): TGfxIdArray;
+    Procedure DeleteSelection(Const APoints: TGfxIdArray);
     Function AddLine(APointA, APointB: TGfxId; Const AStroke: TGfxStroke;
       Const AName: String = ''): TGfxSegment;
     Function AddArc(APointA, APointB, AControlPoint: TGfxId;
@@ -192,6 +210,9 @@ Type
     FLayers: Array Of TGfxLayer;
     FActiveLayerIndex: Integer;
     FReferences: Array Of TGfxReference;
+    FAnimationDraft: TGfxAnimationDraft;
+    Function GetAnimationDraft: TGfxAnimationDraft;
+    Procedure SetAnimationDraft(Const AValue: TGfxAnimationDraft);
     Constructor CreateEmpty;
     Function AllocateId: TGfxId;
     Function PrepareName(AKind: TGfxNameKind; ALayer: TGfxLayer;
@@ -219,7 +240,7 @@ Type
     // Deep data copy, not a history operation. History must preserve live active-layer state.
     Function Clone: TGfxDocument;
     Function ScaleGeometry(AFactor: Double): Boolean;
-    Function RotateGeometry(ADegrees: Double): Boolean;
+    Function RotateGeometry(ADegrees: Double; AClampToCanvas: Boolean = True): Boolean;
     Function InsertLayer(AIndex: Integer; Const AName: String = ''): TGfxLayer;
     Procedure DeleteLayer(AIndex: Integer);
     Procedure MoveLayer(AFromIndex, AToIndex: Integer);
@@ -237,8 +258,11 @@ Type
     Property LayerCount: Integer read GetLayerCount;
     Property Layers[AIndex: Integer]: TGfxLayer read GetLayer;
     Property ReferenceCount: Integer read GetReferenceCount;
+    Property AnimationDraft: TGfxAnimationDraft read GetAnimationDraft write SetAnimationDraft;
     Property References[AIndex: Integer]: TGfxReference read GetReference;
   End;
+
+Function SameAnimationDraft(Const A, B: TGfxAnimationDraft): Boolean;
 
 Implementation
 
@@ -776,6 +800,153 @@ Begin
   P.Free;
 End;
 
+Type
+  TSelectionCoverage = (scNone, scPartial, scComplete);
+
+Function IndexOfId(Const AIds: TGfxIdArray; AId: TGfxId): Integer;
+Var
+  I: Integer;
+Begin
+  For I := 0 To High(AIds) Do
+    If AIds[I] = AId Then Exit(I);
+  Result := -1;
+End;
+
+Function SelectionCoverage(Const ASelected, ARequired: TGfxIdArray): TSelectionCoverage;
+Var
+  Id: TGfxId;
+  Selected, Missing: Boolean;
+Begin
+  Selected := False;
+  Missing := False;
+  For Id In ARequired Do
+    If Id <> GfxNoId Then Begin
+      If IndexOfId(ASelected, Id) >= 0 Then Selected := True
+      Else Missing := True;
+    End;
+  If Not Selected Then Exit(scNone);
+  If Missing Then Exit(scPartial);
+  Result := scComplete;
+End;
+
+Function SegmentSelection(S: TGfxSegment; Const APoints: TGfxIdArray): TSelectionCoverage;
+Begin
+  Result := SelectionCoverage(APoints, TGfxIdArray.Create(S.PointAId, S.PointBId,
+    S.ControlPointId, S.ControlPoint2Id));
+End;
+
+Function AreaSelection(A: TGfxArea; Const APoints: TGfxIdArray): TSelectionCoverage;
+Begin
+  Result := SelectionCoverage(APoints, Concat(A.PointIds,
+    TGfxIdArray.Create(A.FillStartId, A.FillEndId)));
+End;
+
+Procedure TGfxLayer.CountPartialSelection(Const APoints: TGfxIdArray; Out ASegments, AAreas: Integer);
+Var
+  S: TGfxSegment;
+  A: TGfxArea;
+Begin
+  ASegments := 0;
+  AAreas := 0;
+  For S In FSegments Do
+    If SegmentSelection(S, APoints) = scPartial Then Inc(ASegments);
+  For A In FAreas Do
+    If AreaSelection(A, APoints) = scPartial Then Inc(AAreas);
+End;
+
+Function TGfxLayer.CopySelectionTo(ADestination: TGfxLayer; Const APoints: TGfxIdArray): TGfxIdArray;
+Var
+  OldSegments, NewSegments, ResultIds: TGfxIdArray;
+  P: TGfxPoint;
+  S, NewSegment: TGfxSegment;
+  A, NewArea: TGfxArea;
+  Boundary: TGfxBoundary;
+  I, J: Integer;
+
+  Function AvailableName(AObject: TGfxObject): String;
+  Begin
+    Result := AObject.Name;
+    If ADestination.FindObjectByName(Result) <> Nil Then Result := '';
+  End;
+
+  Function Remap(AId: TGfxId; Const AOld, ANew: TGfxIdArray): TGfxId;
+  Var
+    Index: Integer;
+  Begin
+    If AId = GfxNoId Then Exit(GfxNoId);
+    Index := IndexOfId(AOld, AId);
+    If Index < 0 Then Raise EGfxModelError.CreateFmt('Missing copied object %d.', [AId]);
+    Result := ANew[Index];
+  End;
+
+  Function NewPoint(AId: TGfxId): TGfxId;
+  Begin
+    Result := Remap(AId, APoints, ResultIds);
+  End;
+
+Begin
+  If ADestination = Self Then
+    Raise EGfxModelError.Create('Copy selection requires a separate destination layer.');
+  ResultIds := Nil;
+  SetLength(ResultIds, Length(APoints));
+  For I := 0 To High(APoints) Do Begin
+    P := RequirePoint(APoints[I]);
+    ResultIds[I] := ADestination.AddPoint(P.Position, AvailableName(P)).Id;
+  End;
+  OldSegments := Nil;
+  NewSegments := Nil;
+  For S In FSegments Do
+    If SegmentSelection(S, APoints) = scComplete Then Begin
+      NewSegment := ADestination.AddSegment(S.Kind, NewPoint(S.PointAId), NewPoint(S.PointBId),
+        NewPoint(S.ControlPointId), NewPoint(S.ControlPoint2Id), S.Stroke, AvailableName(S));
+      NewSegment.StrokeGradient := S.StrokeGradient;
+      NewSegment.StartCap := S.StartCap;
+      NewSegment.EndCap := S.EndCap;
+      NewSegment.Wave := S.Wave;
+      AppendId(OldSegments, S.Id);
+      AppendId(NewSegments, NewSegment.Id);
+    End;
+  Boundary := Nil;
+  For A In FAreas Do
+    If AreaSelection(A, APoints) = scComplete Then Begin
+      SetLength(Boundary, A.BoundaryCount);
+      For J := 0 To High(Boundary) Do Begin
+        Boundary[J] := A.Boundary[J];
+        Boundary[J].PointAId := NewPoint(Boundary[J].PointAId);
+        Boundary[J].PointBId := NewPoint(Boundary[J].PointBId);
+        Boundary[J].ControlPointId := NewPoint(Boundary[J].ControlPointId);
+        Boundary[J].SegmentId := Remap(Boundary[J].SegmentId, OldSegments, NewSegments);
+      End;
+      NewArea := ADestination.AddArea(Boundary, A.Fill, AvailableName(A));
+      If A.FillKind <> gfkSolid Then
+        NewArea.SetGradientFill(A.FillKind, NewPoint(A.FillStartId), NewPoint(A.FillEndId),
+          A.FillGradient);
+    End;
+  Result := ResultIds;
+End;
+
+Procedure TGfxLayer.DeleteSelection(Const APoints: TGfxIdArray);
+Var
+  Id: TGfxId;
+  I, Kept, LayerIndex: Integer;
+Begin
+  For Id In APoints Do RequirePoint(Id);
+  Kept := 0;
+  For I := 0 To High(FAreas) Do
+    If AreaSelection(FAreas[I], APoints) <> scNone Then FAreas[I].Free
+    Else Begin
+      FAreas[Kept] := FAreas[I];
+      Inc(Kept);
+    End;
+  SetLength(FAreas, Kept);
+  For Id In APoints Do DeletePoint(Id);
+  LayerIndex := FDocument.IndexOfLayer(Self);
+  For I := 0 To High(FDocument.FReferences) Do
+    If (FDocument.FReferences[I].LayerIndex = LayerIndex) And
+      (FindObject(FDocument.FReferences[I].ObjectId) = Nil) Then
+      FDocument.FReferences[I].LayerIndex := GfxNoLayer;
+End;
+
 Function TGfxLayer.AddSegment(AKind: TGfxSegmentKind;
   APointA, APointB, AControlPoint, AControlPoint2: TGfxId; Const AStroke: TGfxStroke;
   Const AName: String): TGfxSegment;
@@ -796,6 +967,8 @@ Begin
     Result.FControlPointId := AControlPoint;
     Result.FControlPoint2Id := AControlPoint2;
     Result.FStroke := Stroke;
+    Result.FStartCap := gckRound;
+    Result.FEndCap := gckRound;
     Result.FWave := GfxDefaultWave;
     SetLength(FSegments, SegmentCount + 1);
     FSegments[High(FSegments)] := Result;
@@ -1086,6 +1259,8 @@ Begin
       Result.FSegments[I].FControlPointId := FSegments[I].FControlPointId;
       Result.FSegments[I].FControlPoint2Id := FSegments[I].FControlPoint2Id;
       Result.FSegments[I].FStroke := FSegments[I].FStroke;
+      Result.FSegments[I].FStartCap := FSegments[I].FStartCap;
+      Result.FSegments[I].FEndCap := FSegments[I].FEndCap;
       Result.FSegments[I].FStrokeGradient := Copy(FSegments[I].FStrokeGradient);
       Result.FSegments[I].FWave := FSegments[I].FWave;
     End;
@@ -1144,6 +1319,7 @@ Begin
     Result.FNameCounters := FNameCounters;
     Result.FActiveLayerIndex := FActiveLayerIndex;
     Result.FReferences := Copy(FReferences, 0, Length(FReferences));
+    Result.FAnimationDraft := GetAnimationDraft;
     SetLength(Result.FLayers, LayerCount);
     For I := 0 To High(FLayers) Do
       Result.FLayers[I] := FLayers[I].CloneFor(Result);
@@ -1151,6 +1327,38 @@ Begin
     Result.Free;
     Raise;
   End;
+End;
+
+Function TGfxDocument.GetAnimationDraft: TGfxAnimationDraft;
+Begin
+  Result := FAnimationDraft;
+  Result.Keyframes := Copy(FAnimationDraft.Keyframes);
+End;
+
+Procedure TGfxDocument.SetAnimationDraft(Const AValue: TGfxAnimationDraft);
+Begin
+  If (AValue.FrameCount < 0) Or (AValue.FrameCount > GfxMaxAnimationFrames) Then
+    Raise EGfxModelError.Create('Invalid animation frame count.');
+  If (AValue.SheetColumns < 0) Or (AValue.SheetColumns > GfxMaxAnimationFrames) Then
+    Raise EGfxModelError.Create('Invalid sprite sheet column count.');
+  If (AValue.FrameCount = 0) And
+    ((AValue.SheetColumns <> 0) Or (Length(AValue.Keyframes) <> 0)) Then
+    Raise EGfxModelError.Create('Animation settings require a frame count.');
+  FAnimationDraft := AValue;
+  FAnimationDraft.Keyframes := Copy(AValue.Keyframes);
+End;
+
+Function SameAnimationDraft(Const A, B: TGfxAnimationDraft): Boolean;
+Var
+  I: Integer;
+Begin
+  If (A.FrameCount <> B.FrameCount) Or (A.SheetColumns <> B.SheetColumns) Or
+    (Length(A.Keyframes) <> Length(B.Keyframes)) Then Exit(False);
+  For I := 0 To High(A.Keyframes) Do
+    If (A.Keyframes[I].Target <> B.Keyframes[I].Target) Or
+      (A.Keyframes[I].Frame <> B.Keyframes[I].Frame) Or
+      (A.Keyframes[I].Value <> B.Keyframes[I].Value) Then Exit(False);
+  Result := True;
 End;
 
 Function TGfxDocument.ScaleGeometry(AFactor: Double): Boolean;
@@ -1199,7 +1407,7 @@ Begin
   End;
 End;
 
-Function TGfxDocument.RotateGeometry(ADegrees: Double): Boolean;
+Function TGfxDocument.RotateGeometry(ADegrees: Double; AClampToCanvas: Boolean): Boolean;
 Var
   Layer: TGfxLayer;
   P: TGfxPoint;
@@ -1217,9 +1425,10 @@ Begin
   For Layer In FLayers Do
     For P In Layer.FPoints Do Begin
       V := Rotation * V2(P.Position.X, P.Position.Y);
-      Position := GfxClampPosition(GfxPosition(V.X, V.Y));
+      Position := GfxPosition(V.X, V.Y);
+      If AClampToCanvas Then Position := GfxClampPosition(Position);
       Result := Result Or (Position.X <> P.Position.X) Or (Position.Y <> P.Position.Y);
-      P.Position := Position;
+      P.FPosition := Position;
     End;
 End;
 
