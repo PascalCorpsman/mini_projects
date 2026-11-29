@@ -90,4 +90,6 @@ the frame count and whether you meant an output frame or an end key.
 4. Close the Animation Editor and save the `.gfx` project as well. This
    keeps the layers and keys editable; the PNG keeps only the rendered frames.
 
+Next: [Draw the sunset](sunset-scene.md) to try circles, curves, waves, and gradients.
+
 [Back to the manual](../Manual.md) | [Back to the drawing tutorial](car-drawing.md)

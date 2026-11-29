@@ -1,6 +1,6 @@
 # Car tutorial, part 1: Draw the car
 
-[Manual](../Manual.md) | [Main editor](main-editor.md) | [Next: Animate the car](car-animation.md)
+[Manual](../Manual.md) | [Main editor](main-editor.md) | [Next: Animate the car](car-animation.md) | [Sunset tutorial](sunset-scene.md)
 
 Build a top-down, 128 × 128 car with four layers: **Wheels**, **Body**,
 **Windows**, and **Lights**, from bottom to top. The nose points down in the
