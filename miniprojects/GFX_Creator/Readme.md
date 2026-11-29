@@ -36,6 +36,13 @@ drafts in the project, preview a full rotation, and export that rotation as a
 PNG sprite sheet. The keyframe values do not drive the rendered frames yet.
 MCP control is planned but not implemented.
 
+## Manual
+
+The [manual](Manual.md) walks you through the main editor and the Animation
+Editor, and includes a two-part tutorial that draws and animates a car. The
+finished tutorial project is
+[examples/Car_Tutorial.gfx](examples/Car_Tutorial.gfx).
+
 ## Why so many controls?
 
 Is it overengineered for drawing a circle? Absolutely. It started as an
