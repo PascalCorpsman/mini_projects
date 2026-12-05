@@ -1,0 +1,3448 @@
+{
+  "version":11,
+  "imageSize":256,
+  "nextId":337,
+  "activeLayer":3,
+  "nameCounters":
+  {
+    "layer":2,
+    "point":242,
+    "segment":58,
+    "area":1
+  },
+  "layers":
+  [
+    {
+      "name":"Polar Night",
+      "visible":true,
+      "antialiasing":"4x4",
+      "points":
+      [
+        {
+          "id":1,
+          "name":"Point 1",
+          "x":-0.5,
+          "y":-0.5
+        },
+        {
+          "id":2,
+          "name":"Point 2",
+          "x":0.5,
+          "y":-0.5
+        },
+        {
+          "id":3,
+          "name":"Point 3",
+          "x":0.5,
+          "y":0.5
+        },
+        {
+          "id":4,
+          "name":"Point 4",
+          "x":-0.5,
+          "y":0.5
+        },
+        {
+          "id":5,
+          "name":"Point 5",
+          "x":0.12,
+          "y":0.17000000000000001
+        },
+        {
+          "id":6,
+          "name":"Point 6",
+          "x":0.48999999999999999,
+          "y":-0.23999999999999999
+        },
+        {
+          "id":7,
+          "name":"Point 7",
+          "x":-0.37,
+          "y":0.33000000000000002
+        },
+        {
+          "id":8,
+          "name":"Point 8",
+          "x":-0.22,
+          "y":0.40000000000000002
+        },
+        {
+          "id":9,
+          "name":"Point 9",
+          "x":0.029999999999999999,
+          "y":0.39000000000000001
+        },
+        {
+          "id":10,
+          "name":"Point 10",
+          "x":0.35999999999999999,
+          "y":0.38
+        },
+        {
+          "id":11,
+          "name":"Point 11",
+          "x":0.40999999999999998,
+          "y":0.070000000000000007
+        },
+        {
+          "id":12,
+          "name":"Point 12",
+          "x":-0.40000000000000002,
+          "y":0.11
+        },
+        {
+          "id":13,
+          "name":"Point 13",
+          "x":-0.20999999999999999,
+          "y":0.12
+        },
+        {
+          "id":14,
+          "name":"Point 14",
+          "x":0.42999999999999999,
+          "y":-0.080000000000000002
+        },
+        {
+          "id":15,
+          "name":"Point 15",
+          "x":0.19,
+          "y":-0.080000000000000002
+        },
+        {
+          "id":16,
+          "name":"Point 16",
+          "x":-0.089999999999999997,
+          "y":0.28999999999999998
+        },
+        {
+          "id":17,
+          "name":"Point 17",
+          "x":-0.31,
+          "y":0.23000000000000001
+        },
+        {
+          "id":18,
+          "name":"Point 18",
+          "x":0.31,
+          "y":0.23999999999999999
+        },
+        {
+          "id":19,
+          "name":"Point 19",
+          "x":0.27000000000000002,
+          "y":0.41999999999999998
+        },
+        {
+          "id":20,
+          "name":"Point 20",
+          "x":0.059999999999999998,
+          "y":0.070000000000000007
+        },
+        {
+          "id":21,
+          "name":"Point 21",
+          "x":-0.34000000000000002,
+          "y":-0.050000000000000003
+        },
+        {
+          "id":22,
+          "name":"Point 22",
+          "x":0.46999999999999997,
+          "y":0.25
+        },
+        {
+          "id":23,
+          "name":"Point 23",
+          "x":0.029999999999999999,
+          "y":-0.17000000000000001
+        },
+        {
+          "id":24,
+          "name":"Point 24",
+          "x":-0.13,
+          "y":-0.02
+        }
+      ],
+      "segments":
+      [
+        {
+          "id":208,
+          "name":"Segment 1",
+          "kind":"line",
+          "pointA":7,
+          "pointB":7,
+          "strokeWidth":0.01171875,
+          "strokeColor":"#DFEAFFFF"
+        },
+        {
+          "id":209,
+          "name":"Segment 2",
+          "kind":"line",
+          "pointA":8,
+          "pointB":8,
+          "strokeWidth":0.0078125,
+          "strokeColor":"#99C7E4FF"
+        },
+        {
+          "id":210,
+          "name":"Segment 3",
+          "kind":"line",
+          "pointA":9,
+          "pointB":9,
+          "strokeWidth":0.01171875,
+          "strokeColor":"#DFEAFFFF"
+        },
+        {
+          "id":211,
+          "name":"Segment 4",
+          "kind":"line",
+          "pointA":10,
+          "pointB":10,
+          "strokeWidth":0.013671875,
+          "strokeColor":"#DFEAFFFF"
+        },
+        {
+          "id":212,
+          "name":"Segment 5",
+          "kind":"line",
+          "pointA":11,
+          "pointB":11,
+          "strokeWidth":0.01171875,
+          "strokeColor":"#B5D7F2FF"
+        },
+        {
+          "id":213,
+          "name":"Segment 6",
+          "kind":"line",
+          "pointA":12,
+          "pointB":12,
+          "strokeWidth":0.009765625,
+          "strokeColor":"#B5D7F2FF"
+        },
+        {
+          "id":214,
+          "name":"Segment 7",
+          "kind":"line",
+          "pointA":13,
+          "pointB":13,
+          "strokeWidth":0.015625,
+          "strokeColor":"#D5EEFFFF"
+        },
+        {
+          "id":215,
+          "name":"Segment 8",
+          "kind":"line",
+          "pointA":14,
+          "pointB":14,
+          "strokeWidth":0.01171875,
+          "strokeColor":"#DFEAFFFF"
+        },
+        {
+          "id":216,
+          "name":"Segment 9",
+          "kind":"line",
+          "pointA":15,
+          "pointB":15,
+          "strokeWidth":0.0078125,
+          "strokeColor":"#B5D7F2FF"
+        },
+        {
+          "id":217,
+          "name":"Segment 10",
+          "kind":"line",
+          "pointA":16,
+          "pointB":16,
+          "strokeWidth":0.0078125,
+          "strokeColor":"#B5D7F2FF"
+        },
+        {
+          "id":218,
+          "name":"Segment 11",
+          "kind":"line",
+          "pointA":17,
+          "pointB":17,
+          "strokeWidth":0.009765625,
+          "strokeColor":"#B5D7F2FF"
+        },
+        {
+          "id":219,
+          "name":"Segment 12",
+          "kind":"line",
+          "pointA":18,
+          "pointB":18,
+          "strokeWidth":0.009765625,
+          "strokeColor":"#B5D7F2FF"
+        },
+        {
+          "id":220,
+          "name":"Segment 13",
+          "kind":"line",
+          "pointA":19,
+          "pointB":19,
+          "strokeWidth":0.0078125,
+          "strokeColor":"#B5D7F2FF"
+        },
+        {
+          "id":221,
+          "name":"Segment 14",
+          "kind":"line",
+          "pointA":20,
+          "pointB":20,
+          "strokeWidth":0.0078125,
+          "strokeColor":"#B5D7F2FF"
+        },
+        {
+          "id":222,
+          "name":"Segment 15",
+          "kind":"line",
+          "pointA":21,
+          "pointB":21,
+          "strokeWidth":0.01171875,
+          "strokeColor":"#DFEAFFFF"
+        },
+        {
+          "id":223,
+          "name":"Segment 16",
+          "kind":"line",
+          "pointA":22,
+          "pointB":22,
+          "strokeWidth":0.0078125,
+          "strokeColor":"#B5D7F2FF"
+        },
+        {
+          "id":224,
+          "name":"Segment 17",
+          "kind":"line",
+          "pointA":23,
+          "pointB":23,
+          "strokeWidth":0.01171875,
+          "strokeColor":"#B5D7F2FF"
+        },
+        {
+          "id":225,
+          "name":"Segment 18",
+          "kind":"line",
+          "pointA":24,
+          "pointB":24,
+          "strokeWidth":0.0078125,
+          "strokeColor":"#B5D7F2FF"
+        }
+      ],
+      "areas":
+      [
+        {
+          "id":207,
+          "name":"Midwinter sky",
+          "fillColor":"#509BE1A0",
+          "radialFill":
+          {
+            "centerPoint":5,
+            "radiusPoint":6,
+            "stops":
+            [
+              {
+                "percent":0,
+                "color":"#446985FF"
+              },
+              {
+                "percent":49,
+                "color":"#214364FF"
+              },
+              {
+                "percent":100,
+                "color":"#101A37FF"
+              }
+            ]
+          },
+          "boundary":
+          [
+            {
+              "kind":"line",
+              "pointA":1,
+              "pointB":2,
+              "reversed":false
+            },
+            {
+              "kind":"line",
+              "pointA":2,
+              "pointB":3,
+              "reversed":false
+            },
+            {
+              "kind":"line",
+              "pointA":3,
+              "pointB":4,
+              "reversed":false
+            },
+            {
+              "kind":"line",
+              "pointA":4,
+              "pointB":1,
+              "reversed":false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name":"Snowdrifts and Fir",
+      "visible":true,
+      "antialiasing":"4x4",
+      "points":
+      [
+        {
+          "id":25,
+          "name":"Point 25",
+          "x":-0.5,
+          "y":-0.28999999999999998
+        },
+        {
+          "id":26,
+          "name":"Point 26",
+          "x":-0.38,
+          "y":-0.255
+        },
+        {
+          "id":27,
+          "name":"Point 27",
+          "x":-0.25,
+          "y":-0.25
+        },
+        {
+          "id":28,
+          "name":"Point 28",
+          "x":-0.10000000000000001,
+          "y":-0.28999999999999998
+        },
+        {
+          "id":29,
+          "name":"Point 29",
+          "x":0.02,
+          "y":-0.32000000000000001
+        },
+        {
+          "id":30,
+          "name":"Point 30",
+          "x":0.17000000000000001,
+          "y":-0.31
+        },
+        {
+          "id":31,
+          "name":"Point 31",
+          "x":0.33000000000000002,
+          "y":-0.25
+        },
+        {
+          "id":32,
+          "name":"Point 32",
+          "x":0.5,
+          "y":-0.23000000000000001
+        },
+        {
+          "id":33,
+          "name":"Point 33",
+          "x":0.5,
+          "y":-0.5
+        },
+        {
+          "id":34,
+          "name":"Point 34",
+          "x":-0.5,
+          "y":-0.5
+        },
+        {
+          "id":35,
+          "name":"Point 35",
+          "x":-0.5,
+          "y":-0.39000000000000001
+        },
+        {
+          "id":36,
+          "name":"Point 36",
+          "x":-0.34999999999999998,
+          "y":-0.42499999999999999
+        },
+        {
+          "id":37,
+          "name":"Point 37",
+          "x":-0.17999999999999999,
+          "y":-0.42699999999999999
+        },
+        {
+          "id":38,
+          "name":"Point 38",
+          "x":0.02,
+          "y":-0.377
+        },
+        {
+          "id":39,
+          "name":"Point 39",
+          "x":0.20000000000000001,
+          "y":-0.34999999999999998
+        },
+        {
+          "id":40,
+          "name":"Point 40",
+          "x":0.34999999999999998,
+          "y":-0.35999999999999999
+        },
+        {
+          "id":41,
+          "name":"Point 41",
+          "x":0.5,
+          "y":-0.39000000000000001
+        },
+        {
+          "id":42,
+          "name":"Point 42",
+          "x":0.33700000000000002,
+          "y":0.085000000000000006
+        },
+        {
+          "id":43,
+          "name":"Point 43",
+          "x":0.40500000000000003,
+          "y":-0.040000000000000001
+        },
+        {
+          "id":44,
+          "name":"Point 44",
+          "x":0.377,
+          "y":-0.033000000000000002
+        },
+        {
+          "id":45,
+          "name":"Point 45",
+          "x":0.433,
+          "y":-0.13
+        },
+        {
+          "id":46,
+          "name":"Point 46",
+          "x":0.39900000000000002,
+          "y":-0.12
+        },
+        {
+          "id":47,
+          "name":"Point 47",
+          "x":0.46300000000000002,
+          "y":-0.223
+        },
+        {
+          "id":48,
+          "name":"Point 48",
+          "x":0.36499999999999999,
+          "y":-0.20899999999999999
+        },
+        {
+          "id":49,
+          "name":"Point 49",
+          "x":0.36099999999999999,
+          "y":-0.26000000000000001
+        },
+        {
+          "id":50,
+          "name":"Point 50",
+          "x":0.31900000000000001,
+          "y":-0.26200000000000001
+        },
+        {
+          "id":51,
+          "name":"Point 51",
+          "x":0.314,
+          "y":-0.20899999999999999
+        },
+        {
+          "id":52,
+          "name":"Point 52",
+          "x":0.23000000000000001,
+          "y":-0.23000000000000001
+        },
+        {
+          "id":53,
+          "name":"Point 53",
+          "x":0.28399999999999997,
+          "y":-0.124
+        },
+        {
+          "id":54,
+          "name":"Point 54",
+          "x":0.251,
+          "y":-0.13600000000000001
+        },
+        {
+          "id":55,
+          "name":"Point 55",
+          "x":0.307,
+          "y":-0.035000000000000003
+        },
+        {
+          "id":56,
+          "name":"Point 56",
+          "x":0.27900000000000003,
+          "y":-0.051999999999999998
+        },
+        {
+          "id":57,
+          "name":"Point 57",
+          "x":0.29399999999999998,
+          "y":-0.17299999999999999
+        },
+        {
+          "id":58,
+          "name":"Point 58",
+          "x":0.33400000000000002,
+          "y":-0.156
+        },
+        {
+          "id":59,
+          "name":"Point 59",
+          "x":0.38700000000000001,
+          "y":-0.154
+        },
+        {
+          "id":60,
+          "name":"Point 60",
+          "x":0.44,
+          "y":-0.19800000000000001
+        },
+        {
+          "id":61,
+          "name":"Point 61",
+          "x":0.313,
+          "y":-0.092999999999999999
+        },
+        {
+          "id":62,
+          "name":"Point 62",
+          "x":0.35299999999999998,
+          "y":-0.084000000000000005
+        },
+        {
+          "id":63,
+          "name":"Point 63",
+          "x":0.41399999999999998,
+          "y":-0.11
+        },
+        {
+          "id":64,
+          "name":"Point 64",
+          "x":0.33700000000000002,
+          "y":0.099000000000000005
+        },
+        {
+          "id":65,
+          "name":"Point 65",
+          "x":0.34699999999999998,
+          "y":0.075999999999999998
+        },
+        {
+          "id":66,
+          "name":"Point 66",
+          "x":0.373,
+          "y":0.070000000000000007
+        },
+        {
+          "id":67,
+          "name":"Point 67",
+          "x":0.35099999999999998,
+          "y":0.057000000000000002
+        },
+        {
+          "id":68,
+          "name":"Point 68",
+          "x":0.34899999999999998,
+          "y":0.033000000000000002
+        },
+        {
+          "id":69,
+          "name":"Point 69",
+          "x":0.33700000000000002,
+          "y":0.049000000000000002
+        },
+        {
+          "id":70,
+          "name":"Point 70",
+          "x":0.32000000000000001,
+          "y":0.034000000000000002
+        },
+        {
+          "id":71,
+          "name":"Point 71",
+          "x":0.32200000000000001,
+          "y":0.057000000000000002
+        },
+        {
+          "id":72,
+          "name":"Point 72",
+          "x":0.30299999999999999,
+          "y":0.070000000000000007
+        },
+        {
+          "id":73,
+          "name":"Point 73",
+          "x":0.32800000000000001,
+          "y":0.075999999999999998
+        },
+        {
+          "id":74,
+          "name":"Point 74",
+          "x":0.29999999999999999,
+          "y":-0.185
+        },
+        {
+          "id":75,
+          "name":"Point 75",
+          "x":0.30299999999999999,
+          "y":-0.125
+        },
+        {
+          "id":76,
+          "name":"Point 76",
+          "x":0.36199999999999999,
+          "y":-0.12
+        },
+        {
+          "id":77,
+          "name":"Point 77",
+          "x":0.39700000000000002,
+          "y":-0.184
+        },
+        {
+          "id":78,
+          "name":"Point 78",
+          "x":0.34499999999999997,
+          "y":-0.041000000000000002
+        },
+        {
+          "id":79,
+          "name":"Point 79",
+          "x":-0.35999999999999999,
+          "y":-0.38700000000000001
+        },
+        {
+          "id":80,
+          "name":"Point 80",
+          "x":-0.14999999999999999,
+          "y":-0.39500000000000002
+        },
+        {
+          "id":81,
+          "name":"Point 81",
+          "x":0.059999999999999998,
+          "y":-0.42999999999999999
+        },
+        {
+          "id":82,
+          "name":"Point 82",
+          "x":0.33000000000000002,
+          "y":-0.40200000000000002
+        }
+      ],
+      "segments":
+      [
+        {
+          "id":232,
+          "name":"Segment 19",
+          "kind":"line",
+          "pointA":74,
+          "pointB":74,
+          "strokeWidth":0.01953125,
+          "strokeColor":"#FFD485FF"
+        },
+        {
+          "id":233,
+          "name":"Segment 20",
+          "kind":"line",
+          "pointA":75,
+          "pointB":75,
+          "strokeWidth":0.01953125,
+          "strokeColor":"#FF8D91FF"
+        },
+        {
+          "id":234,
+          "name":"Segment 21",
+          "kind":"line",
+          "pointA":76,
+          "pointB":76,
+          "strokeWidth":0.01953125,
+          "strokeColor":"#FFD485FF"
+        },
+        {
+          "id":235,
+          "name":"Segment 22",
+          "kind":"line",
+          "pointA":77,
+          "pointB":77,
+          "strokeWidth":0.01953125,
+          "strokeColor":"#FF8D91FF"
+        },
+        {
+          "id":236,
+          "name":"Segment 23",
+          "kind":"line",
+          "pointA":78,
+          "pointB":78,
+          "strokeWidth":0.015625,
+          "strokeColor":"#FFD485FF"
+        },
+        {
+          "id":237,
+          "name":"Segment 24",
+          "kind":"line",
+          "pointA":79,
+          "pointB":80,
+          "strokeWidth":0.0078125,
+          "strokeColor":"#F4FCFF77"
+        },
+        {
+          "id":238,
+          "name":"Segment 25",
+          "kind":"line",
+          "pointA":81,
+          "pointB":81,
+          "strokeWidth":0.015625,
+          "strokeColor":"#F4FCFFAA"
+        },
+        {
+          "id":239,
+          "name":"Segment 26",
+          "kind":"line",
+          "pointA":82,
+          "pointB":82,
+          "strokeWidth":0.01953125,
+          "strokeColor":"#F4FCFFAA"
+        }
+      ],
+      "areas":
+      [
+        {
+          "id":226,
+          "name":"Snowfield",
+          "fillColor":"#509BE1A0",
+          "linearFill":
+          {
+            "startPoint":31,
+            "endPoint":34,
+            "stops":
+            [
+              {
+                "percent":0,
+                "color":"#CEF1FFFF"
+              },
+              {
+                "percent":100,
+                "color":"#5990B8FF"
+              }
+            ]
+          },
+          "boundary":
+          [
+            {
+              "kind":"line",
+              "pointA":25,
+              "pointB":26,
+              "reversed":false
+            },
+            {
+              "kind":"line",
+              "pointA":26,
+              "pointB":27,
+              "reversed":false
+            },
+            {
+              "kind":"line",
+              "pointA":27,
+              "pointB":28,
+              "reversed":false
+            },
+            {
+              "kind":"line",
+              "pointA":28,
+              "pointB":29,
+              "reversed":false
+            },
+            {
+              "kind":"line",
+              "pointA":29,
+              "pointB":30,
+              "reversed":false
+            },
+            {
+              "kind":"line",
+              "pointA":30,
+              "pointB":31,
+              "reversed":false
+            },
+            {
+              "kind":"line",
+              "pointA":31,
+              "pointB":32,
+              "reversed":false
+            },
+            {
+              "kind":"line",
+              "pointA":32,
+              "pointB":33,
+              "reversed":false
+            },
+            {
+              "kind":"line",
+              "pointA":33,
+              "pointB":34,
+              "reversed":false
+            },
+            {
+              "kind":"line",
+              "pointA":34,
+              "pointB":25,
+              "reversed":false
+            }
+          ]
+        },
+        {
+          "id":227,
+          "name":"Foreground drift",
+          "fillColor":"#509BE1A0",
+          "linearFill":
+          {
+            "startPoint":40,
+            "endPoint":33,
+            "stops":
+            [
+              {
+                "percent":0,
+                "color":"#A5CFE6FF"
+              },
+              {
+                "percent":100,
+                "color":"#EAF8FFFF"
+              }
+            ]
+          },
+          "boundary":
+          [
+            {
+              "kind":"line",
+              "pointA":35,
+              "pointB":36,
+              "reversed":false
+            },
+            {
+              "kind":"line",
+              "pointA":36,
+              "pointB":37,
+              "reversed":false
+            },
+            {
+              "kind":"line",
+              "pointA":37,
+              "pointB":38,
+              "reversed":false
+            },
+            {
+              "kind":"line",
+              "pointA":38,
+              "pointB":39,
+              "reversed":false
+            },
+            {
+              "kind":"line",
+              "pointA":39,
+              "pointB":40,
+              "reversed":false
+            },
+            {
+              "kind":"line",
+              "pointA":40,
+              "pointB":41,
+              "reversed":false
+            },
+            {
+              "kind":"line",
+              "pointA":41,
+              "pointB":33,
+              "reversed":false
+            },
+            {
+              "kind":"line",
+              "pointA":33,
+              "pointB":34,
+              "reversed":false
+            },
+            {
+              "kind":"line",
+              "pointA":34,
+              "pointB":35,
+              "reversed":false
+            }
+          ]
+        },
+        {
+          "id":228,
+          "name":"Christmas fir",
+          "fillColor":"#509BE1A0",
+          "linearFill":
+          {
+            "startPoint":42,
+            "endPoint":51,
+            "stops":
+            [
+              {
+                "percent":0,
+                "color":"#52C5A3FF"
+              },
+              {
+                "percent":55,
+                "color":"#247F7AFF"
+              },
+              {
+                "percent":100,
+                "color":"#174E63FF"
+              }
+            ]
+          },
+          "boundary":
+          [
+            {
+              "kind":"line",
+              "pointA":42,
+              "pointB":43,
+              "reversed":false
+            },
+            {
+              "kind":"line",
+              "pointA":43,
+              "pointB":44,
+              "reversed":false
+            },
+            {
+              "kind":"line",
+              "pointA":44,
+              "pointB":45,
+              "reversed":false
+            },
+            {
+              "kind":"line",
+              "pointA":45,
+              "pointB":46,
+              "reversed":false
+            },
+            {
+              "kind":"line",
+              "pointA":46,
+              "pointB":47,
+              "reversed":false
+            },
+            {
+              "kind":"line",
+              "pointA":47,
+              "pointB":48,
+              "reversed":false
+            },
+            {
+              "kind":"line",
+              "pointA":48,
+              "pointB":49,
+              "reversed":false
+            },
+            {
+              "kind":"line",
+              "pointA":49,
+              "pointB":50,
+              "reversed":false
+            },
+            {
+              "kind":"line",
+              "pointA":50,
+              "pointB":51,
+              "reversed":false
+            },
+            {
+              "kind":"line",
+              "pointA":51,
+              "pointB":52,
+              "reversed":false
+            },
+            {
+              "kind":"line",
+              "pointA":52,
+              "pointB":53,
+              "reversed":false
+            },
+            {
+              "kind":"line",
+              "pointA":53,
+              "pointB":54,
+              "reversed":false
+            },
+            {
+              "kind":"line",
+              "pointA":54,
+              "pointB":55,
+              "reversed":false
+            },
+            {
+              "kind":"line",
+              "pointA":55,
+              "pointB":56,
+              "reversed":false
+            },
+            {
+              "kind":"line",
+              "pointA":56,
+              "pointB":42,
+              "reversed":false
+            }
+          ]
+        },
+        {
+          "id":229,
+          "name":"Lower branch snow",
+          "fillColor":"#9AD8D4FF",
+          "boundary":
+          [
+            {
+              "kind":"line",
+              "pointA":53,
+              "pointB":57,
+              "reversed":false
+            },
+            {
+              "kind":"line",
+              "pointA":57,
+              "pointB":58,
+              "reversed":false
+            },
+            {
+              "kind":"line",
+              "pointA":58,
+              "pointB":59,
+              "reversed":false
+            },
+            {
+              "kind":"line",
+              "pointA":59,
+              "pointB":60,
+              "reversed":false
+            },
+            {
+              "kind":"line",
+              "pointA":60,
+              "pointB":47,
+              "reversed":false
+            },
+            {
+              "kind":"line",
+              "pointA":47,
+              "pointB":48,
+              "reversed":false
+            },
+            {
+              "kind":"line",
+              "pointA":48,
+              "pointB":52,
+              "reversed":false
+            },
+            {
+              "kind":"line",
+              "pointA":52,
+              "pointB":53,
+              "reversed":false
+            }
+          ]
+        },
+        {
+          "id":230,
+          "name":"Middle branch snow",
+          "fillColor":"#B2E9E0FF",
+          "boundary":
+          [
+            {
+              "kind":"line",
+              "pointA":53,
+              "pointB":61,
+              "reversed":false
+            },
+            {
+              "kind":"line",
+              "pointA":61,
+              "pointB":62,
+              "reversed":false
+            },
+            {
+              "kind":"line",
+              "pointA":62,
+              "pointB":63,
+              "reversed":false
+            },
+            {
+              "kind":"line",
+              "pointA":63,
+              "pointB":45,
+              "reversed":false
+            },
+            {
+              "kind":"line",
+              "pointA":45,
+              "pointB":53,
+              "reversed":false
+            }
+          ]
+        },
+        {
+          "id":231,
+          "name":"Fir topper",
+          "fillColor":"#509BE1A0",
+          "edgeFill":
+          {
+            "width":0.015625,
+            "stops":
+            [
+              {
+                "percent":0,
+                "color":"#E79D44FF"
+              },
+              {
+                "percent":100,
+                "color":"#FFF3B3FF"
+              }
+            ]
+          },
+          "boundary":
+          [
+            {
+              "kind":"line",
+              "pointA":64,
+              "pointB":65,
+              "reversed":false
+            },
+            {
+              "kind":"line",
+              "pointA":65,
+              "pointB":66,
+              "reversed":false
+            },
+            {
+              "kind":"line",
+              "pointA":66,
+              "pointB":67,
+              "reversed":false
+            },
+            {
+              "kind":"line",
+              "pointA":67,
+              "pointB":68,
+              "reversed":false
+            },
+            {
+              "kind":"line",
+              "pointA":68,
+              "pointB":69,
+              "reversed":false
+            },
+            {
+              "kind":"line",
+              "pointA":69,
+              "pointB":70,
+              "reversed":false
+            },
+            {
+              "kind":"line",
+              "pointA":70,
+              "pointB":71,
+              "reversed":false
+            },
+            {
+              "kind":"line",
+              "pointA":71,
+              "pointB":72,
+              "reversed":false
+            },
+            {
+              "kind":"line",
+              "pointA":72,
+              "pointB":73,
+              "reversed":false
+            },
+            {
+              "kind":"line",
+              "pointA":73,
+              "pointB":64,
+              "reversed":false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name":"Snowman",
+      "visible":true,
+      "antialiasing":"4x4",
+      "points":
+      [
+        {
+          "id":83,
+          "name":"Point 83",
+          "x":-0.34499999999999997,
+          "y":-0.315
+        },
+        {
+          "id":84,
+          "name":"Point 84",
+          "x":-0.27100000000000002,
+          "y":-0.315
+        },
+        {
+          "id":85,
+          "name":"Point 85",
+          "x":-0.33800000000000002,
+          "y":-0.214
+        },
+        {
+          "id":86,
+          "name":"Point 86",
+          "x":-0.28299999999999997,
+          "y":-0.214
+        },
+        {
+          "id":87,
+          "name":"Point 87",
+          "x":-0.36699999999999999,
+          "y":-0.186
+        },
+        {
+          "id":88,
+          "name":"Point 88",
+          "x":-0.26900000000000002,
+          "y":-0.21199999999999999
+        },
+        {
+          "id":89,
+          "name":"Point 89",
+          "x":-0.27800000000000002,
+          "y":-0.23300000000000001
+        },
+        {
+          "id":90,
+          "name":"Point 90",
+          "x":-0.36899999999999999,
+          "y":-0.21099999999999999
+        },
+        {
+          "id":91,
+          "name":"Point 91",
+          "x":-0.29499999999999998,
+          "y":-0.21299999999999999
+        },
+        {
+          "id":92,
+          "name":"Point 92",
+          "x":-0.27100000000000002,
+          "y":-0.223
+        },
+        {
+          "id":93,
+          "name":"Point 93",
+          "x":-0.251,
+          "y":-0.28199999999999997
+        },
+        {
+          "id":94,
+          "name":"Point 94",
+          "x":-0.27800000000000002,
+          "y":-0.27700000000000002
+        },
+        {
+          "id":95,
+          "name":"Point 95",
+          "x":-0.38900000000000001,
+          "y":-0.17899999999999999
+        },
+        {
+          "id":96,
+          "name":"Point 96",
+          "x":-0.28299999999999997,
+          "y":-0.154
+        },
+        {
+          "id":97,
+          "name":"Point 97",
+          "x":-0.372,
+          "y":-0.17199999999999999
+        },
+        {
+          "id":98,
+          "name":"Point 98",
+          "x":-0.371,
+          "y":-0.11600000000000001
+        },
+        {
+          "id":99,
+          "name":"Point 99",
+          "x":-0.318,
+          "y":-0.104
+        },
+        {
+          "id":100,
+          "name":"Point 100",
+          "x":-0.30099999999999999,
+          "y":-0.156
+        },
+        {
+          "id":101,
+          "name":"Point 101",
+          "x":-0.371,
+          "y":-0.154
+        },
+        {
+          "id":102,
+          "name":"Point 102",
+          "x":-0.30599999999999999,
+          "y":-0.13800000000000001
+        },
+        {
+          "id":103,
+          "name":"Point 103",
+          "x":-0.34899999999999998,
+          "y":-0.20100000000000001
+        },
+        {
+          "id":104,
+          "name":"Point 104",
+          "x":-0.317,
+          "y":-0.192
+        },
+        {
+          "id":105,
+          "name":"Point 105",
+          "x":-0.32800000000000001,
+          "y":-0.20699999999999999
+        },
+        {
+          "id":106,
+          "name":"Point 106",
+          "x":-0.28899999999999998,
+          "y":-0.21299999999999999
+        },
+        {
+          "id":107,
+          "name":"Point 107",
+          "x":-0.32500000000000001,
+          "y":-0.224
+        },
+        {
+          "id":108,
+          "name":"Point 108",
+          "x":-0.34300000000000003,
+          "y":-0.26300000000000001
+        },
+        {
+          "id":109,
+          "name":"Point 109",
+          "x":-0.34399999999999997,
+          "y":-0.29599999999999999
+        },
+        {
+          "id":110,
+          "name":"Point 110",
+          "x":-0.34599999999999997,
+          "y":-0.33400000000000002
+        },
+        {
+          "id":111,
+          "name":"Point 111",
+          "x":-0.39200000000000002,
+          "y":-0.27500000000000002
+        },
+        {
+          "id":112,
+          "name":"Point 112",
+          "x":-0.443,
+          "y":-0.224
+        },
+        {
+          "id":113,
+          "name":"Point 113",
+          "x":-0.46000000000000002,
+          "y":-0.218
+        },
+        {
+          "id":114,
+          "name":"Point 114",
+          "x":-0.44800000000000001,
+          "y":-0.20100000000000001
+        },
+        {
+          "id":115,
+          "name":"Point 115",
+          "x":-0.374,
+          "y":-0.29199999999999998
+        },
+        {
+          "id":116,
+          "name":"Point 116",
+          "x":-0.29799999999999999,
+          "y":-0.247
+        }
+      ],
+      "segments":
+      [
+        {
+          "id":240,
+          "name":"Twig arm",
+          "kind":"line",
+          "pointA":111,
+          "pointB":112,
+          "strokeWidth":0.01171875,
+          "strokeColor":"#704A4DFF"
+        },
+        {
+          "id":241,
+          "name":"Segment 27",
+          "kind":"line",
+          "pointA":112,
+          "pointB":113,
+          "strokeWidth":0.0078125,
+          "strokeColor":"#704A4DFF"
+        },
+        {
+          "id":242,
+          "name":"Segment 28",
+          "kind":"line",
+          "pointA":112,
+          "pointB":114,
+          "strokeWidth":0.0078125,
+          "strokeColor":"#704A4DFF"
+        },
+        {
+          "id":243,
+          "name":"Snow body",
+          "kind":"circle",
+          "pointA":83,
+          "pointB":84,
+          "strokeWidth":0.0054687499999999997,
+          "strokeColor":"#488AB7FF",
+          "fillColor":"#00000000",
+          "radialFill":
+          {
+            "centerPoint":115,
+            "radiusPoint":84,
+            "stops":
+            [
+              {
+                "percent":0,
+                "color":"#FFFFFFFF"
+              },
+              {
+                "percent":55,
+                "color":"#E1F6FFFF"
+              },
+              {
+                "percent":100,
+                "color":"#7CB6D7FF"
+              }
+            ]
+          }
+        },
+        {
+          "id":244,
+          "name":"Snow head",
+          "kind":"circle",
+          "pointA":85,
+          "pointB":86,
+          "strokeWidth":0.0054687499999999997,
+          "strokeColor":"#488AB7FF",
+          "fillColor":"#00000000",
+          "radialFill":
+          {
+            "centerPoint":103,
+            "radiusPoint":86,
+            "stops":
+            [
+              {
+                "percent":0,
+                "color":"#FFFFFFFF"
+              },
+              {
+                "percent":55,
+                "color":"#E1F6FFFF"
+              },
+              {
+                "percent":100,
+                "color":"#89C1DCFF"
+              }
+            ]
+          }
+        },
+        {
+          "id":245,
+          "name":"Segment 29",
+          "kind":"line",
+          "pointA":103,
+          "pointB":103,
+          "strokeWidth":0.012890624999999999,
+          "strokeColor":"#253656FF"
+        },
+        {
+          "id":246,
+          "name":"Segment 30",
+          "kind":"line",
+          "pointA":104,
+          "pointB":104,
+          "strokeWidth":0.012890624999999999,
+          "strokeColor":"#253656FF"
+        },
+        {
+          "id":247,
+          "name":"Segment 31",
+          "kind":"line",
+          "pointA":108,
+          "pointB":108,
+          "strokeWidth":0.01328125,
+          "strokeColor":"#366185FF"
+        },
+        {
+          "id":248,
+          "name":"Segment 32",
+          "kind":"line",
+          "pointA":109,
+          "pointB":109,
+          "strokeWidth":0.014843749999999999,
+          "strokeColor":"#366185FF"
+        },
+        {
+          "id":249,
+          "name":"Segment 33",
+          "kind":"line",
+          "pointA":110,
+          "pointB":110,
+          "strokeWidth":0.016406250000000001,
+          "strokeColor":"#366185FF"
+        },
+        {
+          "id":250,
+          "name":"Hat brim",
+          "kind":"line",
+          "pointA":95,
+          "pointB":96,
+          "strokeWidth":0.015625,
+          "strokeColor":"#292744FF"
+        },
+        {
+          "id":251,
+          "name":"Hat band",
+          "kind":"line",
+          "pointA":101,
+          "pointB":102,
+          "strokeWidth":0.013671875,
+          "strokeColor":"#CB4763FF"
+        }
+      ],
+      "areas":
+      [
+        {
+          "id":252,
+          "name":"Wool scarf",
+          "fillColor":"#509BE1A0",
+          "linearFill":
+          {
+            "startPoint":87,
+            "endPoint":89,
+            "stops":
+            [
+              {
+                "percent":0,
+                "color":"#FF7282FF"
+              },
+              {
+                "percent":100,
+                "color":"#B42654FF"
+              }
+            ]
+          },
+          "boundary":
+          [
+            {
+              "kind":"line",
+              "pointA":87,
+              "pointB":88,
+              "reversed":false
+            },
+            {
+              "kind":"line",
+              "pointA":88,
+              "pointB":89,
+              "reversed":false
+            },
+            {
+              "kind":"line",
+              "pointA":89,
+              "pointB":90,
+              "reversed":false
+            },
+            {
+              "kind":"line",
+              "pointA":90,
+              "pointB":87,
+              "reversed":false
+            }
+          ]
+        },
+        {
+          "id":253,
+          "name":"Scarf tail",
+          "fillColor":"#D74A66FF",
+          "boundary":
+          [
+            {
+              "kind":"line",
+              "pointA":91,
+              "pointB":92,
+              "reversed":false
+            },
+            {
+              "kind":"line",
+              "pointA":92,
+              "pointB":93,
+              "reversed":false
+            },
+            {
+              "kind":"line",
+              "pointA":93,
+              "pointB":94,
+              "reversed":false
+            },
+            {
+              "kind":"line",
+              "pointA":94,
+              "pointB":91,
+              "reversed":false
+            }
+          ]
+        },
+        {
+          "id":254,
+          "name":"Top hat",
+          "fillColor":"#509BE1A0",
+          "linearFill":
+          {
+            "startPoint":98,
+            "endPoint":100,
+            "stops":
+            [
+              {
+                "percent":0,
+                "color":"#515275FF"
+              },
+              {
+                "percent":100,
+                "color":"#252442FF"
+              }
+            ]
+          },
+          "boundary":
+          [
+            {
+              "kind":"line",
+              "pointA":97,
+              "pointB":98,
+              "reversed":false
+            },
+            {
+              "kind":"line",
+              "pointA":98,
+              "pointB":99,
+              "reversed":false
+            },
+            {
+              "kind":"line",
+              "pointA":99,
+              "pointB":100,
+              "reversed":false
+            },
+            {
+              "kind":"line",
+              "pointA":100,
+              "pointB":97,
+              "reversed":false
+            }
+          ]
+        },
+        {
+          "id":255,
+          "name":"Carrot nose",
+          "fillColor":"#FFAE62FF",
+          "boundary":
+          [
+            {
+              "kind":"line",
+              "pointA":105,
+              "pointB":106,
+              "reversed":false
+            },
+            {
+              "kind":"line",
+              "pointA":106,
+              "pointB":107,
+              "reversed":false
+            },
+            {
+              "kind":"line",
+              "pointA":107,
+              "pointB":105,
+              "reversed":false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name":"Carrot and Gifts",
+      "visible":true,
+      "antialiasing":"4x4",
+      "points":
+      [
+        {
+          "id":289,
+          "name":"Point 207",
+          "x":-0.32800000000000001,
+          "y":-0.20699999999999999
+        },
+        {
+          "id":290,
+          "name":"Point 208",
+          "x":-0.28399999999999997,
+          "y":-0.214
+        },
+        {
+          "id":291,
+          "name":"Point 209",
+          "x":-0.32600000000000001,
+          "y":-0.224
+        },
+        {
+          "id":292,
+          "name":"Point 210",
+          "x":-0.38100000000000001,
+          "y":-0.245
+        },
+        {
+          "id":293,
+          "name":"Point 211",
+          "x":-0.35399999999999998,
+          "y":-0.25800000000000001
+        },
+        {
+          "id":294,
+          "name":"Point 212",
+          "x":-0.30599999999999999,
+          "y":-0.25700000000000001
+        },
+        {
+          "id":295,
+          "name":"Point 213",
+          "x":-0.28599999999999998,
+          "y":-0.24099999999999999
+        },
+        {
+          "id":296,
+          "name":"Point 214",
+          "x":-0.28399999999999997,
+          "y":-0.26000000000000001
+        },
+        {
+          "id":297,
+          "name":"Point 215",
+          "x":-0.30499999999999999,
+          "y":-0.27500000000000002
+        },
+        {
+          "id":298,
+          "name":"Point 216",
+          "x":-0.34899999999999998,
+          "y":-0.27600000000000002
+        },
+        {
+          "id":299,
+          "name":"Point 217",
+          "x":-0.38100000000000001,
+          "y":-0.25900000000000001
+        },
+        {
+          "id":300,
+          "name":"Point 218",
+          "x":-0.29699999999999999,
+          "y":-0.26200000000000001
+        },
+        {
+          "id":301,
+          "name":"Point 219",
+          "x":-0.27600000000000002,
+          "y":-0.25800000000000001
+        },
+        {
+          "id":302,
+          "name":"Point 220",
+          "x":-0.26000000000000001,
+          "y":-0.30599999999999999
+        },
+        {
+          "id":303,
+          "name":"Point 221",
+          "x":-0.29099999999999998,
+          "y":-0.312
+        },
+        {
+          "id":304,
+          "name":"Point 222",
+          "x":0.25,
+          "y":-0.28199999999999997
+        },
+        {
+          "id":305,
+          "name":"Point 223",
+          "x":0.33100000000000002,
+          "y":-0.28199999999999997
+        },
+        {
+          "id":306,
+          "name":"Point 224",
+          "x":0.33100000000000002,
+          "y":-0.23300000000000001
+        },
+        {
+          "id":307,
+          "name":"Point 225",
+          "x":0.25,
+          "y":-0.23300000000000001
+        },
+        {
+          "id":308,
+          "name":"Point 226",
+          "x":0.28999999999999998,
+          "y":-0.27900000000000003
+        },
+        {
+          "id":309,
+          "name":"Point 227",
+          "x":0.28999999999999998,
+          "y":-0.23100000000000001
+        },
+        {
+          "id":310,
+          "name":"Point 228",
+          "x":0.27000000000000002,
+          "y":-0.21299999999999999
+        },
+        {
+          "id":311,
+          "name":"Point 229",
+          "x":0.311,
+          "y":-0.21299999999999999
+        },
+        {
+          "id":312,
+          "name":"Point 230",
+          "x":0.32100000000000001,
+          "y":-0.30099999999999999
+        },
+        {
+          "id":313,
+          "name":"Point 231",
+          "x":0.39000000000000001,
+          "y":-0.29799999999999999
+        },
+        {
+          "id":314,
+          "name":"Point 232",
+          "x":0.38700000000000001,
+          "y":-0.249
+        },
+        {
+          "id":315,
+          "name":"Point 233",
+          "x":0.31900000000000001,
+          "y":-0.252
+        },
+        {
+          "id":316,
+          "name":"Point 234",
+          "x":0.35399999999999998,
+          "y":-0.29599999999999999
+        },
+        {
+          "id":317,
+          "name":"Point 235",
+          "x":0.35199999999999998,
+          "y":-0.249
+        },
+        {
+          "id":318,
+          "name":"Point 236",
+          "x":0.33600000000000002,
+          "y":-0.23400000000000001
+        },
+        {
+          "id":319,
+          "name":"Point 237",
+          "x":0.36799999999999999,
+          "y":-0.23000000000000001
+        },
+        {
+          "id":320,
+          "name":"Point 238",
+          "x":0.254,
+          "y":-0.245
+        },
+        {
+          "id":321,
+          "name":"Point 239",
+          "x":0.32600000000000001,
+          "y":-0.245
+        },
+        {
+          "id":322,
+          "name":"Point 240",
+          "x":0.32200000000000001,
+          "y":-0.26300000000000001
+        },
+        {
+          "id":323,
+          "name":"Point 241",
+          "x":0.38400000000000001,
+          "y":-0.26000000000000001
+        }
+      ],
+      "segments":
+      [
+        {
+          "id":329,
+          "name":"Segment 50",
+          "kind":"line",
+          "pointA":308,
+          "pointB":309,
+          "strokeWidth":0.010546875000000001,
+          "strokeColor":"#FFD18FFF"
+        },
+        {
+          "id":330,
+          "name":"Segment 51",
+          "kind":"line",
+          "pointA":320,
+          "pointB":321,
+          "strokeWidth":0.0078125,
+          "strokeColor":"#FFD18FFF"
+        },
+        {
+          "id":331,
+          "name":"Segment 52",
+          "kind":"line",
+          "pointA":309,
+          "pointB":310,
+          "strokeWidth":0.0078125,
+          "strokeColor":"#FFD18FFF"
+        },
+        {
+          "id":332,
+          "name":"Segment 53",
+          "kind":"line",
+          "pointA":309,
+          "pointB":311,
+          "strokeWidth":0.0078125,
+          "strokeColor":"#FFD18FFF"
+        },
+        {
+          "id":333,
+          "name":"Segment 54",
+          "kind":"line",
+          "pointA":316,
+          "pointB":317,
+          "strokeWidth":0.010546875000000001,
+          "strokeColor":"#FFE6ADFF"
+        },
+        {
+          "id":334,
+          "name":"Segment 55",
+          "kind":"line",
+          "pointA":322,
+          "pointB":323,
+          "strokeWidth":0.0078125,
+          "strokeColor":"#FFE6ADFF"
+        },
+        {
+          "id":335,
+          "name":"Segment 56",
+          "kind":"line",
+          "pointA":317,
+          "pointB":318,
+          "strokeWidth":0.0070312500000000002,
+          "strokeColor":"#FFE6ADFF"
+        },
+        {
+          "id":336,
+          "name":"Segment 57",
+          "kind":"line",
+          "pointA":317,
+          "pointB":319,
+          "strokeWidth":0.0070312500000000002,
+          "strokeColor":"#FFE6ADFF"
+        }
+      ],
+      "areas":
+      [
+        {
+          "id":324,
+          "name":"Carrot in front",
+          "fillColor":"#509BE1A0",
+          "linearFill":
+          {
+            "startPoint":289,
+            "endPoint":291,
+            "stops":
+            [
+              {
+                "percent":0,
+                "color":"#FFB766FF"
+              },
+              {
+                "percent":100,
+                "color":"#DB643CFF"
+              }
+            ]
+          },
+          "boundary":
+          [
+            {
+              "kind":"line",
+              "pointA":289,
+              "pointB":290,
+              "reversed":false
+            },
+            {
+              "kind":"line",
+              "pointA":290,
+              "pointB":291,
+              "reversed":false
+            },
+            {
+              "kind":"line",
+              "pointA":291,
+              "pointB":289,
+              "reversed":false
+            }
+          ]
+        },
+        {
+          "id":325,
+          "name":"Knitted scarf",
+          "fillColor":"#509BE1A0",
+          "linearFill":
+          {
+            "startPoint":292,
+            "endPoint":298,
+            "stops":
+            [
+              {
+                "percent":0,
+                "color":"#F4677BFF"
+              },
+              {
+                "percent":100,
+                "color":"#A9315BFF"
+              }
+            ]
+          },
+          "boundary":
+          [
+            {
+              "kind":"line",
+              "pointA":292,
+              "pointB":293,
+              "reversed":false
+            },
+            {
+              "kind":"line",
+              "pointA":293,
+              "pointB":294,
+              "reversed":false
+            },
+            {
+              "kind":"line",
+              "pointA":294,
+              "pointB":295,
+              "reversed":false
+            },
+            {
+              "kind":"line",
+              "pointA":295,
+              "pointB":296,
+              "reversed":false
+            },
+            {
+              "kind":"line",
+              "pointA":296,
+              "pointB":297,
+              "reversed":false
+            },
+            {
+              "kind":"line",
+              "pointA":297,
+              "pointB":298,
+              "reversed":false
+            },
+            {
+              "kind":"line",
+              "pointA":298,
+              "pointB":299,
+              "reversed":false
+            },
+            {
+              "kind":"line",
+              "pointA":299,
+              "pointB":292,
+              "reversed":false
+            }
+          ]
+        },
+        {
+          "id":326,
+          "name":"Scarf fringe",
+          "fillColor":"#C64264FF",
+          "boundary":
+          [
+            {
+              "kind":"line",
+              "pointA":300,
+              "pointB":301,
+              "reversed":false
+            },
+            {
+              "kind":"line",
+              "pointA":301,
+              "pointB":302,
+              "reversed":false
+            },
+            {
+              "kind":"line",
+              "pointA":302,
+              "pointB":303,
+              "reversed":false
+            },
+            {
+              "kind":"line",
+              "pointA":303,
+              "pointB":300,
+              "reversed":false
+            }
+          ]
+        },
+        {
+          "id":327,
+          "name":"Cranberry parcel",
+          "fillColor":"#509BE1A0",
+          "linearFill":
+          {
+            "startPoint":307,
+            "endPoint":305,
+            "stops":
+            [
+              {
+                "percent":0,
+                "color":"#E76377FF"
+              },
+              {
+                "percent":100,
+                "color":"#9E345BFF"
+              }
+            ]
+          },
+          "boundary":
+          [
+            {
+              "kind":"line",
+              "pointA":304,
+              "pointB":305,
+              "reversed":false
+            },
+            {
+              "kind":"line",
+              "pointA":305,
+              "pointB":306,
+              "reversed":false
+            },
+            {
+              "kind":"line",
+              "pointA":306,
+              "pointB":307,
+              "reversed":false
+            },
+            {
+              "kind":"line",
+              "pointA":307,
+              "pointB":304,
+              "reversed":false
+            }
+          ]
+        },
+        {
+          "id":328,
+          "name":"Mint parcel",
+          "fillColor":"#509BE1A0",
+          "linearFill":
+          {
+            "startPoint":315,
+            "endPoint":313,
+            "stops":
+            [
+              {
+                "percent":0,
+                "color":"#50BCACFF"
+              },
+              {
+                "percent":100,
+                "color":"#23717EFF"
+              }
+            ]
+          },
+          "boundary":
+          [
+            {
+              "kind":"line",
+              "pointA":312,
+              "pointB":313,
+              "reversed":false
+            },
+            {
+              "kind":"line",
+              "pointA":313,
+              "pointB":314,
+              "reversed":false
+            },
+            {
+              "kind":"line",
+              "pointA":314,
+              "pointB":315,
+              "reversed":false
+            },
+            {
+              "kind":"line",
+              "pointA":315,
+              "pointB":312,
+              "reversed":false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name":"Candy Cane",
+      "visible":true,
+      "antialiasing":"4x4",
+      "points":
+      [
+        {
+          "id":117,
+          "name":"Point 117",
+          "x":-0.17999999999999999,
+          "y":-0.35999999999999999
+        },
+        {
+          "id":118,
+          "name":"Point 118",
+          "x":0.051999999999999998,
+          "y":0.13400000000000001
+        },
+        {
+          "id":119,
+          "name":"Point 119",
+          "x":-0.105,
+          "y":0.192
+        },
+        {
+          "id":120,
+          "name":"Point 120",
+          "x":-0.070000000000000007,
+          "y":0.33800000000000002
+        },
+        {
+          "id":121,
+          "name":"Point 121",
+          "x":0.129,
+          "y":0.28399999999999997
+        },
+        {
+          "id":122,
+          "name":"Point 122",
+          "x":-0.16,
+          "y":-0.317
+        },
+        {
+          "id":123,
+          "name":"Point 123",
+          "x":-0.14199999999999999,
+          "y":-0.27900000000000003
+        },
+        {
+          "id":124,
+          "name":"Point 124",
+          "x":-0.121,
+          "y":-0.23400000000000001
+        },
+        {
+          "id":125,
+          "name":"Point 125",
+          "x":-0.10299999999999999,
+          "y":-0.19600000000000001
+        },
+        {
+          "id":126,
+          "name":"Point 126",
+          "x":-0.082000000000000003,
+          "y":-0.151
+        },
+        {
+          "id":127,
+          "name":"Point 127",
+          "x":-0.064000000000000001,
+          "y":-0.113
+        },
+        {
+          "id":128,
+          "name":"Point 128",
+          "x":-0.042999999999999997,
+          "y":-0.069000000000000006
+        },
+        {
+          "id":129,
+          "name":"Point 129",
+          "x":-0.025000000000000001,
+          "y":-0.029999999999999999
+        },
+        {
+          "id":130,
+          "name":"Point 130",
+          "x":-0.0040000000000000001,
+          "y":0.014
+        },
+        {
+          "id":131,
+          "name":"Point 131",
+          "x":0.014,
+          "y":0.052999999999999999
+        },
+        {
+          "id":132,
+          "name":"Point 132",
+          "x":0.035000000000000003,
+          "y":0.097000000000000003
+        },
+        {
+          "id":133,
+          "name":"Point 133",
+          "x":0.049000000000000002,
+          "y":0.127
+        },
+        {
+          "id":134,
+          "name":"Point 134",
+          "x":0.070999999999999994,
+          "y":0.188
+        },
+        {
+          "id":135,
+          "name":"Point 135",
+          "x":0.070000000000000007,
+          "y":0.22600000000000001
+        },
+        {
+          "id":136,
+          "name":"Point 136",
+          "x":0.053999999999999999,
+          "y":0.218
+        },
+        {
+          "id":137,
+          "name":"Point 137",
+          "x":0.12,
+          "y":0.20200000000000001
+        },
+        {
+          "id":138,
+          "name":"Point 138",
+          "x":0.070999999999999994,
+          "y":0.16300000000000001
+        },
+        {
+          "id":139,
+          "name":"Point 139",
+          "x":0.10299999999999999,
+          "y":0.16900000000000001
+        },
+        {
+          "id":140,
+          "name":"Point 140",
+          "x":-0.19400000000000001,
+          "y":-0.33800000000000002
+        },
+        {
+          "id":141,
+          "name":"Point 141",
+          "x":-0.17299999999999999,
+          "y":-0.28999999999999998
+        },
+        {
+          "id":142,
+          "name":"Point 142",
+          "x":-0.161,
+          "y":-0.26500000000000001
+        },
+        {
+          "id":143,
+          "name":"Point 143",
+          "x":0.0040000000000000001,
+          "y":0.26400000000000001
+        },
+        {
+          "id":144,
+          "name":"Point 144",
+          "x":0.041000000000000002,
+          "y":0.26900000000000002
+        },
+        {
+          "id":145,
+          "name":"Point 145",
+          "x":0.066000000000000003,
+          "y":0.252
+        },
+        {
+          "id":146,
+          "name":"Point 146",
+          "x":-0.074999999999999997,
+          "y":0.246
+        },
+        {
+          "id":147,
+          "name":"Point 147",
+          "x":-0.090999999999999998,
+          "y":0.22500000000000001
+        },
+        {
+          "id":148,
+          "name":"Point 148",
+          "x":-0.086999999999999994,
+          "y":0.23799999999999999
+        }
+      ],
+      "segments":
+      [
+        {
+          "id":256,
+          "name":"Shaft outline",
+          "kind":"line",
+          "pointA":117,
+          "pointB":118,
+          "strokeWidth":0.08984375,
+          "strokeColor":"#60233FFF"
+        },
+        {
+          "id":257,
+          "name":"Hook outline",
+          "kind":"bezier",
+          "pointA":118,
+          "pointB":119,
+          "controlPoint":121,
+          "controlPoint2":120,
+          "strokeWidth":0.08984375,
+          "strokeColor":"#60233FFF"
+        },
+        {
+          "id":258,
+          "name":"Sugar shaft",
+          "kind":"line",
+          "pointA":117,
+          "pointB":118,
+          "strokeWidth":0.07421875,
+          "strokeColor":"#234B78FF",
+          "strokeGradient":
+          [
+            {
+              "percent":0,
+              "color":"#E7B6B8FF"
+            },
+            {
+              "percent":38,
+              "color":"#FFF4DCFF"
+            },
+            {
+              "percent":100,
+              "color":"#FFF7E8FF"
+            }
+          ]
+        },
+        {
+          "id":259,
+          "name":"Sugar hook",
+          "kind":"bezier",
+          "pointA":118,
+          "pointB":119,
+          "controlPoint":121,
+          "controlPoint2":120,
+          "strokeWidth":0.07421875,
+          "strokeColor":"#FFF7E8FF"
+        },
+        {
+          "id":260,
+          "name":"Segment 34",
+          "kind":"line",
+          "pointA":122,
+          "pointB":123,
+          "strokeWidth":0.07421875,
+          "strokeColor":"#D84662FF",
+          "startCap":"flat",
+          "endCap":"flat"
+        },
+        {
+          "id":261,
+          "name":"Segment 35",
+          "kind":"line",
+          "pointA":124,
+          "pointB":125,
+          "strokeWidth":0.07421875,
+          "strokeColor":"#DF4B64FF",
+          "startCap":"flat",
+          "endCap":"flat"
+        },
+        {
+          "id":262,
+          "name":"Segment 36",
+          "kind":"line",
+          "pointA":126,
+          "pointB":127,
+          "strokeWidth":0.07421875,
+          "strokeColor":"#E24C65FF",
+          "startCap":"flat",
+          "endCap":"flat"
+        },
+        {
+          "id":263,
+          "name":"Segment 37",
+          "kind":"line",
+          "pointA":128,
+          "pointB":129,
+          "strokeWidth":0.07421875,
+          "strokeColor":"#E74C65FF",
+          "startCap":"flat",
+          "endCap":"flat"
+        },
+        {
+          "id":264,
+          "name":"Segment 38",
+          "kind":"line",
+          "pointA":130,
+          "pointB":131,
+          "strokeWidth":0.07421875,
+          "strokeColor":"#EC536AFF",
+          "startCap":"flat",
+          "endCap":"flat"
+        },
+        {
+          "id":265,
+          "name":"Segment 39",
+          "kind":"line",
+          "pointA":132,
+          "pointB":133,
+          "strokeWidth":0.07421875,
+          "strokeColor":"#F15C6EFF",
+          "startCap":"flat",
+          "endCap":"flat"
+        },
+        {
+          "id":266,
+          "name":"Hook stripe",
+          "kind":"arc",
+          "pointA":143,
+          "pointB":145,
+          "controlPoint":144,
+          "strokeWidth":0.0703125,
+          "strokeColor":"#F16573FF",
+          "startCap":"flat",
+          "endCap":"flat"
+        },
+        {
+          "id":267,
+          "name":"Hook tip stripe",
+          "kind":"arc",
+          "pointA":146,
+          "pointB":147,
+          "controlPoint":148,
+          "strokeWidth":0.0703125,
+          "strokeColor":"#ED5B70FF",
+          "startCap":"flat",
+          "endCap":"flat"
+        },
+        {
+          "id":268,
+          "name":"Sugar glint",
+          "kind":"line",
+          "pointA":140,
+          "pointB":142,
+          "strokeWidth":0.0078125,
+          "strokeColor":"#FFF4E5B8"
+        },
+        {
+          "id":269,
+          "name":"Gold loop",
+          "kind":"bezier",
+          "pointA":134,
+          "pointB":137,
+          "controlPoint":135,
+          "controlPoint2":136,
+          "strokeWidth":0.01953125,
+          "strokeColor":"#873D44FF"
+        },
+        {
+          "id":270,
+          "name":"Segment 40",
+          "kind":"bezier",
+          "pointA":134,
+          "pointB":137,
+          "controlPoint":135,
+          "controlPoint2":136,
+          "strokeWidth":0.010546875000000001,
+          "strokeColor":"#FEC773FF"
+        }
+      ],
+      "areas":
+      [
+
+      ]
+    },
+    {
+      "name":"Bauble and Starlight",
+      "visible":true,
+      "antialiasing":"4x4",
+      "points":
+      [
+        {
+          "id":149,
+          "name":"Point 149",
+          "x":0.192,
+          "y":0.22900000000000001
+        },
+        {
+          "id":150,
+          "name":"Point 150",
+          "x":0.29299999999999998,
+          "y":0.22900000000000001
+        },
+        {
+          "id":151,
+          "name":"Point 151",
+          "x":0.159,
+          "y":0.27100000000000002
+        },
+        {
+          "id":152,
+          "name":"Point 152",
+          "x":0.29299999999999998,
+          "y":0.17000000000000001
+        },
+        {
+          "id":153,
+          "name":"Point 153",
+          "x":0.17299999999999999,
+          "y":0.32300000000000001
+        },
+        {
+          "id":154,
+          "name":"Point 154",
+          "x":0.192,
+          "y":0.38
+        },
+        {
+          "id":155,
+          "name":"Point 155",
+          "x":0.20999999999999999,
+          "y":0.32300000000000001
+        },
+        {
+          "id":156,
+          "name":"Point 156",
+          "x":0.248,
+          "y":0.307
+        },
+        {
+          "id":157,
+          "name":"Point 157",
+          "x":0.29899999999999999,
+          "y":0.33600000000000002
+        },
+        {
+          "id":158,
+          "name":"Point 158",
+          "x":0.27100000000000002,
+          "y":0.28499999999999998
+        },
+        {
+          "id":159,
+          "name":"Point 159",
+          "x":0.28599999999999998,
+          "y":0.247
+        },
+        {
+          "id":160,
+          "name":"Point 160",
+          "x":0.34300000000000003,
+          "y":0.22900000000000001
+        },
+        {
+          "id":161,
+          "name":"Point 161",
+          "x":0.28599999999999998,
+          "y":0.20999999999999999
+        },
+        {
+          "id":162,
+          "name":"Point 162",
+          "x":0.27100000000000002,
+          "y":0.17299999999999999
+        },
+        {
+          "id":163,
+          "name":"Point 163",
+          "x":0.29899999999999999,
+          "y":0.122
+        },
+        {
+          "id":164,
+          "name":"Point 164",
+          "x":0.248,
+          "y":0.14999999999999999
+        },
+        {
+          "id":165,
+          "name":"Point 165",
+          "x":0.20999999999999999,
+          "y":0.13500000000000001
+        },
+        {
+          "id":166,
+          "name":"Point 166",
+          "x":0.192,
+          "y":0.078
+        },
+        {
+          "id":167,
+          "name":"Point 167",
+          "x":0.17299999999999999,
+          "y":0.13500000000000001
+        },
+        {
+          "id":168,
+          "name":"Point 168",
+          "x":0.13600000000000001,
+          "y":0.14999999999999999
+        },
+        {
+          "id":169,
+          "name":"Point 169",
+          "x":0.085000000000000006,
+          "y":0.122
+        },
+        {
+          "id":170,
+          "name":"Point 170",
+          "x":0.113,
+          "y":0.17299999999999999
+        },
+        {
+          "id":171,
+          "name":"Point 171",
+          "x":0.098000000000000004,
+          "y":0.20999999999999999
+        },
+        {
+          "id":172,
+          "name":"Point 172",
+          "x":0.041000000000000002,
+          "y":0.22900000000000001
+        },
+        {
+          "id":173,
+          "name":"Point 173",
+          "x":0.098000000000000004,
+          "y":0.247
+        },
+        {
+          "id":174,
+          "name":"Point 174",
+          "x":0.113,
+          "y":0.28499999999999998
+        },
+        {
+          "id":175,
+          "name":"Point 175",
+          "x":0.085000000000000006,
+          "y":0.33600000000000002
+        },
+        {
+          "id":176,
+          "name":"Point 176",
+          "x":0.13600000000000001,
+          "y":0.307
+        },
+        {
+          "id":177,
+          "name":"Point 177",
+          "x":0.12,
+          "y":0.21099999999999999
+        },
+        {
+          "id":178,
+          "name":"Point 178",
+          "x":0.247,
+          "y":0.27300000000000002
+        },
+        {
+          "id":179,
+          "name":"Point 179",
+          "x":0.185,
+          "y":0.217
+        },
+        {
+          "id":180,
+          "name":"Point 180",
+          "x":0.13600000000000001,
+          "y":0.27200000000000002
+        },
+        {
+          "id":181,
+          "name":"Point 181",
+          "x":0.17699999999999999,
+          "y":0.30599999999999999
+        },
+        {
+          "id":182,
+          "name":"Point 182",
+          "x":0.14499999999999999,
+          "y":0.29799999999999999
+        },
+        {
+          "id":183,
+          "name":"Point 183",
+          "x":0.22,
+          "y":0.23999999999999999
+        },
+        {
+          "id":184,
+          "name":"Point 184",
+          "x":0.22,
+          "y":0.192
+        },
+        {
+          "id":185,
+          "name":"Point 185",
+          "x":0.19700000000000001,
+          "y":0.216
+        },
+        {
+          "id":186,
+          "name":"Point 186",
+          "x":0.24299999999999999,
+          "y":0.216
+        },
+        {
+          "id":187,
+          "name":"Point 187",
+          "x":0.33300000000000002,
+          "y":0.311
+        },
+        {
+          "id":188,
+          "name":"Point 188",
+          "x":0.33300000000000002,
+          "y":0.246
+        },
+        {
+          "id":189,
+          "name":"Point 189",
+          "x":0.308,
+          "y":0.27800000000000002
+        },
+        {
+          "id":190,
+          "name":"Point 190",
+          "x":0.35799999999999998,
+          "y":0.27800000000000002
+        },
+        {
+          "id":191,
+          "name":"Point 191",
+          "x":-0.17599999999999999,
+          "y":0.34499999999999997
+        },
+        {
+          "id":192,
+          "name":"Point 192",
+          "x":-0.17599999999999999,
+          "y":0.29399999999999998
+        },
+        {
+          "id":193,
+          "name":"Point 193",
+          "x":-0.19600000000000001,
+          "y":0.32000000000000001
+        },
+        {
+          "id":194,
+          "name":"Point 194",
+          "x":-0.156,
+          "y":0.32000000000000001
+        },
+        {
+          "id":195,
+          "name":"Point 195",
+          "x":0.12,
+          "y":0.40100000000000002
+        },
+        {
+          "id":196,
+          "name":"Point 196",
+          "x":0.12,
+          "y":0.36799999999999999
+        },
+        {
+          "id":197,
+          "name":"Point 197",
+          "x":0.107,
+          "y":0.38500000000000001
+        },
+        {
+          "id":198,
+          "name":"Point 198",
+          "x":0.13300000000000001,
+          "y":0.38500000000000001
+        },
+        {
+          "id":199,
+          "name":"Point 199",
+          "x":0.25900000000000001,
+          "y":0.17399999999999999
+        },
+        {
+          "id":200,
+          "name":"Point 200",
+          "x":0.25800000000000001,
+          "y":0.19400000000000001
+        },
+        {
+          "id":201,
+          "name":"Point 201",
+          "x":0.20200000000000001,
+          "y":0.157
+        },
+        {
+          "id":202,
+          "name":"Point 202",
+          "x":0.17999999999999999,
+          "y":0.158
+        },
+        {
+          "id":203,
+          "name":"Point 203",
+          "x":0.090999999999999998,
+          "y":-0.067000000000000004
+        },
+        {
+          "id":204,
+          "name":"Point 204",
+          "x":0.090999999999999998,
+          "y":-0.109
+        },
+        {
+          "id":205,
+          "name":"Point 205",
+          "x":0.074999999999999997,
+          "y":-0.087999999999999995
+        },
+        {
+          "id":206,
+          "name":"Point 206",
+          "x":0.107,
+          "y":-0.087999999999999995
+        }
+      ],
+      "segments":
+      [
+        {
+          "id":272,
+          "name":"Crimson glass",
+          "kind":"circle",
+          "pointA":149,
+          "pointB":150,
+          "strokeWidth":0.01015625,
+          "strokeColor":"#FBD38DFF",
+          "fillColor":"#00000000",
+          "radialFill":
+          {
+            "centerPoint":151,
+            "radiusPoint":152,
+            "stops":
+            [
+              {
+                "percent":0,
+                "color":"#FF9D7CFF"
+              },
+              {
+                "percent":30,
+                "color":"#EF5268FF"
+              },
+              {
+                "percent":60,
+                "color":"#BB254CFF"
+              },
+              {
+                "percent":84,
+                "color":"#601E48FF"
+              },
+              {
+                "percent":100,
+                "color":"#341C3DFF"
+              }
+            ]
+          }
+        },
+        {
+          "id":273,
+          "name":"Golden garland",
+          "kind":"arc",
+          "pointA":177,
+          "pointB":178,
+          "controlPoint":179,
+          "strokeWidth":0.0070312500000000002,
+          "strokeColor":"#FFD891FF"
+        },
+        {
+          "id":274,
+          "name":"Glass highlight",
+          "kind":"arc",
+          "pointA":180,
+          "pointB":181,
+          "controlPoint":182,
+          "strokeWidth":0.009765625,
+          "strokeColor":"#FFF0CFED"
+        },
+        {
+          "id":275,
+          "name":"Etched star",
+          "kind":"line",
+          "pointA":183,
+          "pointB":184,
+          "strokeWidth":0.0066406249999999998,
+          "strokeColor":"#FFF1BEFF"
+        },
+        {
+          "id":276,
+          "name":"Segment 41",
+          "kind":"line",
+          "pointA":185,
+          "pointB":186,
+          "strokeWidth":0.0066406249999999998,
+          "strokeColor":"#FFF1BEFF"
+        },
+        {
+          "id":277,
+          "name":"North glint",
+          "kind":"line",
+          "pointA":187,
+          "pointB":188,
+          "strokeWidth":0.0078125,
+          "strokeColor":"#FFF1C7FF"
+        },
+        {
+          "id":278,
+          "name":"Segment 42",
+          "kind":"line",
+          "pointA":189,
+          "pointB":190,
+          "strokeWidth":0.0070312500000000002,
+          "strokeColor":"#FFF1C7FF"
+        },
+        {
+          "id":279,
+          "name":"West glint",
+          "kind":"line",
+          "pointA":191,
+          "pointB":192,
+          "strokeWidth":0.0066406249999999998,
+          "strokeColor":"#FFE1A2FF"
+        },
+        {
+          "id":280,
+          "name":"Segment 43",
+          "kind":"line",
+          "pointA":193,
+          "pointB":194,
+          "strokeWidth":0.0062500000000000003,
+          "strokeColor":"#FFE1A2FF"
+        },
+        {
+          "id":281,
+          "name":"High glint",
+          "kind":"line",
+          "pointA":195,
+          "pointB":196,
+          "strokeWidth":0.005859375,
+          "strokeColor":"#FFE1A2FF"
+        },
+        {
+          "id":282,
+          "name":"Segment 44",
+          "kind":"line",
+          "pointA":197,
+          "pointB":198,
+          "strokeWidth":0.005859375,
+          "strokeColor":"#FFE1A2FF"
+        },
+        {
+          "id":283,
+          "name":"Segment 45",
+          "kind":"line",
+          "pointA":199,
+          "pointB":199,
+          "strokeWidth":0.009765625,
+          "strokeColor":"#FFD891FF"
+        },
+        {
+          "id":284,
+          "name":"Segment 46",
+          "kind":"line",
+          "pointA":200,
+          "pointB":200,
+          "strokeWidth":0.0085937500000000007,
+          "strokeColor":"#FFD891FF"
+        },
+        {
+          "id":285,
+          "name":"Segment 47",
+          "kind":"line",
+          "pointA":201,
+          "pointB":201,
+          "strokeWidth":0.009765625,
+          "strokeColor":"#FFD891FF"
+        },
+        {
+          "id":286,
+          "name":"Segment 48",
+          "kind":"line",
+          "pointA":202,
+          "pointB":202,
+          "strokeWidth":0.0085937500000000007,
+          "strokeColor":"#FFD891FF"
+        },
+        {
+          "id":287,
+          "name":"Low glint",
+          "kind":"line",
+          "pointA":203,
+          "pointB":204,
+          "strokeWidth":0.005859375,
+          "strokeColor":"#B0DDF1FF"
+        },
+        {
+          "id":288,
+          "name":"Segment 49",
+          "kind":"line",
+          "pointA":205,
+          "pointB":206,
+          "strokeWidth":0.005859375,
+          "strokeColor":"#B0DDF1FF"
+        }
+      ],
+      "areas":
+      [
+        {
+          "id":271,
+          "name":"Gilded star points",
+          "fillColor":"#509BE1A0",
+          "linearFill":
+          {
+            "startPoint":175,
+            "endPoint":163,
+            "stops":
+            [
+              {
+                "percent":0,
+                "color":"#FFF2B8FF"
+              },
+              {
+                "percent":43,
+                "color":"#F9BD5FFF"
+              },
+              {
+                "percent":74,
+                "color":"#C27146FF"
+              },
+              {
+                "percent":100,
+                "color":"#F9CE76FF"
+              }
+            ]
+          },
+          "boundary":
+          [
+            {
+              "kind":"line",
+              "pointA":153,
+              "pointB":154,
+              "reversed":false
+            },
+            {
+              "kind":"line",
+              "pointA":154,
+              "pointB":155,
+              "reversed":false
+            },
+            {
+              "kind":"line",
+              "pointA":155,
+              "pointB":156,
+              "reversed":false
+            },
+            {
+              "kind":"line",
+              "pointA":156,
+              "pointB":157,
+              "reversed":false
+            },
+            {
+              "kind":"line",
+              "pointA":157,
+              "pointB":158,
+              "reversed":false
+            },
+            {
+              "kind":"line",
+              "pointA":158,
+              "pointB":159,
+              "reversed":false
+            },
+            {
+              "kind":"line",
+              "pointA":159,
+              "pointB":160,
+              "reversed":false
+            },
+            {
+              "kind":"line",
+              "pointA":160,
+              "pointB":161,
+              "reversed":false
+            },
+            {
+              "kind":"line",
+              "pointA":161,
+              "pointB":162,
+              "reversed":false
+            },
+            {
+              "kind":"line",
+              "pointA":162,
+              "pointB":163,
+              "reversed":false
+            },
+            {
+              "kind":"line",
+              "pointA":163,
+              "pointB":164,
+              "reversed":false
+            },
+            {
+              "kind":"line",
+              "pointA":164,
+              "pointB":165,
+              "reversed":false
+            },
+            {
+              "kind":"line",
+              "pointA":165,
+              "pointB":166,
+              "reversed":false
+            },
+            {
+              "kind":"line",
+              "pointA":166,
+              "pointB":167,
+              "reversed":false
+            },
+            {
+              "kind":"line",
+              "pointA":167,
+              "pointB":168,
+              "reversed":false
+            },
+            {
+              "kind":"line",
+              "pointA":168,
+              "pointB":169,
+              "reversed":false
+            },
+            {
+              "kind":"line",
+              "pointA":169,
+              "pointB":170,
+              "reversed":false
+            },
+            {
+              "kind":"line",
+              "pointA":170,
+              "pointB":171,
+              "reversed":false
+            },
+            {
+              "kind":"line",
+              "pointA":171,
+              "pointB":172,
+              "reversed":false
+            },
+            {
+              "kind":"line",
+              "pointA":172,
+              "pointB":173,
+              "reversed":false
+            },
+            {
+              "kind":"line",
+              "pointA":173,
+              "pointB":174,
+              "reversed":false
+            },
+            {
+              "kind":"line",
+              "pointA":174,
+              "pointB":175,
+              "reversed":false
+            },
+            {
+              "kind":"line",
+              "pointA":175,
+              "pointB":176,
+              "reversed":false
+            },
+            {
+              "kind":"line",
+              "pointA":176,
+              "pointB":153,
+              "reversed":false
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "references":
+  [
+
+  ]
+}
