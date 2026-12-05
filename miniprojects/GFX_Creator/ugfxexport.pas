@@ -20,13 +20,14 @@ Unit ugfxexport;
 Interface
 
 Uses
-  ugfxraster;
+  Classes, ugfxraster;
 
 Type
   TGfxFrameRenderer = Function(AIndex, ASize: Integer): TGfxPixels Of Object;
 
 Procedure ExportGfxImage(Const AFileName: String; ASize: Integer;
   Const APixels: TGfxPixels);
+Procedure WriteGfxPNG(AStream: TStream; ASize: Integer; Const APixels: TGfxPixels);
 Procedure GfxSheetLayout(AFrameCount, ARequestedColumns: Integer; Out AColumns, ARows: Integer);
 Procedure ExportGfxSpriteSheet(Const AFileName: String; ASize, AFrameCount,
   ARequestedColumns: Integer; ARenderFrame: TGfxFrameRenderer);
@@ -100,7 +101,7 @@ Begin
   End;
 End;
 
-Procedure ExportGfxImage(Const AFileName: String; ASize: Integer;
+Procedure WriteGfxImage(Const AFileName: String; AStream: TStream; ASize: Integer;
   Const APixels: TGfxPixels);
 Var
   Image: TFPMemoryImage;
@@ -113,10 +114,13 @@ Begin
   If (ASize < GfxMinImageSize) Or (ASize > GfxMaxImageSize) Or
     (Length(APixels) <> ASize * ASize) Then
     Raise EGfxModelError.Create('The rendered image does not match the document size.');
-  Ext := LowerCase(ExtractFileExt(AFileName));
-  IsBMP := Ext = '.bmp';
-  If Not IsBMP And (Ext <> '.png') Then
-    Raise EGfxModelError.Create('Choose a .png or .bmp file.');
+  IsBMP := False;
+  If Not Assigned(AStream) Then Begin
+    Ext := LowerCase(ExtractFileExt(AFileName));
+    IsBMP := Ext = '.bmp';
+    If Not IsBMP And (Ext <> '.png') Then
+      Raise EGfxModelError.Create('Choose a .png or .bmp file.');
+  End;
 
   Image := TFPMemoryImage.Create(ASize, ASize);
   Try
@@ -145,13 +149,29 @@ Begin
     Try
       If IsBMP Then
         TFPWriterBMP(Writer).BitsPerPixel := 24;
-      Image.SaveToFile(AFileName, Writer);
+      If Assigned(AStream) Then
+        Image.SaveToStream(AStream, Writer)
+      Else
+        Image.SaveToFile(AFileName, Writer);
     Finally
       Writer.Free;
     End;
   Finally
     Image.Free;
   End;
+End;
+
+Procedure ExportGfxImage(Const AFileName: String; ASize: Integer;
+  Const APixels: TGfxPixels);
+Begin
+  WriteGfxImage(AFileName, Nil, ASize, APixels);
+End;
+
+Procedure WriteGfxPNG(AStream: TStream; ASize: Integer; Const APixels: TGfxPixels);
+Begin
+  If Not Assigned(AStream) Then
+    Raise EGfxModelError.Create('A destination stream is required for PNG export.');
+  WriteGfxImage('', AStream, ASize, APixels);
 End;
 
 End.

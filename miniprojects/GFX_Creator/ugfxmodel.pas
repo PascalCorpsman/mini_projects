@@ -33,6 +33,8 @@ Type
 
   TGfxKeyframeDraft = Record
     Target, Frame, Value: String;
+    HasTargetReference: Boolean;
+    TargetReference: TGfxReference;
   End;
 
   TGfxAnimationDraft = Record
@@ -246,7 +248,9 @@ Type
     Procedure SetAnimationDraft(Const AValue: TGfxAnimationDraft);
     // Rewrites draft targets (Layer[.Object].Property) after a rename.
     // An empty AOldObject renames the layer part, otherwise the object part.
-    Procedure RenameAnimationTargets(Const AOldLayer, AOldObject, ANewName: String);
+    Procedure RenameAnimationTargets(ALayer: TGfxLayer; AObjectId: TGfxId;
+      Const ANewName: String);
+    Procedure RemapReferenceLayers(AFromIndex, AToIndex: Integer);
     Constructor CreateEmpty;
     Function AllocateId: TGfxId;
     Function PrepareName(AKind: TGfxNameKind; ALayer: TGfxLayer;
@@ -293,6 +297,8 @@ Type
     Property Layers[AIndex: Integer]: TGfxLayer read GetLayer;
     Property ReferenceCount: Integer read GetReferenceCount;
     Property AnimationDraft: TGfxAnimationDraft read GetAnimationDraft write SetAnimationDraft;
+    Function ResolveAnimationPath(Const APath: String): TGfxReference;
+    Procedure BindAnimationTarget(Var AKeyframe: TGfxKeyframeDraft);
     Property References[AIndex: Integer]: TGfxReference read GetReference;
   End;
 
@@ -362,7 +368,7 @@ Var
 Begin
   NewName := NormalizeGfxName(AValue);
   FLayer.CheckName(NewName, Self);
-  FLayer.FDocument.RenameAnimationTargets(FLayer.FName, FName, NewName);
+  FLayer.FDocument.RenameAnimationTargets(FLayer, Id, NewName);
   FName := NewName;
 End;
 
@@ -748,7 +754,7 @@ Var
 Begin
   NewName := NormalizeGfxName(AValue);
   FDocument.CheckLayerName(NewName, Self);
-  FDocument.RenameAnimationTargets(FName, '', NewName);
+  FDocument.RenameAnimationTargets(Self, GfxNoId, NewName);
   FName := NewName;
 End;
 
@@ -1505,6 +1511,8 @@ Begin
 End;
 
 Procedure TGfxDocument.SetAnimationDraft(Const AValue: TGfxAnimationDraft);
+Var
+  I: Integer;
 Begin
   If (AValue.FrameCount < 0) Or (AValue.FrameCount > GfxMaxAnimationFrames) Then
     Raise EGfxModelError.Create('Invalid animation frame count.');
@@ -1515,39 +1523,48 @@ Begin
     Raise EGfxModelError.Create('Animation settings require a frame count.');
   FAnimationDraft := AValue;
   FAnimationDraft.Keyframes := Copy(AValue.Keyframes);
+  For I := 0 To High(FAnimationDraft.Keyframes) Do
+    BindAnimationTarget(FAnimationDraft.Keyframes[I]);
 End;
 
-Procedure TGfxDocument.RenameAnimationTargets(Const AOldLayer, AOldObject, ANewName: String);
-
-  // Draft targets are unvalidated user text; an invalid part matches no name.
-  Function IsName(Const APart, AName: String): Boolean;
-  Begin
-    Try
-      Result := GfxNameKey(APart) = GfxNameKey(AName);
-    Except
-      On EGfxModelError Do Result := False;
-    End;
+Procedure TGfxDocument.BindAnimationTarget(Var AKeyframe: TGfxKeyframeDraft);
+Var
+  Dot: SizeInt;
+Begin
+  If AKeyframe.HasTargetReference Then Exit;
+  Dot := LastDelimiter('.', AKeyframe.Target);
+  If Dot = 0 Then Exit;
+  Try
+    AKeyframe.TargetReference := ResolveAnimationPath(Trim(Copy(AKeyframe.Target, 1, Dot - 1)));
+    AKeyframe.HasTargetReference := True;
+  Except
+    // Incomplete or invalid draft text is allowed; evaluation reports its row error.
+    On EGfxModelError Do Exit;
   End;
+End;
+
+Procedure TGfxDocument.RenameAnimationTargets(ALayer: TGfxLayer; AObjectId: TGfxId;
+  Const ANewName: String);
 
 Var
-  I: Integer;
+  I, LayerIndex: Integer;
   LayerEnd, ObjectEnd: SizeInt;
-  Target: String;
 Begin
-  For I := 0 To High(FAnimationDraft.Keyframes) Do Begin
-    Target := FAnimationDraft.Keyframes[I].Target;
-    LayerEnd := Pos('.', Target);
-    If (LayerEnd = 0) Or Not IsName(Copy(Target, 1, LayerEnd - 1), AOldLayer) Then Continue;
-    If AOldObject = '' Then
-      Target := ANewName + Copy(Target, LayerEnd, MaxInt)
-    Else Begin
-      ObjectEnd := Pos('.', Target, LayerEnd + 1);
-      If (ObjectEnd = 0) Or
-        Not IsName(Copy(Target, LayerEnd + 1, ObjectEnd - LayerEnd - 1), AOldObject) Then Continue;
-      Target := Copy(Target, 1, LayerEnd) + ANewName + Copy(Target, ObjectEnd, MaxInt);
+  LayerIndex := IndexOfLayer(ALayer);
+  For I := 0 To High(FAnimationDraft.Keyframes) Do
+    With FAnimationDraft.Keyframes[I] Do Begin
+      If Not HasTargetReference Or (TargetReference.LayerIndex <> LayerIndex) Then Continue;
+      LayerEnd := Pos('.', Target);
+      If AObjectId = GfxNoId Then Begin
+        If (TargetReference.ObjectId <> GfxNoId) And
+          (ALayer.FindObject(TargetReference.ObjectId) = Nil) Then Continue;
+        Target := ANewName + Copy(Target, LayerEnd, MaxInt);
+      End
+      Else If TargetReference.ObjectId = AObjectId Then Begin
+        ObjectEnd := LastDelimiter('.', Target);
+        Target := Copy(Target, 1, LayerEnd) + ANewName + Copy(Target, ObjectEnd, MaxInt);
+      End;
     End;
-    FAnimationDraft.Keyframes[I].Target := Target;
-  End;
 End;
 
 Function SameAnimationDraft(Const A, B: TGfxAnimationDraft): Boolean;
@@ -1559,7 +1576,12 @@ Begin
   For I := 0 To High(A.Keyframes) Do
     If (A.Keyframes[I].Target <> B.Keyframes[I].Target) Or
       (A.Keyframes[I].Frame <> B.Keyframes[I].Frame) Or
-      (A.Keyframes[I].Value <> B.Keyframes[I].Value) Then Exit(False);
+      (A.Keyframes[I].Value <> B.Keyframes[I].Value) Or
+      (A.Keyframes[I].HasTargetReference <> B.Keyframes[I].HasTargetReference) Or
+      (A.Keyframes[I].HasTargetReference And
+      ((A.Keyframes[I].TargetReference.LayerIndex <> B.Keyframes[I].TargetReference.LayerIndex) Or
+      (A.Keyframes[I].TargetReference.ObjectId <> B.Keyframes[I].TargetReference.ObjectId))) Then
+      Exit(False);
   Result := True;
 End;
 
@@ -1763,6 +1785,33 @@ Begin
   Result := FNameCounters[AKind];
 End;
 
+Procedure TGfxDocument.RemapReferenceLayers(AFromIndex, AToIndex: Integer);
+Var
+  I: Integer;
+
+  Function Remap(AIndex: Integer): Integer;
+  Begin
+    Result := AIndex;
+    If AIndex = GfxNoLayer Then Exit;
+    If AFromIndex = GfxNoLayer Then Begin
+      If AIndex >= AToIndex Then Inc(Result);
+    End
+    Else If AToIndex = GfxNoLayer Then Begin
+      If AIndex = AFromIndex Then Result := GfxNoLayer
+      Else If AIndex > AFromIndex Then Dec(Result);
+    End
+    Else
+      Result := MovedIndex(AIndex, AFromIndex, AToIndex);
+  End;
+
+Begin
+  For I := 0 To High(FReferences) Do
+    FReferences[I].LayerIndex := Remap(FReferences[I].LayerIndex);
+  For I := 0 To High(FAnimationDraft.Keyframes) Do
+    With FAnimationDraft.Keyframes[I] Do
+      If HasTargetReference Then TargetReference.LayerIndex := Remap(TargetReference.LayerIndex);
+End;
+
 Function TGfxDocument.InsertLayer(AIndex: Integer; Const AName: String): TGfxLayer;
 Var
   I: Integer;
@@ -1780,8 +1829,7 @@ Begin
   For I := High(FLayers) Downto AIndex + 1 Do
     FLayers[I] := FLayers[I - 1];
   FLayers[AIndex] := Result;
-  For I := 0 To High(FReferences) Do
-    If FReferences[I].LayerIndex >= AIndex Then Inc(FReferences[I].LayerIndex);
+  RemapReferenceLayers(GfxNoLayer, AIndex);
   If FActiveLayerIndex = GfxNoLayer Then
     FActiveLayerIndex := AIndex
   Else If FActiveLayerIndex >= AIndex Then
@@ -1798,11 +1846,7 @@ Begin
   If FActiveLayerIndex = AIndex Then
     FActiveLayerIndex := VisibleNeighbor(AIndex);
   If FActiveLayerIndex > AIndex Then Dec(FActiveLayerIndex);
-  For I := 0 To High(FReferences) Do
-    If FReferences[I].LayerIndex = AIndex Then
-      FReferences[I].LayerIndex := GfxNoLayer
-    Else If FReferences[I].LayerIndex > AIndex Then
-      Dec(FReferences[I].LayerIndex);
+  RemapReferenceLayers(AIndex, GfxNoLayer);
   FLayers[AIndex].Free;
   For I := AIndex To High(FLayers) - 1 Do
     FLayers[I] := FLayers[I + 1];
@@ -1825,9 +1869,7 @@ Begin
       FLayers[I] := FLayers[I - 1];
   FLayers[AToIndex] := Layer;
   FActiveLayerIndex := MovedIndex(FActiveLayerIndex, AFromIndex, AToIndex);
-  For I := 0 To High(FReferences) Do
-    FReferences[I].LayerIndex := MovedIndex(FReferences[I].LayerIndex,
-      AFromIndex, AToIndex);
+  RemapReferenceLayers(AFromIndex, AToIndex);
 End;
 
 Function TGfxDocument.FindLayerByName(Const AName: String): TGfxLayer;
@@ -1857,6 +1899,17 @@ Begin
       [ObjectName, LayerName]);
   Result.LayerIndex := IndexOfLayer(Layer);
   Result.ObjectId := Item.Id;
+End;
+
+Function TGfxDocument.ResolveAnimationPath(Const APath: String): TGfxReference;
+Var
+  Layer: TGfxLayer;
+Begin
+  If Pos('.', APath) > 0 Then Exit(ResolvePath(APath));
+  Layer := FindLayerByName(APath);
+  If Layer = Nil Then Raise EGfxModelError.CreateFmt('Unknown layer "%s".', [APath]);
+  Result.LayerIndex := IndexOfLayer(Layer);
+  Result.ObjectId := GfxNoId;
 End;
 
 Function TGfxDocument.AddReference(Const APath: String): Integer;

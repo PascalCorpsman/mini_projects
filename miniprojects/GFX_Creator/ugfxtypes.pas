@@ -89,6 +89,9 @@ Type
     ObjectId: TGfxId;
   End;
 
+Const
+  AntialiasingKeys: Array[TGfxAntialiasing] Of String = ('none', '2x2', '4x4', '8x8');
+
 Function GfxPosition(AX, AY: Double): TGfxPosition;
 Function GfxColor(AR, AG, AB, AA: Byte): TGfxColor;
 Function GfxSameColor(Const A, B: TGfxColor): Boolean;

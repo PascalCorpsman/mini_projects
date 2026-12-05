@@ -25,9 +25,9 @@ Uses
   athreads,
 {$ENDIF}
   Interfaces, // this includes the LCL widgetset
-  Forms, Unit1, ugfxmodel, Unit2, uradialtreemenu, ugraphics, ucolordialog,
-  uvectormath, uJSON, uncommenter, ufifo, umathsolver, utokenizer, ugenmathcalc,
-  Unit3;
+  Forms, lnetvisual, Unit1, ugfxmodel, Unit2, uradialtreemenu, ugraphics,
+  ucolordialog, uvectormath, uJSON, uncommenter, ufifo, umathsolver, utokenizer,
+  ugenmathcalc, Unit3, umcp_server, umcp, urest;
 
 {$R *.res}
 

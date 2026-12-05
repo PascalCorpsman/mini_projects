@@ -34,7 +34,8 @@ Interface
 
 Uses
   Classes, SysUtils, Forms, Controls, Graphics, Dialogs, Menus, Grids, ExtCtrls,
-  StdCtrls, PairSplitter, LMessages, ugfxtypes, ugfxmodel, ugfxraster, uradialtreemenu;
+  StdCtrls, PairSplitter, LMessages, lNetComponents, ugfxtypes, ugfxmodel,
+  ugfxraster, uradialtreemenu, umcp_server;
 
 Type
 
@@ -54,8 +55,9 @@ Type
 
   { TForm1 }
 
-  TForm1 = Class(TForm)
+  TForm1 = Class(TForm, IGfxMcpHost)
     AddLayerButton: TButton;
+    LTCPComponent1: TLTCPComponent;
     RenameLayerButton: TButton;
     MoveLayerUpButton: TButton;
     MoveLayerDownButton: TButton;
@@ -262,7 +264,7 @@ Type
     Procedure FinishRectangleSelection(Commit: Boolean);
     Procedure CancelPreviewGesture;
     Function SelectionRectContains(Const P: TPoint): Boolean;
-    Procedure RestoreSnapshot(Var Source, Dest: TDocumentSnapshots);
+    Function RestoreSnapshot(Var Source, Dest: TDocumentSnapshots): Boolean;
     Procedure UpdateHistoryActions;
     Function ActiveLayer: TGfxLayer;
     Function PreviewBounds: TRect;
@@ -281,6 +283,16 @@ Type
     Procedure CreateGeometryClick(Sender: TObject);
     Procedure DeletePointClick(Sender: TObject);
     Procedure SelectObject(AObject: TGfxObject; KeepRectanglePoints: Boolean = False);
+  private
+    // IGfxMcpHost: access of the MCP tools to the document.
+    Function CurrentDocument: TGfxDocument;
+    Function HasUnsavedChanges: Boolean;
+    Function BeginDocumentChange(Out ARefusal: String): Boolean;
+    Procedure ApplyDocumentEdit(Var ADocument: TGfxDocument);
+    Procedure SetActiveLayer(AIndex: Integer);
+    Function RestoreDocumentHistory(ARedo: Boolean): Boolean;
+    Procedure NewDocument;
+    Procedure OpenDocument(Var ADocument: TGfxDocument);
   public
     Function IsShortcut(Var Message: TLMKey): Boolean; override;
   End;
@@ -329,7 +341,7 @@ End;
 
 Procedure TForm1.MenuItem10Click(Sender: TObject);
 Begin
-  RestoreSnapshot(FUndo, FRedo);
+  RestoreDocumentHistory(False);
 End;
 
 Procedure TForm1.AddLayerClick(Sender: TObject);
@@ -467,9 +479,7 @@ Begin
   End
   Else If Layer.Visible And (Index <> PreviousActive) Then Begin
     CancelPreviewGesture;
-    FDocument.ActiveLayerIndex := Index;
-    SelectObject(Nil);
-    UpdateLayerGrid(Index);
+    SetActiveLayer(Index);
   End;
 End;
 
@@ -494,15 +504,15 @@ Begin
 End;
 
 Procedure TForm1.FormCreate(Sender: TObject);
+Var
+  i: Integer;
+  aVersion: String;
 Begin
-  (*
-    Mal versuchen ein AUto (Layer Räder, Layer Karosserie, animierter Gradient auf den Rädern) zu machen, dass sich dann in der Animation drehen kann
-    alles was auf dem Weg dahin ist muss noch implementiert werden ;)
-  *)
   Constraints.MinWidth := Width;
   Constraints.MinHeight := Height;
   Objektinspektor_Stringgrid.EditorByStyle(cbsAuto).AutoSize := False;
-  Defcaption := 'GFX Creator ver. 0.01, by Corpsman, www.Corpsman.de';
+  aVersion := '0.01';
+  Defcaption := 'GFX Creator ver. ' + aVersion + ', by Corpsman, www.Corpsman.de';
   FDocument := TGfxDocument.Create;
   FPreview := TBitmap.Create;
   CreateDemo;
@@ -512,6 +522,12 @@ Begin
   UpdateObjectInspector;
   UpdateHistoryActions;
   RefreshDocumentPreview;
+  For i := 1 To ParamCount Do Begin
+    If ParamStr(i) = '-mcp' Then Begin
+      InitiateAndStartMCPServer(LTCPComponent1, aVersion, Self);
+      break;
+    End;
+  End;
 End;
 
 Procedure TForm1.FormCloseQuery(Sender: TObject; Var CanClose: Boolean);
@@ -1642,7 +1658,7 @@ Begin
   UpdateHistoryActions;
 End;
 
-Procedure TForm1.RestoreSnapshot(Var Source, Dest: TDocumentSnapshots);
+Function TForm1.RestoreSnapshot(Var Source, Dest: TDocumentSnapshots): Boolean;
 Var
   SelectedId: TGfxId;
   I: Integer;
@@ -1650,7 +1666,7 @@ Var
   LayerName: String;
 Begin
   CancelPreviewGesture;
-  If Length(Source) = 0 Then Exit;
+  If Length(Source) = 0 Then Exit(False);
   SelectedId := GfxNoId;
   If FSelectedObject <> Nil Then SelectedId := FSelectedObject.Id;
   Layer := ActiveLayer;
@@ -1678,10 +1694,13 @@ Begin
   UpdateLayerGrid(FDocument.ActiveLayerIndex);
   UpdateObjectInspector;
   RefreshDocumentPreview;
+  Result := True;
 End;
 
 Procedure TForm1.FormDestroy(Sender: TObject);
 Begin
+  // The MCP server still needs the form-owned TCP component during shutdown.
+  StopMCPServer;
   FSelectionClipboard.Free;
   FreeAndNil(FDragSnapshot);
   ClearSnapshots(FUndo);
@@ -2794,7 +2813,7 @@ End;
 
 Procedure TForm1.MenuItem11Click(Sender: TObject);
 Begin
-  RestoreSnapshot(FRedo, FUndo);
+  RestoreDocumentHistory(True);
 End;
 
 Procedure TForm1.MenuItem12Click(Sender: TObject);
@@ -2821,10 +2840,15 @@ Begin
     Caption := ExtractFileName(FDocumentFileName) + ' - ' + Defcaption;
 End;
 
+Function TForm1.HasUnsavedChanges: Boolean;
+Begin
+  Result := (FDocument <> Nil) And (FDocument.ToJSON <> FSavedDocumentJSON);
+End;
+
 Function TForm1.ConfirmDiscardChanges: Boolean;
 Begin
   CancelPreviewGesture;
-  Result := (FDocument = Nil) Or (FDocument.ToJSON = FSavedDocumentJSON) Or
+  Result := Not HasUnsavedChanges Or
     (MessageDlg('Discard unsaved changes?', mtConfirmation, [mbYes, mbNo], 0) = mrYes);
 End;
 
@@ -2849,6 +2873,80 @@ Begin
   UpdatePreviewBitmap;
 End;
 
+Function TForm1.CurrentDocument: TGfxDocument;
+Begin
+  Result := FDocument;
+End;
+
+Function TForm1.BeginDocumentChange(Out ARefusal: String): Boolean;
+Begin
+  ARefusal := '';
+  // Dialogs and the selection menu keep references into the current document.
+  Result := Application.ModalLevel = 0;
+  If Result Then
+    CancelPreviewGesture
+  Else
+    ARefusal := 'GFX Creator is showing a dialog or menu. Ask the user to close it and try again.';
+End;
+
+Procedure TForm1.ApplyDocumentEdit(Var ADocument: TGfxDocument);
+Var
+  PreviousDocument: TGfxDocument;
+  SelectedId: TGfxId;
+  Layer: TGfxLayer;
+Begin
+  SelectedId := GfxNoId;
+  If FSelectedObject <> Nil Then SelectedId := FSelectedObject.Id;
+  FPickedPoint := Nil;
+  FHoveredObject := Nil;
+  PreviousDocument := FDocument;
+  FDocument := ADocument;
+  ADocument := Nil;
+  PushUndoSnapshot(PreviousDocument);
+  // Ids stay valid in the edited copy, object references do not.
+  FRectanglePointIds := Nil;
+  FSelectedPointIds := Nil;
+  FSelectedObject := Nil;
+  Layer := ActiveLayer;
+  If Layer <> Nil Then FSelectedObject := Layer.FindObject(SelectedId);
+  UpdateLayerGrid(FDocument.ActiveLayerIndex);
+  UpdateObjectInspector;
+  RefreshDocumentPreview;
+End;
+
+Procedure TForm1.NewDocument;
+Var
+  Document: TGfxDocument;
+Begin
+  Document := TGfxDocument.Create;
+  Try
+    ReplaceDocument(Document, '');
+  Finally
+    Document.Free;
+  End;
+End;
+
+Procedure TForm1.OpenDocument(Var ADocument: TGfxDocument);
+Begin
+  ReplaceDocument(ADocument, '');
+End;
+
+Procedure TForm1.SetActiveLayer(AIndex: Integer);
+Begin
+  If AIndex = FDocument.ActiveLayerIndex Then Exit;
+  FDocument.ActiveLayerIndex := AIndex;
+  SelectObject(Nil);
+  UpdateLayerGrid(AIndex);
+End;
+
+Function TForm1.RestoreDocumentHistory(ARedo: Boolean): Boolean;
+Begin
+  If ARedo Then
+    Result := RestoreSnapshot(FRedo, FUndo)
+  Else
+    Result := RestoreSnapshot(FUndo, FRedo);
+End;
+
 Procedure TForm1.SaveDocument(Const AFileName: String);
 Begin
   CancelPreviewGesture;
@@ -2864,16 +2962,8 @@ Begin
 End;
 
 Procedure TForm1.MenuItem4Click(Sender: TObject);
-Var
-  Document: TGfxDocument;
 Begin
-  If Not ConfirmDiscardChanges Then Exit;
-  Document := TGfxDocument.Create;
-  Try
-    ReplaceDocument(Document, '');
-  Finally
-    Document.Free;
-  End;
+  If ConfirmDiscardChanges Then NewDocument;
 End;
 
 Procedure TForm1.MenuItem5Click(Sender: TObject);

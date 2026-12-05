@@ -230,7 +230,6 @@ Var
   Dot, I, J: Integer;
   Field, Candidate: TGfxAnimationProperty;
   Scope: TGfxAnimationScope;
-  Layer: TGfxLayer;
   Ref: TGfxReference;
   Obj: TGfxObject;
   Key: TKey;
@@ -257,25 +256,22 @@ Begin
   Ref.ObjectId := GfxNoId;
   Obj := Nil;
   Scope := asDocument;
-  If Dot > 0 Then Begin
-    Path := Trim(Copy(Path, 1, Dot - 1));
-    If Pos('.', Path) > 0 Then Begin
-      Ref := FSource.ResolvePath(Path);
+  If ARow.HasTargetReference Or (Dot > 0) Then Begin
+    If ARow.HasTargetReference Then
+      Ref := ARow.TargetReference
+    Else
+      Ref := FSource.ResolveAnimationPath(Trim(Copy(Path, 1, Dot - 1)));
+    If (Ref.LayerIndex < 0) Or (Ref.LayerIndex >= FSource.LayerCount) Then
+      Raise EGfxModelError.CreateFmt('Missing animation target "%s".', [ARow.Target]);
+    If Ref.ObjectId <> GfxNoId Then Begin
       Obj := FSource.Layers[Ref.LayerIndex].FindObject(Ref.ObjectId);
+      If Obj = Nil Then
+        Raise EGfxModelError.CreateFmt('Missing animation target "%s".', [ARow.Target]);
       If Obj Is TGfxPoint Then Scope := asPoint
       Else If Obj Is TGfxSegment Then Scope := asSegment
       Else Scope := asArea;
     End
-    Else Begin
-      Scope := asLayer;
-      Layer := FSource.FindLayerByName(Path);
-      If Layer = Nil Then Raise EGfxModelError.CreateFmt('Unknown layer "%s".', [Path]);
-      For I := 0 To FSource.LayerCount - 1 Do
-        If FSource.Layers[I] = Layer Then Begin
-          Ref.LayerIndex := I;
-          Break;
-        End;
-    End;
+    Else Scope := asLayer;
   End;
   If Not GfxCanAnimate(Scope, Field, Obj) Then
     Raise EGfxModelError.CreateFmt('Property "%s" does not apply to this target.', [Name]);

@@ -16,6 +16,7 @@ properties over time and export a sprite sheet. Save the editable project as a
 | [Car tutorial, part 1: Draw the car](docu/car-drawing.md) | Generate and trim the body, duplicate the axles, mirror the windows, and add lights. |
 | [Car tutorial, part 2: Animate the car](docu/car-animation.md) | Make four directional loops with moving treads and check the result. |
 | [Sunset tutorial](docu/sunset-scene.md) | Use circles, arcs, Bézier curves, waves, caps, and linear, radial, and edge-distance gradients. |
+| [VS Code integration](VS_Code_Integration/README.md) | Connect Copilot to GFX Creator using MCP and the bundled agent skill. |
 
 Open the finished [Car_Tutorial.gfx](examples/Car_Tutorial.gfx) or
 [Sunset_Tutorial.gfx](examples/Sunset_Tutorial.gfx) with **File >

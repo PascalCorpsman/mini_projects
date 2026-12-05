@@ -53,6 +53,11 @@ the target into the other rows, then set a different frame for each key.
   Two keys cannot control the same target property on the same frame.
   Fix errors before exporting; **Export sheet...** is disabled while
   the animation is invalid.
+- When a layer or object is deleted, its keys keep the last target name and
+  report **Missing animation target**, even if another object has that name.
+  Undo the deletion in the main editor, or use `…` on each affected target
+  cell to select a replacement. Renaming or reordering layers does not break
+  existing keys.
 - **Sprite sheet** lets you check the output arrangement. **Export sheet...**
   writes a transparent PNG in frame order, left to right and then down.
   The playback delay is a preview setting, not part of the PNG.

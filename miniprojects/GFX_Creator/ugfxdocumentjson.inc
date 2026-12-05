@@ -19,11 +19,12 @@ Const
   GfxCapJSONVersion = 8;
   GfxAreaGradientJSONVersion = 9;
   GfxStrokeOffsetJSONVersion = 10;
-  GfxJSONVersion = 11;
+  GfxCircleFillJSONVersion = 11;
+  GfxTargetReferenceJSONVersion = 12;
+  GfxJSONVersion = GfxTargetReferenceJSONVersion;
   CounterKeys: Array[TGfxNameKind] Of String = ('layer', 'point', 'segment', 'area');
   SegmentKeys: Array[TGfxSegmentKind] Of String = ('line', 'arc', 'circle', 'bezier');
   CapKeys: Array[TGfxCapKind] Of String = ('round', 'flat', 'triangle');
-  AntialiasingKeys: Array[TGfxAntialiasing] Of String = ('none', '2x2', '4x4', '8x8');
   BooleanTokens: Array[Boolean] Of String = ('false', 'true');
 
 Function JSONNumberFormat: TFormatSettings;
@@ -210,7 +211,7 @@ End;
 
 Function TGfxDocument.ToJSON: String;
 Var
-  Root, Counters, Item, Animation: TJSONNode;
+  Root, Counters, Item, Animation, TargetRef: TJSONNode;
   Items: TJSONArray;
   Kind: TGfxNameKind;
   Keyframe: TGfxKeyframeDraft;
@@ -225,7 +226,7 @@ Begin
     For I := 0 To LayerCount - 1 Do Begin
       For J := 0 To Layers[I].SegmentCount - 1 Do Begin
         If HasStoredCircleFill(Layers[I].Segments[J]) Then
-          Version := GfxJSONVersion;
+          Version := GfxCircleFillJSONVersion;
         If Layers[I].Segments[J].HasGradientStroke And
           (Layers[I].Segments[J].StrokeGradientOffset <> 0) Then
           Version := Max(Version, GfxStrokeOffsetJSONVersion)
@@ -239,6 +240,11 @@ Begin
           (Layers[I].Areas[J].GradientOffset <> 0)) Then
           Version := Max(Version, GfxAreaGradientJSONVersion);
     End;
+    For Keyframe In FAnimationDraft.Keyframes Do
+      If Keyframe.HasTargetReference Then Begin
+        Version := GfxTargetReferenceJSONVersion;
+        Break;
+      End;
     AddJSONInteger(Root, 'version', Version);
     AddJSONInteger(Root, 'imageSize', ImageSize);
     AddJSONInteger(Root, 'nextId', NextId);
@@ -267,6 +273,12 @@ Begin
         AddJSONValue(Item, 'target', Keyframe.Target, True);
         AddJSONValue(Item, 'frame', Keyframe.Frame, True);
         AddJSONValue(Item, 'value', Keyframe.Value, True);
+        If Keyframe.HasTargetReference Then Begin
+          TargetRef := TJSONNode.Create;
+          Item.AddObj(TJSONNodeObj.Create('targetReference', TargetRef));
+          AddJSONInteger(TargetRef, 'layer', Keyframe.TargetReference.LayerIndex);
+          AddJSONInteger(TargetRef, 'object', Keyframe.TargetReference.ObjectId);
+        End;
       End;
     End;
     Result := Root.ToString;
@@ -484,7 +496,7 @@ Class Function TGfxDocument.FromJSON(Const AJSON: String): TGfxDocument;
 Var
   Parser: TJSONParser;
   Tree: TJSONObj;
-  Root, Counters, Item, Animation: TJSONNode;
+  Root, Counters, Item, Animation, TargetRef: TJSONNode;
   Items: TJSONArray;
   Document: TGfxDocument;
   Draft: TGfxAnimationDraft;
@@ -592,7 +604,7 @@ Var
       Segment := Layer.AddSegment(Geometry.Kind, Geometry.PointAId, Geometry.PointBId,
         Geometry.ControlPointId, ControlPoint2, Stroke, Name);
       Segment.FId := Id;
-      If Version >= 11 Then Begin
+      If Version >= GfxCircleFillJSONVersion Then Begin
         If RequireJSONField(Entry, 'fillColor', True) <> Nil Then Begin
           Fill.Color := ReadJSONColor(Entry, 'fillColor');
           Segment.Fill := Fill;
@@ -718,6 +730,15 @@ Begin
           Draft.Keyframes[I].Target := ReadJSONScalar(Item, 'target', True);
           Draft.Keyframes[I].Frame := ReadJSONScalar(Item, 'frame', True);
           Draft.Keyframes[I].Value := ReadJSONScalar(Item, 'value', True);
+          If (Version >= GfxTargetReferenceJSONVersion) And
+            (RequireJSONField(Item, 'targetReference', True) <> Nil) Then Begin
+            TargetRef := ReadJSONObject(Item, 'targetReference');
+            Draft.Keyframes[I].HasTargetReference := True;
+            Draft.Keyframes[I].TargetReference.LayerIndex := ReadJSONInteger(TargetRef, 'layer',
+              GfxNoLayer, Document.LayerCount - 1);
+            Draft.Keyframes[I].TargetReference.ObjectId := ReadJSONInteger(TargetRef, 'object',
+              GfxNoId, StoredNextId - 1);
+          End;
         End;
         Document.AnimationDraft := Draft;
       End;

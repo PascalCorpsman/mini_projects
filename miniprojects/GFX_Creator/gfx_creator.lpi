@@ -19,7 +19,7 @@
           </Target>
           <SearchPaths>
             <IncludeFiles Value="$(ProjOutDir);."/>
-            <OtherUnitFiles Value="../../Sample/DatenSteuerung;../../Sample/Graphik;../../DatenSteuerung;..;../../mp/library"/>
+            <OtherUnitFiles Value="../../Sample/DatenSteuerung;../../Sample/Graphik;../../DatenSteuerung;..;../../mp/library;../../TCP_IP"/>
             <UnitOutputDirectory Value="lib/$(TargetCPU)-$(TargetOS)"/>
           </SearchPaths>
           <Parsing>
@@ -65,6 +65,9 @@
       <FormatVersion Value="2"/>
     </RunParams>
     <RequiredPackages>
+      <Item>
+        <PackageName Value="lnetvisual"/>
+      </Item>
       <Item>
         <PackageName Value="LCL"/>
       </Item>
@@ -213,6 +216,18 @@
         <Filename Value="Manual.md"/>
         <IsPartOfProject Value="True"/>
       </Unit>
+      <Unit>
+        <Filename Value="umcp_server.pas"/>
+        <IsPartOfProject Value="True"/>
+      </Unit>
+      <Unit>
+        <Filename Value="../../TCP_IP/umcp.pas"/>
+        <IsPartOfProject Value="True"/>
+      </Unit>
+      <Unit>
+        <Filename Value="../../TCP_IP/urest.pas"/>
+        <IsPartOfProject Value="True"/>
+      </Unit>
     </Units>
   </ProjectOptions>
   <CompilerOptions>
@@ -222,7 +237,7 @@
     </Target>
     <SearchPaths>
       <IncludeFiles Value="$(ProjOutDir);."/>
-      <OtherUnitFiles Value="../../DatenSteuerung;..;../../mp/library"/>
+      <OtherUnitFiles Value="../../DatenSteuerung;..;../../mp/library;../../TCP_IP"/>
       <UnitOutputDirectory Value="lib/$(TargetCPU)-$(TargetOS)"/>
     </SearchPaths>
     <Linking>

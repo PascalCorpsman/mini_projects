@@ -91,6 +91,7 @@ Type
     FBackground: Integer;
     FFrameCount: Integer;
     FAppliedDraft: TGfxAnimationDraft;
+    FGridTargets: Array Of TGfxKeyframeDraft;
     FApplyDraft: TApplyAnimationDraft;
     FTargetColumn, FIndexColumn, FValueColumn: TGridColumn;
     FFrameBitmap, FScaledFrame: TBitmap;
@@ -100,6 +101,7 @@ Type
     Function RenderFramePixels(AIndex, ASize: Integer): TGfxPixels;
     Procedure LoadGrid(Const ADraft: TGfxAnimationDraft);
     Procedure MoveKeyframe(ADelta: Integer);
+    Procedure MoveKeyframeRow(AFrom, ATo: Integer);
     Procedure UpdateKeyframeMoveButtons;
     Function GridDraft(AKeepBlankRows: Boolean): TGfxAnimationDraft;
     Procedure ApplyDraft(ASaveAs: Boolean);
@@ -182,6 +184,7 @@ Begin
     FreeAndNil(FAnimation);
     FApplyDraft := Nil;
     FAppliedDraft := Default(TGfxAnimationDraft);
+    FGridTargets := Nil;
     ClearPreviews;
     FreeAndNil(FDocument);
     FFrameCount := 0;
@@ -195,6 +198,8 @@ Begin
   KeyframeGrid.RowCount := 2;
   KeyframeGrid.Rows[1].Clear;
   KeyframeGrid.RowCount := Max(2, Length(ADraft.Keyframes) + 1);
+  FGridTargets := Copy(ADraft.Keyframes);
+  SetLength(FGridTargets, KeyframeGrid.RowCount - KeyframeGrid.FixedRows);
   For I := 0 To High(ADraft.Keyframes) Do Begin
     KeyframeGrid.Cells[FTargetColumn.Index, I + 1] := ADraft.Keyframes[I].Target;
     KeyframeGrid.Cells[FIndexColumn.Index, I + 1] := ADraft.Keyframes[I].Frame;
@@ -214,11 +219,15 @@ Begin
   SetLength(Result.Keyframes, KeyframeGrid.RowCount - KeyframeGrid.FixedRows);
   Count := 0;
   For I := KeyframeGrid.FixedRows To KeyframeGrid.RowCount - 1 Do Begin
+    Keyframe := FGridTargets[I - KeyframeGrid.FixedRows];
+    If Trim(Keyframe.Target) <> Trim(KeyframeGrid.Cells[FTargetColumn.Index, I]) Then
+      Keyframe.HasTargetReference := False;
     Keyframe.Target := KeyframeGrid.Cells[FTargetColumn.Index, I];
     Keyframe.Frame := KeyframeGrid.Cells[FIndexColumn.Index, I];
     Keyframe.Value := KeyframeGrid.Cells[FValueColumn.Index, I];
     If Not AKeepBlankRows And (Trim(Keyframe.Target) = '') And
       (Trim(Keyframe.Frame) = '') And (Trim(Keyframe.Value) = '') Then Continue;
+    FDocument.BindAnimationTarget(Keyframe);
     Result.Keyframes[Count] := Keyframe;
     Inc(Count);
   End;
@@ -244,11 +253,16 @@ End;
 
 Procedure TForm3.AddKeyframeClick(Sender: TObject);
 Var
-  NewRow: Integer;
+  NewRow, I, TargetIndex: Integer;
 Begin
   KeyframeGrid.EditorMode := False;
   NewRow := Max(KeyframeGrid.FixedRows, KeyframeGrid.Row + 1);
   KeyframeGrid.InsertColRow(False, NewRow);
+  TargetIndex := NewRow - KeyframeGrid.FixedRows;
+  SetLength(FGridTargets, Length(FGridTargets) + 1);
+  For I := High(FGridTargets) Downto TargetIndex + 1 Do
+    FGridTargets[I] := FGridTargets[I - 1];
+  FGridTargets[TargetIndex] := Default(TGfxKeyframeDraft);
   KeyframeGrid.Cells[FIndexColumn.Index, NewRow] := IntToStr(FrameSlider.Position);
   KeyframeGrid.Row := NewRow;
   KeyframeGrid.Col := FTargetColumn.Index;
@@ -298,13 +312,22 @@ Begin
 End;
 
 Procedure TForm3.RemoveKeyframeClick(Sender: TObject);
+Var
+  I, TargetIndex: Integer;
 Begin
   If KeyframeGrid.Row < KeyframeGrid.FixedRows Then Exit;
   KeyframeGrid.EditorMode := False;
-  If KeyframeGrid.RowCount > KeyframeGrid.FixedRows + 1 Then
-    KeyframeGrid.DeleteRow(KeyframeGrid.Row)
-  Else
+  TargetIndex := KeyframeGrid.Row - KeyframeGrid.FixedRows;
+  If KeyframeGrid.RowCount > KeyframeGrid.FixedRows + 1 Then Begin
+    KeyframeGrid.DeleteRow(KeyframeGrid.Row);
+    For I := TargetIndex To High(FGridTargets) - 1 Do
+      FGridTargets[I] := FGridTargets[I + 1];
+    SetLength(FGridTargets, Length(FGridTargets) - 1);
+  End
+  Else Begin
     KeyframeGrid.Rows[KeyframeGrid.Row].Clear;
+    FGridTargets[TargetIndex] := Default(TGfxKeyframeDraft);
+  End;
   UpdateKeyframeMoveButtons;
   SchedulePreview;
 End;
@@ -314,6 +337,8 @@ Begin
   KeyframeGrid.EditorMode := False;
   KeyframeGrid.RowCount := KeyframeGrid.FixedRows + 1;
   KeyframeGrid.Rows[KeyframeGrid.FixedRows].Clear;
+  SetLength(FGridTargets, 1);
+  FGridTargets[0] := Default(TGfxKeyframeDraft);
   UpdateKeyframeMoveButtons;
   SchedulePreview;
 End;
@@ -337,11 +362,27 @@ Begin
   If (Row < KeyframeGrid.FixedRows) Or (NewRow < KeyframeGrid.FixedRows) Or
     (NewRow >= KeyframeGrid.RowCount) Then Exit;
   KeyframeGrid.EditorMode := False;
-  KeyframeGrid.MoveColRow(False, Row, NewRow);
+  MoveKeyframeRow(Row, NewRow);
   KeyframeGrid.Row := NewRow;
   KeyframeGrid.SetFocus;
   UpdateKeyframeMoveButtons;
   SchedulePreview;
+End;
+
+Procedure TForm3.MoveKeyframeRow(AFrom, ATo: Integer);
+Var
+  FromIndex, ToIndex, I: Integer;
+  Target: TGfxKeyframeDraft;
+Begin
+  KeyframeGrid.MoveColRow(False, AFrom, ATo);
+  FromIndex := AFrom - KeyframeGrid.FixedRows;
+  ToIndex := ATo - KeyframeGrid.FixedRows;
+  Target := FGridTargets[FromIndex];
+  If FromIndex < ToIndex Then
+    For I := FromIndex To ToIndex - 1 Do FGridTargets[I] := FGridTargets[I + 1]
+  Else
+    For I := FromIndex Downto ToIndex + 1 Do FGridTargets[I] := FGridTargets[I - 1];
+  FGridTargets[ToIndex] := Target;
 End;
 
 Procedure TForm3.KeyframeSelection(Sender: TObject; ACol, ARow: Integer);
@@ -406,7 +447,7 @@ Begin
       While (Destination > KeyframeGrid.FixedRows) And ComesBefore(I, Destination - 1) Do
         Dec(Destination);
       If Destination = I Then Continue;
-      KeyframeGrid.MoveColRow(False, I, Destination);
+      MoveKeyframeRow(I, Destination);
       If SelectedRow = I Then SelectedRow := Destination
       Else If (SelectedRow >= Destination) And (SelectedRow < I) Then Inc(SelectedRow);
     End;
@@ -432,6 +473,7 @@ Begin
   If (ACol <> FTargetColumn.Index) Or (ARow < KeyframeGrid.FixedRows) Then Exit;
   KeyframeGrid.EditorMode := False;
   If TGfxTargetDialog.Choose(Self, FDocument, Path) Then Begin
+    FGridTargets[ARow - KeyframeGrid.FixedRows] := Default(TGfxKeyframeDraft);
     KeyframeGrid.Cells[ACol, ARow] := Path;
     SchedulePreview;
   End;
