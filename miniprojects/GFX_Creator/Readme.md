@@ -29,12 +29,25 @@ Save your editable project as a `.gfx` file (JSON). Use **File > Export** to
 render a PNG or BMP. PNG preserves partial transparency; BMP uses magenta
 (`#FF00FF`) as a transparency key and does not support partial transparency.
 
-## Animation and automation
+## Animation
 
 **Tools > Animation Editor** opens an early prototype. It can save keyframe
 drafts in the project, preview a full rotation, and export that rotation as a
 PNG sprite sheet. The keyframe values do not drive the rendered frames yet.
-MCP control is planned but not implemented.
+
+## Control from VS Code (MCP)
+
+Start GFX Creator with `-mcp` (`./gfx_creator -mcp` on Linux,
+`gfx_creator.exe -mcp` on Windows) to run an MCP server at
+`http://127.0.0.1:8000/mcp`. It accepts connections only from the same
+computer. Copilot in VS Code can then inspect the open drawing, render it as a
+PNG, change the image size, undo and redo, and open or save `.gfx` files. It
+can also add, update, reorder, and delete layers, and add, move, copy, mirror,
+and delete points. The MCP server is still a work in progress, and more
+functionality will be added over time.
+
+[VS_Code_Integration](VS_Code_Integration/README.md) contains the MCP
+configuration, a Copilot agent skill, and step-by-step setup instructions.
 
 ## Manual
 
