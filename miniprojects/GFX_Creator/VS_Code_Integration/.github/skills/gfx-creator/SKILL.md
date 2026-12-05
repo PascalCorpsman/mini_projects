@@ -20,6 +20,24 @@ Use the connected GFX Creator MCP server for editor operations. Check which tool
 - If you can evaluate the formulas reliably, compute the coordinates on the client and submit all points in one `add_points` call. This creates points only; it does not connect them.
 - If the formulas are too complex to evaluate reliably, do not guess coordinates. Ask the user to select the intended layer and use **Edit > Formula points...**. Provide separate copy-and-paste expressions for **X(t)** and **Y(t)** in the editor's syntax, plus the value for **Last t (N)** and whether to enable **Connect consecutive points**. The dialog samples `t` from 0 through N, inclusive, and uses degrees for trigonometry. Tell the user to click **Create**, then inspect the result with `get_document` before continuing.
 
+## Edit segments
+
+- Use `add_segments` with existing point IDs on one layer. A circle uses a center and a point on the circumference; an arc uses an intermediate point on the curve. A Bezier needs both handles.
+- Use `update_segments` with existing segment IDs. A `geometry` update replaces the whole geometry and can detach linked area edges. Changing away from a circle clears its fill. Style updates can change individual fields without replacing geometry.
+- Use pixels for stroke `width_px` and wave `amplitude_px`, degrees for wave `phase`, and `#RRGGBBAA` colors. A stroke gradient uses increasing stops from 0 to 100 percent; use `gradient: []` to restore the solid color.
+- When adding or updating a circle, omit `stroke.start_cap`, `stroke.end_cap`, `wave.hard_start`, and `wave.hard_end` entirely. The server rejects the wave-end fields even when they are `false`. A wavy circle can use `wave: {"amplitude_px":5,"cycles":14}`.
+
+## Edit areas and fills
+
+- Use `add_areas` with ordered `point_ids` on one layer; do not repeat the first ID. Set `link_segments: true` only when you want uniquely matching edges to follow existing segments. For a region between two segments with shared endpoints, pass both `segment_ids` instead.
+- Use `update_areas` to rename or edit a contour in order. Point insertion and removal need a straight contour with distinct points. Replacing a contour point can detach linked edges.
+- Use `set_fills` on areas or circle segments. Solid fills take `#RRGGBBAA`; gradients take increasing stops from 0 to 100 percent. Linear and radial fills need existing `start_point` and `end_point` IDs on the same layer. Edge-distance fills take `edge_width_px` at the current image size. To shift an existing gradient without replacing it, send only the object `id` and `gradient_offset`.
+
+## Transform the whole drawing
+
+- Use `scale_drawing` with a positive `factor`, or `rotate_drawing` with `degrees` (positive is counterclockwise). Both act on all layers around the canvas center and leave the image size unchanged. Points outside the canvas are clamped.
+- For rotation room, call `rotate_drawing` with `{"degrees":0,"fit_all_angles":true}`. This shrinks the whole drawing if the visible artwork needs more room, without rotating it. Check `changed` and `scale_factor` before reporting the result.
+
 ## Work with `.gfx` files
 
 - **Open:** Read the user-selected `.gfx` file on the client as UTF-8. Call `open_document` with its complete text in `contents`. Do not send a path in place of the contents. Successful opening replaces the editor document and clears its undo history.

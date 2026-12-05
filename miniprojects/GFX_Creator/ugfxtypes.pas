@@ -91,9 +91,12 @@ Type
 
 Const
   AntialiasingKeys: Array[TGfxAntialiasing] Of String = ('none', '2x2', '4x4', '8x8');
+  SegmentKeys: Array[TGfxSegmentKind] Of String = ('line', 'arc', 'circle', 'bezier');
+  CapKeys: Array[TGfxCapKind] Of String = ('round', 'flat', 'triangle');
 
 Function GfxPosition(AX, AY: Double): TGfxPosition;
 Function GfxColor(AR, AG, AB, AA: Byte): TGfxColor;
+Function TryGfxHexColor(Const AText: String; Out AColor: TGfxColor): Boolean;
 Function GfxSameColor(Const A, B: TGfxColor): Boolean;
 Procedure GfxValidateGradient(Const AStops: TGfxGradient);
 Function GfxSameGradient(Const A, B: TGfxGradient): Boolean;
@@ -117,6 +120,18 @@ Uses
 Function GfxSameColor(Const A, B: TGfxColor): Boolean;
 Begin
   Result := (A.R = B.R) And (A.G = B.G) And (A.B = B.B) And (A.A = B.A);
+End;
+
+Function TryGfxHexColor(Const AText: String; Out AColor: TGfxColor): Boolean;
+Var
+  I: Integer;
+Begin
+  If (Length(AText) <> 9) Or (AText[1] <> '#') Then Exit(False);
+  For I := 2 To 9 Do
+    If Not (AText[I] In ['0'..'9', 'a'..'f', 'A'..'F']) Then Exit(False);
+  AColor := GfxColor(StrToInt('$' + Copy(AText, 2, 2)), StrToInt('$' + Copy(AText, 4, 2)),
+    StrToInt('$' + Copy(AText, 6, 2)), StrToInt('$' + Copy(AText, 8, 2)));
+  Result := True;
 End;
 
 Procedure GfxValidateGradient(Const AStops: TGfxGradient);

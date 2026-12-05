@@ -23,8 +23,6 @@ Const
   GfxTargetReferenceJSONVersion = 12;
   GfxJSONVersion = GfxTargetReferenceJSONVersion;
   CounterKeys: Array[TGfxNameKind] Of String = ('layer', 'point', 'segment', 'area');
-  SegmentKeys: Array[TGfxSegmentKind] Of String = ('line', 'arc', 'circle', 'bezier');
-  CapKeys: Array[TGfxCapKind] Of String = ('round', 'flat', 'triangle');
   BooleanTokens: Array[Boolean] Of String = ('false', 'true');
 
 Function JSONNumberFormat: TFormatSettings;
@@ -448,18 +446,9 @@ Begin
 End;
 
 Function ReadJSONColor(ANode: TJSONNode; Const AKey: String): TGfxColor;
-Var
-  S: String;
-  I: Integer;
 Begin
-  S := ReadJSONScalar(ANode, AKey, True);
-  If (Length(S) <> 9) Or (S[1] <> '#') Then
+  If Not TryGfxHexColor(ReadJSONScalar(ANode, AKey, True), Result) Then
     Raise EGfxModelError.CreateFmt('"%s" must be a #RRGGBBAA color.', [AKey]);
-  For I := 2 To 9 Do
-    If Not (S[I] In ['0'..'9', 'a'..'f', 'A'..'F']) Then
-      Raise EGfxModelError.CreateFmt('"%s" must be a #RRGGBBAA color.', [AKey]);
-  Result := GfxColor(StrToInt('$' + Copy(S, 2, 2)), StrToInt('$' + Copy(S, 4, 2)),
-    StrToInt('$' + Copy(S, 6, 2)), StrToInt('$' + Copy(S, 8, 2)));
 End;
 
 Function ReadJSONChoice(ANode: TJSONNode; Const AKey: String;
