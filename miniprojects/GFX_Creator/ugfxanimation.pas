@@ -30,6 +30,7 @@ Type
     apStrokeGradientOffset);
 
 Const
+  GfxAnimationModelValue = 'model';
   GfxAnimationPropertyName: Array[TGfxAnimationProperty] Of String = (
     'Rotation', 'Scale', 'Visible', 'Antialiasing', 'X', 'Y', 'StrokeWidth',
     'Stroke', 'StartCap', 'EndCap', 'WaveAmplitude', 'WaveCycles', 'WavePhase',
@@ -180,6 +181,14 @@ Var
 Begin
   Result := Default(TValue);
   Text := Trim(AText);
+  If SameText(Text, GfxAnimationModelValue) Then Begin
+    If Not (AProperty In [apX, apY]) Then
+      Raise EGfxModelError.CreateFmt('"%s" is only available for point X and Y.',
+        [GfxAnimationModelValue]);
+    If AProperty = apX Then Result.Number := TGfxPoint(AObject).Position.X
+    Else Result.Number := TGfxPoint(AObject).Position.Y;
+    Exit;
+  End;
   Case AProperty Of
     apRotation, apScale, apX, apY, apStrokeWidth, apWaveAmplitude, apWavePhase,
     apGradientOffset, apEdgeWidth, apStrokeGradientOffset: Begin

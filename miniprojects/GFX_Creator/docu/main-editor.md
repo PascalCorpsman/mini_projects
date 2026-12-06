@@ -62,6 +62,7 @@ its own.
 | Right-click empty space | Clear the selection without adding a point. |
 | Drag from empty space | Box-select points or find the geometry they define. Use **Point > All** if the menu appears and you want all the enclosed points. |
 | **Shift**-click a point / **Ctrl**-click a point | Add / toggle a point in the selection. |
+| **Shift**-drag a rectangle | Add all enclosed points to the selection without opening the menu. The drag may start on a point, which is added as well. Repeat to keep extending the selection. |
 | **Ctrl+A** | Select all points on the active layer when not editing a text field. |
 | **Ctrl+C** / **Ctrl+V** | Copy/paste selected points and any complete segments and areas they define. Paste keeps the original coordinates and selects the copies. Drag one selected point to move the copies together, even if they still overlap the originals. |
 | **Delete** | Delete selected geometry or points. Check the warning before deleting points used by other objects. |

@@ -21,7 +21,7 @@ Unit umcp_server;
 Interface
 
 Uses
-  Classes, SysUtils, umcp, lNet, uJSON, ugfxmodel;
+  Classes, SysUtils, umcp, lNet, uJSON, ugfxmodel, ugfxtypes;
 
 Type
 
@@ -34,6 +34,8 @@ Type
   IGfxMcpHost = Interface
     // The document shown by the application, it stays owned by the host.
     Function CurrentDocument: TGfxDocument;
+    Procedure CurrentSelection(Out aLayer: TGfxLayer; Out aShape: TGfxObject;
+      Out aPointIds: TGfxIdArray);
     Function HasUnsavedChanges: Boolean;
     // Has to be called before every change. Returns False and the reason
     // while the application cannot take over a changed document.
@@ -74,6 +76,7 @@ Type
      * and the exception would end up in the event handler of lNet.
      *)
     Function GetDocument(Sender: TObject; Const aArguments: TJSONObj): TTollCallbackResult;
+    Function GetSelection(Sender: TObject; Const aArguments: TJSONObj): TTollCallbackResult;
     Function GetImage(Sender: TObject; Const aArguments: TJSONObj): TTollCallbackResult;
     Function SetImageSize(Sender: TObject; Const aArguments: TJSONObj): TTollCallbackResult;
     Function NewDocument(Sender: TObject; Const aArguments: TJSONObj): TTollCallbackResult;
@@ -111,7 +114,7 @@ Procedure StopMCPServer;
 
 Implementation
 
-Uses base64, ugfxtypes, ugfxraster, ugfxanimation, ugfxexport;
+Uses base64, ugfxraster, ugfxanimation, ugfxexport;
 
 Const
   MCPInterface = '127.0.0.1'; // Only the own computer may connect
@@ -125,6 +128,12 @@ Const
     'bottom to top with their points, segments and areas, and the animation draft. ' +
     'An area with live cutouts reports their IDs in "cutoutIds". ' +
     'Objects are referenced by their numeric "id", layers by their "name". ' + CoordinateHint;
+
+  GetSelectionDescription =
+    'Returns the confirmed editor selection as JSON: "layer" is the active layer name ' +
+    'or null, and "points", "segments" and "areas" are arrays of objects with numeric ' +
+    '"id" and string "name". Empty arrays mean nothing of that type is selected. ' +
+    'Does not include hover or pending selection candidates. Takes no arguments and changes nothing.';
 
   GetImageDescription =
     'Returns the current drawing at its document size as a PNG image for visual inspection. ' +
@@ -463,6 +472,7 @@ Const
     'Replaces the animation draft, without changing the drawing. Use 0 sheet columns for automatic layout. ' +
     'Keyframes use Animation Editor targets (such as Rotation or Wheels.Segment 1.StrokeGradientOffset) ' +
     'and values as text (such as "90", "True", or "#FF0000FF"). An empty list removes the keys. ' +
+    'For point X and Y, use "model" to key the coordinate from the source drawing. ' +
     'Frames are one-based; frame_count + 1 may be an end key but is not exported. ' +
     'An invalid draft is rejected. Updates the Animation Editor if open. ' +
     'Returns changed; a change is one undo step.';
@@ -1411,6 +1421,8 @@ Begin
    *)
   aServer.RegisterTool('get_document', GetDocumentDescription,
     StringToJSONObject(NoArgumentsSchema, False), @GetDocument);
+  aServer.RegisterTool('get_selection', GetSelectionDescription,
+    StringToJSONObject(NoArgumentsSchema, False), @GetSelection);
   aServer.RegisterTool('get_image', GetImageDescription,
     StringToJSONObject(NoArgumentsSchema, False), @GetImage);
   aServer.RegisterTool('set_image_size', SetImageSizeDescription,
@@ -1533,6 +1545,46 @@ Function TGfxMcpTools.GetDocument(Sender: TObject; Const aArguments: TJSONObj): 
 Begin
   Try
     Result := TextResult(DocumentText(fHost.CurrentDocument));
+  Except
+    On E: Exception Do Result := ErrorResult(E.Message);
+  End;
+End;
+
+Function TGfxMcpTools.GetSelection(Sender: TObject; Const aArguments: TJSONObj): TTollCallbackResult;
+Var
+  Layer: TGfxLayer;
+  Shape: TGfxObject;
+  PointIds: TGfxIdArray;
+  Id: TGfxId;
+  Answer: TJSONNode;
+  Points, Segments, Areas: TJSONArray;
+Begin
+  Try
+    RequireNoArguments(aArguments, 'get_selection');
+    fHost.CurrentSelection(Layer, Shape, PointIds);
+    Answer := TJSONNode.Create;
+    Try
+      If Layer = Nil Then
+        Answer.AddObj(TJSONValue.Create('layer', 'null', False))
+      Else
+        Answer.AddObj(TJSONValue.Create('layer', Layer.Name, True));
+      Points := TJSONArray.Create;
+      Answer.AddObj(TJSONNodeObj.Create('points', Points));
+      Segments := TJSONArray.Create;
+      Answer.AddObj(TJSONNodeObj.Create('segments', Segments));
+      Areas := TJSONArray.Create;
+      Answer.AddObj(TJSONNodeObj.Create('areas', Areas));
+      If Layer <> Nil Then
+        For Id In PointIds Do
+          AddObjectResult(Points, Layer.RequirePoint(Id));
+      If Shape Is TGfxSegment Then
+        AddObjectResult(Segments, Shape)
+      Else If Shape Is TGfxArea Then
+        AddObjectResult(Areas, Shape);
+      Result := TextResult(Answer.ToString('', True));
+    Finally
+      Answer.Free;
+    End;
   Except
     On E: Exception Do Result := ErrorResult(E.Message);
   End;

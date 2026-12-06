@@ -36,6 +36,11 @@ bottom selects an output frame.
    Frame `N+1` can be used as an end key for `N` output frames but is not
    itself exported.
 
+For point `X` and `Y`, the picker fills **Value** with `model` when you choose
+a new target or the value is empty. You can also type `model` into an existing
+key to return to the point's coordinate in the source drawing. The value is
+read again when the animation is rebuilt, and interpolates like a numeric key.
+
 To reuse a cell's contents, click inside its text editor and press **Ctrl+A**
 then **Ctrl+C**. Click inside the destination cell, select its text with
 **Ctrl+A**, and press **Ctrl+V**. This works for **Target property**, **Frame**,

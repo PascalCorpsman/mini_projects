@@ -48,6 +48,7 @@ Type
     FMap: TGfxPickMap;
     FBitmap: TBitmap;
     FPath: String;
+    FProperty: TGfxAnimationProperty;
     FSelectedObject: TGfxObject;
     FProperties: Array Of TGfxAnimationProperty;
     Function ActiveLayer: TGfxLayer;
@@ -58,7 +59,7 @@ Type
     Procedure UpdatePreview;
   public
     Class Function Choose(AOwner: TComponent; ADocument: TGfxDocument;
-      Out APath: String): Boolean;
+      Out APath: String; Out AProperty: TGfxAnimationProperty): Boolean;
   End;
 
 Implementation
@@ -77,7 +78,7 @@ Const
     $00498A54, $00B1545A, $001CBDD4);
 
 Class Function TGfxTargetDialog.Choose(AOwner: TComponent; ADocument: TGfxDocument;
-  Out APath: String): Boolean;
+  Out APath: String; Out AProperty: TGfxAnimationProperty): Boolean;
 Var
   Dialog: TGfxTargetDialog;
   I: Integer;
@@ -97,7 +98,10 @@ Begin
     Dialog.LayerCombo.ItemIndex := Max(0, ADocument.ActiveLayerIndex) + 1;
     Dialog.KindChange(Dialog);
     Result := Dialog.ShowModal = mrOK;
-    If Result Then APath := Dialog.FPath;
+    If Result Then Begin
+      APath := Dialog.FPath;
+      AProperty := Dialog.FProperty;
+    End;
   Finally
     Dialog.FBitmap.Free;
     Dialog.Free;
@@ -293,7 +297,8 @@ Var
 Begin
   Index := PropertyCombo.ItemIndex;
   If (Index < 0) Or (Index >= Length(FProperties)) Then Exit;
-  FPath := GfxAnimationPropertyName[FProperties[Index]];
+  FProperty := FProperties[Index];
+  FPath := GfxAnimationPropertyName[FProperty];
   If LayerCombo.ItemIndex <> DocumentIndex Then Begin
     If FSelectedObject <> Nil Then FPath := FSelectedObject.Name + '.' + FPath;
     FPath := ActiveLayer.Name + '.' + FPath;

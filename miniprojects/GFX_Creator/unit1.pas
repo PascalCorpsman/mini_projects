@@ -206,7 +206,7 @@ Type
     FDragMouse: TPoint;
     FDraggedPoints: Array Of TDraggedPoint;
     FDragSnapshot: TGfxDocument;
-    FSelectingRect, FSelectionRectVisible: Boolean;
+    FSelectingRect, FSelectionRectVisible, FAddingRect: Boolean;
     FSelectionRect: TRect;
     FRectanglePointIds, FSelectedPointIds: TGfxIdArray;
     FSelectionClipboard: TGfxDocument;
@@ -287,6 +287,8 @@ Type
   private
     // IGfxMcpHost: access of the MCP tools to the document.
     Function CurrentDocument: TGfxDocument;
+    Procedure CurrentSelection(Out ALayer: TGfxLayer; Out AShape: TGfxObject;
+      Out APointIds: TGfxIdArray);
     Function HasUnsavedChanges: Boolean;
     Function BeginDocumentChange(Out ARefusal: String): Boolean;
     Function BeginAnimationChange(Out ARefusal: String): Boolean;
@@ -2607,16 +2609,23 @@ Begin
   ExtendingSelection := (ssCtrl In Shift) Or (ssShift In Shift);
   P := PickPoint(X, Y, Not ExtendingSelection And Not PickingPoint);
   If ExtendingSelection And Not PickingPoint Then Begin
-    If P = Nil Then Exit;
-    Points := SelectedPoints;
-    SelectedIndex := 0;
-    While (SelectedIndex < Length(Points)) And (Points[SelectedIndex] <> P.Id) Do
-      Inc(SelectedIndex);
-    If SelectedIndex = Length(Points) Then
-      Points := Concat(Points, TGfxIdArray.Create(P.Id))
-    Else If ssCtrl In Shift Then
-      System.Delete(Points, SelectedIndex, 1);
-    SetPointSelection(Points);
+    If P <> Nil Then Begin
+      Points := SelectedPoints;
+      SelectedIndex := 0;
+      While (SelectedIndex < Length(Points)) And (Points[SelectedIndex] <> P.Id) Do
+        Inc(SelectedIndex);
+      If SelectedIndex = Length(Points) Then
+        Points := Concat(Points, TGfxIdArray.Create(P.Id))
+      Else If ssCtrl In Shift Then
+        System.Delete(Points, SelectedIndex, 1);
+      SetPointSelection(Points);
+    End;
+    // Only Shift drags a frame that adds points; Ctrl remains a toggle click.
+    If ssCtrl In Shift Then Exit;
+    FAddingRect := True;
+    FSelectingRect := True;
+    FDragMouse := Point(X, Y);
+    SetCaptureControl(Preview_PaintBox);
     Exit;
   End;
   If (P <> Nil) And Not PickingPoint Then Begin
@@ -2761,12 +2770,14 @@ Procedure TForm1.FinishRectangleSelection(Commit: Boolean);
 Var
   Layer: TGfxLayer;
   Bounds: TRect;
-  PointIds, Candidates: TGfxIdArray;
+  PointIds, Candidates, Selected: TGfxIdArray;
   I, Count: Integer;
-  WasVisible, OfferCreation: Boolean;
+  WasVisible, OfferCreation, Adding: Boolean;
 Begin
   If Not FSelectingRect Then Exit;
   FSelectingRect := False;
+  Adding := FAddingRect;
+  FAddingRect := False;
   WasVisible := FSelectionRectVisible;
   FSelectionRectVisible := False;
   If GetCaptureControl = Preview_PaintBox Then SetCaptureControl(Nil);
@@ -2786,6 +2797,15 @@ Begin
       Inc(Count);
     End;
   SetLength(PointIds, Count);
+  If Adding Then Begin
+    If Count = 0 Then Exit;
+    Selected := SelectedPoints;
+    For I := 0 To Count - 1 Do
+      If Not IncludesPoint(Selected, PointIds[I]) Then
+        Selected := Concat(Selected, TGfxIdArray.Create(PointIds[I]));
+    SetPointSelection(Selected);
+    Exit;
+  End;
   FRectanglePointIds := PointIds;
   OfferCreation := (Count >= 3) Or
     ((Count = 2) And Not Layer.HasOpenSegmentBetween(PointIds[0], PointIds[1]));
@@ -2840,6 +2860,8 @@ End;
 
 Procedure TForm1.PreviewMouseUp(Sender: TObject; Button: TMouseButton;
   Shift: TShiftState; X, Y: Integer);
+Var
+  PlainClick: Boolean;
 Begin
   If Button <> mbLeft Then Exit;
   If FSelectingRect Then Begin
@@ -2847,8 +2869,10 @@ Begin
     If FSelectionRectVisible Then
       FinishRectangleSelection(Not PickingPoint)
     Else Begin
+      // A Shift-click that never became a frame must not place a point.
+      PlainClick := Not FAddingRect;
       FinishRectangleSelection(False);
-      If PickingPoint Or (PickPoint(X, Y) = Nil) Then
+      If PlainClick And (PickingPoint Or (PickPoint(X, Y) = Nil)) Then
         ApplyPointClick(X, Y);
     End;
   End
@@ -2923,6 +2947,17 @@ End;
 Function TForm1.CurrentDocument: TGfxDocument;
 Begin
   Result := FDocument;
+End;
+
+Procedure TForm1.CurrentSelection(Out ALayer: TGfxLayer; Out AShape: TGfxObject;
+  Out APointIds: TGfxIdArray);
+Begin
+  ALayer := ActiveLayer;
+  AShape := Nil;
+  APointIds := Nil;
+  If ALayer = Nil Then Exit;
+  APointIds := SelectedPoints;
+  If Not (FSelectedObject Is TGfxPoint) Then AShape := FSelectedObject;
 End;
 
 Function TForm1.BeginDocumentChange(Out ARefusal: String): Boolean;

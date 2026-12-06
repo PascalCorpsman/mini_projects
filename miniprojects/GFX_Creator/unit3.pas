@@ -499,10 +499,15 @@ End;
 Procedure TForm3.TargetCellButtonClick(Sender: TObject; ACol, ARow: Integer);
 Var
   Path: String;
+  Field: TGfxAnimationProperty;
 Begin
   If (ACol <> FTargetColumn.Index) Or (ARow < KeyframeGrid.FixedRows) Then Exit;
   KeyframeGrid.EditorMode := False;
-  If TGfxTargetDialog.Choose(Self, FDocument, Path) Then Begin
+  If TGfxTargetDialog.Choose(Self, FDocument, Path, Field) Then Begin
+    If (Field In [apX, apY]) And
+      (Not SameText(Trim(KeyframeGrid.Cells[ACol, ARow]), Path) Or
+       (Trim(KeyframeGrid.Cells[FValueColumn.Index, ARow]) = '')) Then
+      KeyframeGrid.Cells[FValueColumn.Index, ARow] := GfxAnimationModelValue;
     FGridTargets[ARow - KeyframeGrid.FixedRows] := Default(TGfxKeyframeDraft);
     KeyframeGrid.Cells[ACol, ARow] := Path;
     SchedulePreview;
