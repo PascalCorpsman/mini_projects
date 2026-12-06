@@ -38,6 +38,8 @@ Type
     // Has to be called before every change. Returns False and the reason
     // while the application cannot take over a changed document.
     Function BeginDocumentChange(Out aRefusal: String): Boolean;
+    Function BeginAnimationChange(Out aRefusal: String): Boolean;
+    Procedure ApplyAnimationEdit(Const aDraft: TGfxAnimationDraft);
     // Shows the edited copy of the current document as one undo step and
     // refreshes the GUI. Takes ownership, aDocument is Nil afterwards.
     Procedure ApplyDocumentEdit(Var aDocument: TGfxDocument);
@@ -96,17 +98,22 @@ Type
     Function SetFills(Sender: TObject; Const aArguments: TJSONObj): TTollCallbackResult;
     Function ScaleDrawing(Sender: TObject; Const aArguments: TJSONObj): TTollCallbackResult;
     Function RotateDrawing(Sender: TObject; Const aArguments: TJSONObj): TTollCallbackResult;
+    Function SetAnimation(Sender: TObject; Const aArguments: TJSONObj): TTollCallbackResult;
+    Function ExportSpriteSheet(Sender: TObject; Const aArguments: TJSONObj): TTollCallbackResult;
   End;
 
-Procedure InitiateAndStartMCPServer(Const aTCPConnection: TLTcp; Const aVersion: String; Const aHost: IGfxMcpHost);
+Const
+  GfxDefaultMCPPort = 8000;
+
+Function InitiateAndStartMCPServer(Const aTCPConnection: TLTcp; Const aVersion: String;
+  Const aHost: IGfxMcpHost; aPort: Word; Out aError: String): Boolean;
 Procedure StopMCPServer;
 
 Implementation
 
-Uses base64, ugfxtypes, ugfxraster, ugfxexport;
+Uses base64, ugfxtypes, ugfxraster, ugfxanimation, ugfxexport;
 
 Const
-  MCPPort = 8000;
   MCPInterface = '127.0.0.1'; // Only the own computer may connect
 
   CoordinateHint =
@@ -116,6 +123,7 @@ Const
   GetDocumentDescription =
     'Returns the complete document of GFX Creator as JSON: image size, the layers from ' +
     'bottom to top with their points, segments and areas, and the animation draft. ' +
+    'An area with live cutouts reports their IDs in "cutoutIds". ' +
     'Objects are referenced by their numeric "id", layers by their "name". ' + CoordinateHint;
 
   GetImageDescription =
@@ -379,11 +387,14 @@ Const
     'Creates areas from a closed polygon (point_ids in contour order, without repeating ' +
     'the first point) or two curved/straight segments sharing both endpoints (at least ' +
     'one curved). With link_segments enabled on a polygon, only edges with one matching ' +
-    'segment are linked. Returns area IDs and names in input order. ' + AreaBatchHint;
+    'segment are linked. Optional cutout_ids links existing areas or circles on the same layer as live cutouts. ' +
+    'Returns area IDs and names in input order. ' + AreaBatchHint;
   UpdateAreasDescription =
     'Renames areas or applies ordered contour operations by area ID. Inserting and removing ' +
     'points requires a straight contour with distinct points; replacing a point can detach ' +
-    'linked edges. Returns area IDs and names in input order. ' + AreaBatchHint;
+    'linked edges. cutout_ids replaces the live cutout list (empty clears it). ' +
+    'Cutouts are same-layer areas without cutouts of their own or circles; their fills are hidden, not their strokes. ' +
+    'Returns area IDs and names in input order. ' + AreaBatchHint;
   SetFillsDescription =
     'Sets fills on areas or circle segments by object ID. Solid color uses #RRGGBBAA. ' +
     'Linear and radial gradients require two distinct point IDs on the target layer ' +
@@ -396,10 +407,13 @@ Const
     '{"type":"object","properties":{"layer":' + LayerNameSchema +
     ',"areas":{"type":"array","minItems":1,"items":{"type":"object","properties":{';
   AreaBatchEnd = ',"additionalProperties":false}}},"required":["areas"],"additionalProperties":false}';
+  CutoutIdsSchema = ',"cutout_ids":{"type":"array","uniqueItems":true,"items":' +
+    SegmentIdSchema + '}';
   AddAreasSchema =
     AreaBatchStart + '"name":' + LayerNameSchema + ',"point_ids":{"type":"array","minItems":3,' +
     '"uniqueItems":true,"items":' + SegmentIdSchema + '},"segment_ids":{"type":"array","minItems":2,' +
-    '"maxItems":2,"uniqueItems":true,"items":' + SegmentIdSchema + '},"link_segments":{"type":"boolean"}},' +
+    '"maxItems":2,"uniqueItems":true,"items":' + SegmentIdSchema + '},"link_segments":{"type":"boolean"}' +
+    CutoutIdsSchema + '},' +
     '"dependentRequired":{"link_segments":["point_ids"]},' +
     '"oneOf":[{"required":["point_ids"]},{"required":["segment_ids"]}]' + AreaBatchEnd;
   ContourOperationSchema =
@@ -413,7 +427,7 @@ Const
   UpdateAreasSchema =
     AreaBatchStart + '"id":' + SegmentIdSchema + ',"name":' + LayerNameSchema +
     ',"contour":{"type":"array","minItems":1,"items":' + ContourOperationSchema +
-    '}},"required":["id"],"minProperties":2' + AreaBatchEnd;
+    '}' + CutoutIdsSchema + '},"required":["id"],"minProperties":2' + AreaBatchEnd;
   SetFillsSchema =
     '{"type":"object","properties":{"layer":' + LayerNameSchema +
     ',"fills":{"type":"array","minItems":1,"items":{"type":"object","properties":{' +
@@ -445,6 +459,24 @@ Const
     '{"type":"object","properties":{"degrees":{"type":"number"},"fit_all_angles":{"type":"boolean","default":false}},' +
     '"required":["degrees"],"additionalProperties":false}';
 
+  SetAnimationDescription =
+    'Replaces the animation draft, without changing the drawing. Use 0 sheet columns for automatic layout. ' +
+    'Keyframes use Animation Editor targets (such as Rotation or Wheels.Segment 1.StrokeGradientOffset) ' +
+    'and values as text (such as "90", "True", or "#FF0000FF"). An empty list removes the keys. ' +
+    'Frames are one-based; frame_count + 1 may be an end key but is not exported. ' +
+    'An invalid draft is rejected. Updates the Animation Editor if open. ' +
+    'Returns changed; a change is one undo step.';
+  SetAnimationSchema =
+    '{"type":"object","properties":{"frame_count":{"type":"integer","minimum":1,"maximum":%0:d},' +
+    '"sheet_columns":{"type":"integer","minimum":0,"maximum":%0:d},' +
+    '"keyframes":{"type":"array","items":{"type":"object","properties":{' +
+    '"target":{"type":"string","minLength":1},"frame":{"type":"integer","minimum":1,"maximum":%1:d},' +
+    '"value":{"type":"string","minLength":1}},"required":["target","frame","value"],"additionalProperties":false}}},' +
+    '"required":["frame_count","sheet_columns","keyframes"],"additionalProperties":false}';
+  ExportSpriteSheetDescription =
+    'Renders the current animation draft to one transparent PNG MCP image block in frame order, ' +
+    'left to right then down, at the document image size. Does not change the document or write a file.';
+
 Var
   mcp: TMCPServer = Nil;
   Tools: TGfxMcpTools = Nil;
@@ -466,6 +498,22 @@ End;
 Function ErrorResult(Const aMessage: String): TTollCallbackResult;
 Begin
   Result := TextResult(aMessage, False);
+End;
+
+Function PNGResult(aPNG: TMemoryStream): TTollCallbackResult;
+Var
+  PNGBytes: String;
+  Item: TJSONNode;
+Begin
+  SetString(PNGBytes, PAnsiChar(aPNG.Memory), aPNG.Size);
+  Item := TJSONNode.Create;
+  Item.AddObj(TJSONValue.Create('type', 'image', True));
+  Item.AddObj(TJSONValue.Create('data', EncodeStringBase64(PNGBytes), True));
+  Item.AddObj(TJSONValue.Create('mimeType', 'image/png', True));
+  Result.Content := TJSONArray.Create;
+  Result.Content.AddObj(Item);
+  Result.structuredContent := Nil;
+  Result.Successfully := True;
 End;
 
 Procedure RequireNoArguments(Const aArguments: TJSONObj; Const aToolName: String);
@@ -576,12 +624,16 @@ Begin
   Result := aDocument.Layers[aDocument.ActiveLayerIndex];
 End;
 
-Function ArrayArgument(Const aArguments: TJSONObj; Const aName: String): TJSONArray;
+Function ArrayArgument(Const aArguments: TJSONObj; Const aName: String;
+  aAllowEmpty: Boolean = False): TJSONArray;
 Var
   Value: TJSONObj;
 Begin
   Value := aArguments.FindPath(aName);
-  If (Not (Value Is TJSONArray)) Or (TJSONArray(Value).ObjCount = 0) Then
+  If aAllowEmpty Then Begin
+    If Not (Value Is TJSONArray) Then ArgumentError(aName, 'an array');
+  End
+  Else If (Not (Value Is TJSONArray)) Or (TJSONArray(Value).ObjCount = 0) Then
     ArgumentError(aName, 'a non-empty array');
   Result := TJSONArray(Value);
 End;
@@ -1134,6 +1186,24 @@ Begin
   Result := EditSegments(aDocument, aArguments, False);
 End;
 
+Procedure SetAreaCutouts(aArea: TGfxArea; Const aItem: TJSONObj);
+Var
+  List: TJSONArray;
+  Ids: TGfxIdArray;
+  I: Integer;
+Begin
+  If aItem.FindPath('cutout_ids') = Nil Then Exit;
+  List := ArrayArgument(aItem, 'cutout_ids', True);
+  Ids := Nil;
+  SetLength(Ids, List.ObjCount);
+  For I := 0 To High(Ids) Do Begin
+    If Not (List[I] Is TJSONTerminal) Or TJSONTerminal(List[I]).IsString Then
+      ArgumentError('cutout_ids item', 'a positive integer');
+    Ids[I] := ObjectId(TJSONTerminal(List[I]).Value, 'cutout_ids item');
+  End;
+  aArea.SetCutouts(Ids);
+End;
+
 Function AddAreaItem(aLayer: TGfxLayer; Const aItem: TJSONObj): TGfxObject;
 Var
   Boundary: TGfxBoundary;
@@ -1144,7 +1214,7 @@ Var
   Name: String;
   Fill: TGfxFill;
 Begin
-  CheckObjectFields(aItem, 'area', ['name', 'point_ids', 'segment_ids', 'link_segments']);
+  CheckObjectFields(aItem, 'area', ['name', 'point_ids', 'segment_ids', 'link_segments', 'cutout_ids']);
   Points := aItem.FindPath('point_ids');
   Segments := aItem.FindPath('segment_ids');
   If Assigned(Points) = Assigned(Segments) Then
@@ -1175,6 +1245,7 @@ Begin
   End;
   Fill.Color := GfxColor(80, 155, 225, 160);
   Result := aLayer.AddArea(Boundary, Fill, Name);
+  SetAreaCutouts(TGfxArea(Result), aItem);
 End;
 
 Procedure ApplyContourOperation(aArea: TGfxArea; Const aOperation: TJSONObj);
@@ -1213,7 +1284,7 @@ Var
   Name: String;
   I: Integer;
 Begin
-  CheckObjectFields(aItem, 'area', ['id', 'name', 'contour']);
+  CheckObjectFields(aItem, 'area', ['id', 'name', 'contour', 'cutout_ids']);
   Id := IdArgument(aItem, 'id');
   Result := aLayer.FindObject(Id);
   If Not (Result Is TGfxArea) Then
@@ -1231,6 +1302,7 @@ Begin
     For I := 0 To Operations.ObjCount - 1 Do
       ApplyContourOperation(Area, Operations[I]);
   End;
+  SetAreaCutouts(Area, aItem);
 End;
 
 Function SetFillItem(aLayer: TGfxLayer; Const aItem: TJSONObj): TGfxObject;
@@ -1388,6 +1460,11 @@ Begin
     StringToJSONObject(ScaleDrawingSchema, False), @ScaleDrawing);
   aServer.RegisterTool('rotate_drawing', RotateDrawingDescription,
     StringToJSONObject(RotateDrawingSchema, False), @RotateDrawing);
+  aServer.RegisterTool('set_animation', SetAnimationDescription,
+    StringToJSONObject(Format(SetAnimationSchema, [GfxMaxAnimationFrames, GfxMaxAnimationFrames + 1]), False),
+    @SetAnimation);
+  aServer.RegisterTool('export_sprite_sheet', ExportSpriteSheetDescription,
+    StringToJSONObject(NoArgumentsSchema, False), @ExportSpriteSheet);
 End;
 
 Function TGfxMcpTools.EditDocument(aEdit: TGfxMcpEdit; Const aArguments: TJSONObj): TTollCallbackResult;
@@ -1465,8 +1542,6 @@ Function TGfxMcpTools.GetImage(Sender: TObject; Const aArguments: TJSONObj): TTo
 Var
   Document: TGfxDocument;
   PNG: TMemoryStream;
-  PNGBytes, ImageData: String;
-  Item: TJSONNode;
 Begin
   Try
     RequireNoArguments(aArguments, 'get_image');
@@ -1474,19 +1549,88 @@ Begin
     PNG := TMemoryStream.Create;
     Try
       WriteGfxPNG(PNG, Document.ImageSize, RenderGfxDocument(Document));
-      SetString(PNGBytes, PAnsiChar(PNG.Memory), PNG.Size);
-      ImageData := EncodeStringBase64(PNGBytes);
+      Result := PNGResult(PNG);
     Finally
       PNG.Free;
     End;
-    Item := TJSONNode.Create;
-    Item.AddObj(TJSONValue.Create('type', 'image', True));
-    Item.AddObj(TJSONValue.Create('data', ImageData, True));
-    Item.AddObj(TJSONValue.Create('mimeType', 'image/png', True));
-    Result.Content := TJSONArray.Create;
-    Result.Content.AddObj(Item);
-    Result.structuredContent := Nil;
-    Result.Successfully := True;
+  Except
+    On E: Exception Do Result := ErrorResult(E.Message);
+  End;
+End;
+
+Function TGfxMcpTools.SetAnimation(Sender: TObject; Const aArguments: TJSONObj): TTollCallbackResult;
+Var
+  Candidate: TGfxDocument;
+  Draft, PreviousDraft: TGfxAnimationDraft;
+  Keys: TJSONArray;
+  Item: TJSONObj;
+  Refusal: String;
+  I: Integer;
+  Changed: Boolean;
+Begin
+  Try
+    CheckObjectFields(aArguments, 'arguments', ['frame_count', 'sheet_columns', 'keyframes']);
+    Draft := Default(TGfxAnimationDraft);
+    Draft.FrameCount := IntegerArgument(aArguments, 'frame_count', 1, GfxMaxAnimationFrames);
+    Draft.SheetColumns := IntegerArgument(aArguments, 'sheet_columns', 0, GfxMaxAnimationFrames);
+    Keys := ArrayArgument(aArguments, 'keyframes', True);
+    SetLength(Draft.Keyframes, Keys.ObjCount);
+    For I := 0 To Keys.ObjCount - 1 Do Begin
+      Item := Keys.Obj[I];
+      Try
+        CheckObjectFields(Item, 'keyframe', ['target', 'frame', 'value']);
+        Draft.Keyframes[I].Target := ScalarText(Item.FindPath('target'), 'target', 'a string', True);
+        Draft.Keyframes[I].Frame := IntToStr(IntegerArgument(Item, 'frame', 1, Draft.FrameCount + 1));
+        Draft.Keyframes[I].Value := ScalarText(Item.FindPath('value'), 'value', 'a string', True);
+      Except
+        On E: EGfxMcpError Do
+          Raise EGfxMcpError.CreateFmt('Row %d: %s', [I + 1, E.Message]);
+      End;
+    End;
+    If Not fHost.BeginAnimationChange(Refusal) Then Exit(ErrorResult(Refusal));
+    Candidate := fHost.CurrentDocument.Clone;
+    Try
+      PreviousDraft := Candidate.AnimationDraft;
+      Candidate.AnimationDraft := Draft;
+      Draft := Candidate.AnimationDraft;
+      TGfxAnimation.Create(Candidate, Draft).Free;
+      Changed := Not SameAnimationDraft(PreviousDraft, Draft);
+    Finally
+      Candidate.Free;
+    End;
+    If Changed Then fHost.ApplyAnimationEdit(Draft);
+    Result := TextResult(Format('{"changed":%s}', [LowerCase(BoolToStr(Changed, True))]));
+  Except
+    On E: Exception Do Result := ErrorResult(E.Message);
+  End;
+End;
+
+Function TGfxMcpTools.ExportSpriteSheet(Sender: TObject; Const aArguments: TJSONObj): TTollCallbackResult;
+Var
+  Document: TGfxDocument;
+  Draft: TGfxAnimationDraft;
+  Animation: TGfxAnimation;
+  PNG: TMemoryStream;
+Begin
+  Try
+    RequireNoArguments(aArguments, 'export_sprite_sheet');
+    Document := fHost.CurrentDocument;
+    Draft := Document.AnimationDraft;
+    If Draft.FrameCount = 0 Then
+      Raise EGfxMcpError.Create('The document has no animation draft.');
+    Animation := TGfxAnimation.Create(Document, Draft);
+    Try
+      PNG := TMemoryStream.Create;
+      Try
+        WriteGfxSpriteSheetPNG(PNG, Document.ImageSize, Draft.FrameCount,
+          Draft.SheetColumns, @Animation.RenderFramePixels);
+        Result := PNGResult(PNG);
+      Finally
+        PNG.Free;
+      End;
+    Finally
+      Animation.Free;
+    End;
   Except
     On E: Exception Do Result := ErrorResult(E.Message);
   End;
@@ -1723,19 +1867,29 @@ Begin
   Result := TransformDrawing(aArguments, True);
 End;
 
-Procedure InitiateAndStartMCPServer(Const aTCPConnection: TLTcp;
-  Const aVersion: String; Const aHost: IGfxMcpHost);
+Function InitiateAndStartMCPServer(Const aTCPConnection: TLTcp;
+  Const aVersion: String; Const aHost: IGfxMcpHost; aPort: Word; Out aError: String): Boolean;
 Var
   Info: TServerInfo;
 Begin
-  Tools := TGfxMcpTools.Create(aHost);
-  mcp := TMCPServer.Create(aTCPConnection);
-  Tools.RegisterTools(mcp);
+  Result := False;
+  aError := '';
+  Try
+    Tools := TGfxMcpTools.Create(aHost);
+    mcp := TMCPServer.Create(aTCPConnection);
+    mcp.AllowedOrigin := Format('http://%s:%d', [MCPInterface, aPort]);
+    Tools.RegisterTools(mcp);
 
-  info.Name := 'gfx_creator';
-  info.Title := 'GFX Creator';
-  info.Version := aVersion;
-  mcp.Listen(MCPPort, info, MCPInterface);
+    info.Name := 'gfx_creator';
+    info.Title := 'GFX Creator';
+    info.Version := aVersion;
+    Result := mcp.Listen(aPort, info, MCPInterface);
+    If Not Result Then
+      aError := Format('Could not start the MCP server on %s:%d. Check whether the port is already in use.',
+        [MCPInterface, aPort]);
+  Finally
+    If Not Result Then StopMCPServer;
+  End;
 End;
 
 Procedure StopMCPServer;

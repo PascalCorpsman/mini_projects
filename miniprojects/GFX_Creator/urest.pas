@@ -74,6 +74,8 @@ Type
    *)
   TGetHandler = Function(Sender: TObject; Const aPath: String; Const HTTPHeader: tstrings): TJSONobj Of Object;
   TPostHandler = Function(Sender: TObject; Const aPath: String; Const aContent: TJSONObj): TPostResult Of Object;
+  // Return zero to proceed, or an HTTP error before JSON parsing.
+  TPostRequestCheck = Function(Const aMethod: String; Const aHeader: TStrings): Integer Of Object;
 
   TOnGetResultCallback = Procedure(Sender: TObject; Const aPath: String; Const aContent: TJSONObj) Of Object;
   TOnPostResultCallback = Procedure(Sender: TObject; Const aPath: String; aResult: TJSONObj) Of Object;
@@ -114,6 +116,8 @@ Type
     // Sende / Out Buffer
     OutBuffer: TMemoryStream;
     OutBuffPos: Int64;
+    UseCount: Integer;
+    Detached: Boolean;
   End;
 
   PUserData = ^TUserData;
@@ -126,6 +130,7 @@ Type
   TPostPath = Record
     Path: String;
     Handler: TPostHandler;
+    Check: TPostRequestCheck;
   End;
 
   { TRestServer }
@@ -139,6 +144,8 @@ Type
     FOnAccept_Captured: TLSocketEvent;
     FOnDisconnect_Captured: TLSocketEvent;
     FOnError_Captured: TLSocketErrorEvent;
+    FOnReceive_Captured: TLSocketEvent;
+    FOnCanSend_Captured: TLSocketEvent;
 
     fGetPaths: Array Of TGetPath;
     fPostPaths: Array Of TPostPath;
@@ -151,14 +158,19 @@ Type
     Procedure OnReceive(aSocket: TLSocket);
 
     Procedure OnReceiveHTTPDocument(Sender: TObject; Const Header: TStrings; Body: TStrings);
+    Function CheckPostRequest(Const aMethod: String; Const aHeader: TStrings;
+      Const aSocket: TLSocket): Boolean;
 
     Procedure RegisterSocket(aSocket: TLSocket);
     Procedure UnRegisterSocket(aSocket: TLSocket);
+    Procedure FinishSocketUse(aData: PUserData);
+    Procedure FreeSocketData(aData: PUserData);
 
     Procedure HandleGetCommand(Const Header: TStrings; Const aSocket: TLSocket);
     Procedure HandlePostCommand(Const Header, Body: TStrings; Const aSocket: TLSocket);
 
-    Procedure SendResponce(HTTPCode: Integer; Const Body: String; Const aSocket: TLSocket);
+    Procedure SendResponce(HTTPCode: Integer; Const Body: String; Const aSocket: TLSocket;
+      Const aAllowedMethods: String = '');
   public
     (*
      * OnAccept, OnDisconnect, OnError, dürfen von "außen" genutzt werden (indem sie vorher initialisiert werden)
@@ -170,7 +182,8 @@ Type
     Procedure CallAction; // Ruft die Callaction der TCP-Komponente auf (nur notwendig, wenn keine LCL variante verwendet wird.)
 
     Procedure RegisterGetHandler(Const aGetPath: String; Const aHandler: TGetHandler);
-    Procedure RegisterPostHandler(Const aPostPath: String; Const aHandler: TPostHandler);
+    Procedure RegisterPostHandler(Const aPostPath: String; Const aHandler: TPostHandler;
+      Const aCheck: TPostRequestCheck = Nil);
 
     // aInterface is the local address to listen on, use '127.0.0.1' to accept only connections from the own computer.
     Function Listen(aPort: integer; Const aInterface: String = LADDR_ANY): Boolean;
@@ -471,6 +484,8 @@ Begin
   FOnAccept_Captured := fTCPConnection.OnAccept;
   FOnDisconnect_Captured := fTCPConnection.OnDisconnect;
   FOnError_Captured := fTCPConnection.OnError;
+  FOnReceive_Captured := fTCPConnection.OnReceive;
+  FOnCanSend_Captured := fTCPConnection.OnCanSend;
 
   // Einhängen unserer Komponente
   fTCPConnection.OnAccept := @OnAccept;
@@ -489,6 +504,8 @@ Begin
   fTCPConnection.OnAccept := FOnAccept_Captured;
   fTCPConnection.OnDisconnect := FOnDisconnect_Captured;
   fTCPConnection.OnError := FOnError_Captured;
+  fTCPConnection.OnReceive := FOnReceive_Captured;
+  fTCPConnection.OnCanSend := FOnCanSend_Captured;
   fTCPConnection := Nil;
 End;
 
@@ -516,24 +533,22 @@ Var
   Data: Array[0..1023] Of byte;
   send, cnt: Integer;
 Begin
-  If Not (aSocket.ConnectionStatus = scConnected) Then Begin
-    // TODO: hier ein Unregister ?
-    exit;
-  End;
+  If aSocket.ConnectionStatus <> scConnected Then Exit;
   data[0] := 0; // Totaler Quatsch, aber beruhigt den Compiler ;)
   pu := aSocket.UserData;
-  If pu^.OutBuffPos < pu^.OutBuffer.Size Then Begin
+  If Not Assigned(pu) Then Exit;
+  Inc(pu^.UseCount);
+  Try
     pu^.OutBuffer.Position := pu^.OutBuffPos;
-    Repeat
+    While Not pu^.Detached And (pu^.OutBuffPos < pu^.OutBuffer.Size) Do Begin
       cnt := pu^.OutBuffer.Read(data, min(1024, pu^.OutBuffer.Size - pu^.OutBuffPos));
-      If cnt = 0 Then Begin
-        send := 0;
-      End
-      Else Begin
-        send := fTCPConnection.Send(data, cnt, aSocket);
-      End;
-      pu^.OutBuffPos := pu^.OutBuffPos + send;
-    Until (send = 0);
+      If cnt <= 0 Then Break;
+      send := fTCPConnection.Send(data, cnt, aSocket);
+      If send <= 0 Then Break;
+      Inc(pu^.OutBuffPos, send);
+    End;
+  Finally
+    FinishSocketUse(pu);
   End;
 End;
 
@@ -549,13 +564,18 @@ Begin
     exit;
   End;
   pu := aSocket.UserData;
-  // Weiter Reichen der Empfangenen Daten an den HTTP Empfänger ..
-  cnt := aSocket.Get(buffer[0], length(buffer));
-  While cnt <> 0 Do Begin
-    For i := 0 To cnt - 1 Do Begin
-      pu^.HTTPReceiver.ReceiveByte(buffer[i]);
+  Inc(pu^.UseCount);
+  Try
+    While Not pu^.Detached Do Begin
+      cnt := aSocket.Get(buffer[0], length(buffer));
+      If (cnt <= 0) Or pu^.Detached Then Break;
+      For i := 0 To cnt - 1 Do Begin
+        pu^.HTTPReceiver.ReceiveByte(buffer[i]);
+        If pu^.Detached Then Break;
+      End;
     End;
-    cnt := aSocket.Get(buffer[0], length(buffer));
+  Finally
+    FinishSocketUse(pu);
   End;
 End;
 
@@ -568,6 +588,7 @@ Begin
   pu := THTTPReceiver(Sender).UserData;
   // Auslesen des "Commands" aus der 1. Header Zeile
   cmd := uppercase(copy(Header[0], 1, pos(' ', header[0]) - 1));
+  If Not CheckPostRequest(cmd, Header, pu^.Socket) Then Exit;
   Case cmd Of
     'GET': HandleGetCommand(Header, pu^.Socket);
     'POST': HandlePostCommand(Header, Body, pu^.Socket);
@@ -594,6 +615,31 @@ Begin
   End;
 End;
 
+Function TRestServer.CheckPostRequest(Const aMethod: String; Const aHeader: TStrings;
+  Const aSocket: TLSocket): Boolean;
+Var
+  Route: TPostPath;
+  Path, Allowed: String;
+  Separator, Code: Integer;
+Begin
+  Result := True;
+  Path := Trim(Copy(aHeader[0], Length(aMethod) + 1, MaxInt));
+  Separator := Pos(' ', Path);
+  If Separator > 0 Then SetLength(Path, Separator - 1);
+  Separator := Pos('?', Path);
+  If Separator > 0 Then SetLength(Path, Separator - 1);
+  For Route In fPostPaths Do Begin
+    If Not Assigned(Route.Check) Or Not SameText(Route.Path, Path) Then Continue;
+    Code := Route.Check(aMethod, aHeader);
+    If Code = 0 Then Exit;
+    Allowed := '';
+    If Code = HTTP_Method_Not_Allowed Then Allowed := 'POST';
+    SendResponce(Code, '{"error":' + StringToJsonString(CodetoHTTPString(Code)) + '}',
+      aSocket, Allowed);
+    Exit(False);
+  End;
+End;
+
 Procedure TRestServer.RegisterSocket(aSocket: TLSocket);
 Var
   pu: PUserData;
@@ -604,6 +650,9 @@ Begin
   pu^.HTTPReceiver.UserData := pu;
   pu^.HTTPReceiver.OnReceiveHTTPDocument := @OnReceiveHTTPDocument;
   pu^.OutBuffer := TMemoryStream.Create;
+  pu^.OutBuffPos := 0;
+  pu^.UseCount := 0;
+  pu^.Detached := False;
   aSocket.UserData := pu;
 End;
 
@@ -611,13 +660,26 @@ Procedure TRestServer.UnRegisterSocket(aSocket: TLSocket);
 Var
   pu: PUserData;
 Begin
-  If assigned(aSocket.UserData) Then Begin
+  If Assigned(aSocket) And Assigned(aSocket.UserData) Then Begin
     pu := aSocket.UserData;
-    pu^.HTTPReceiver.Free;
-    pu^.OutBuffer.free;
-    Dispose(pu);
     aSocket.UserData := Nil;
+    // lNet can call OnError synchronously from Send or Get.
+    pu^.Detached := True;
+    If pu^.UseCount = 0 Then FreeSocketData(pu);
   End;
+End;
+
+Procedure TRestServer.FinishSocketUse(aData: PUserData);
+Begin
+  Dec(aData^.UseCount);
+  If aData^.Detached And (aData^.UseCount = 0) Then FreeSocketData(aData);
+End;
+
+Procedure TRestServer.FreeSocketData(aData: PUserData);
+Begin
+  aData^.HTTPReceiver.Free;
+  aData^.OutBuffer.Free;
+  Dispose(aData);
 End;
 
 Procedure TRestServer.HandleGetCommand(Const Header: TStrings;
@@ -735,12 +797,13 @@ Begin
 End;
 
 Procedure TRestServer.SendResponce(HTTPCode: Integer; Const Body: String;
-  Const aSocket: TLSocket);
+  Const aSocket: TLSocket; Const aAllowedMethods: String);
 Var
   Pu: PUserData;
   Header, res: String;
 Begin
   Header := 'HTTP/1.1 ' + CodetoHTTPString(HTTPCode) + CRT;
+  If aAllowedMethods <> '' Then Header := Header + 'Allow: ' + aAllowedMethods + CRT;
   If Not CheckHTTPCodeAndResultContent(HTTPCode, Body <> '') Then Begin
     Raise exception.create('Error, HTTPCode and body are not compatible, see "CheckHTTPCodeAndResultContent" for more details.');
   End;
@@ -768,6 +831,7 @@ Begin
       ;
   End;
   pu := aSocket.UserData;
+  If Not Assigned(pu) Then Exit;
   pu^.OutBuffer.Clear;
   pu^.OutBuffer.Write(res[1], length(res));
   pu^.OutBuffPos := 0;
@@ -789,12 +853,13 @@ Begin
 End;
 
 Procedure TRestServer.RegisterPostHandler(Const aPostPath: String;
-  Const aHandler: TPostHandler);
+  Const aHandler: TPostHandler; Const aCheck: TPostRequestCheck);
 Begin
   // TODO: Doppelte Pfade via exception verhindern
   setlength(fPostPaths, high(fPostPaths) + 2);
   fPostPaths[high(fPostPaths)].path := Uppercase(aPostPath);
   fPostPaths[high(fPostPaths)].Handler := aHandler;
+  fPostPaths[high(fPostPaths)].Check := aCheck;
 End;
 
 Function TRestServer.Listen(aPort: integer; Const aInterface: String): Boolean;

@@ -41,7 +41,7 @@ Type
 
   TInspectorProperty = (ipReadOnly, ipImageSize, ipAntialiasing, ipSegmentKind,
     ipSegmentStroke, ipSegmentWidth, ipSegmentPointA, ipSegmentPointB, ipSegmentControlPoint,
-    ipSegmentControlPoint2, ipAreaPoint, ipFill, ipFillStart, ipFillEnd,
+    ipSegmentControlPoint2, ipAreaPoint, ipAreaCutouts, ipFill, ipFillStart, ipFillEnd,
     ipGradientOffset, ipStrokeGradientOffset, ipEdgeWidth,
     ipPointX, ipPointY, ipWaveAmplitude,
     ipWaveCycles, ipWavePhase, ipWaveStart, ipWaveEnd, ipScaleGeometry, ipRotateGeometry,
@@ -246,6 +246,7 @@ Type
     Procedure ApplyPointCopy(ALayer: TGfxLayer; Const APosition: TGfxPosition);
     Procedure EditImageSize;
     Procedure EditGlobalGeometry(AProperty: TInspectorProperty);
+    Procedure EditAreaCutouts(Area: TGfxArea);
     Procedure ShowInspectorMenu(AMenu: TPopupMenu; ACol, ARow, AChecked: Integer);
     Procedure EditSegmentStroke;
     Procedure EditShapeFill;
@@ -288,6 +289,8 @@ Type
     Function CurrentDocument: TGfxDocument;
     Function HasUnsavedChanges: Boolean;
     Function BeginDocumentChange(Out ARefusal: String): Boolean;
+    Function BeginAnimationChange(Out ARefusal: String): Boolean;
+    Procedure ApplyAnimationEdit(Const ADraft: TGfxAnimationDraft);
     Procedure ApplyDocumentEdit(Var ADocument: TGfxDocument);
     Procedure SetActiveLayer(AIndex: Integer);
     Function RestoreDocumentHistory(ARedo: Boolean): Boolean;
@@ -304,7 +307,7 @@ Implementation
 
 Uses
   Math, Types, FPImage, LCLType, ugraphics, ugfxexport, ugfxtransformdialog,
-  ugfxareadialog, ugfxformuladialog, ugfxnames, unit2, unit3;
+  ugfxareadialog, ugfxcutoutdialog, ugfxformuladialog, ugfxnames, unit2, unit3;
 
 Const
   PointHitRadius = 7;
@@ -505,8 +508,9 @@ End;
 
 Procedure TForm1.FormCreate(Sender: TObject);
 Var
-  i: Integer;
-  aVersion: String;
+  I, DigitIndex, Port: Integer;
+  StartMCP: Boolean;
+  PortText, aVersion, MCPError: String;
 Begin
   Constraints.MinWidth := Width;
   Constraints.MinHeight := Height;
@@ -522,12 +526,28 @@ Begin
   UpdateObjectInspector;
   UpdateHistoryActions;
   RefreshDocumentPreview;
-  For i := 1 To ParamCount Do Begin
-    If ParamStr(i) = '-mcp' Then Begin
-      InitiateAndStartMCPServer(LTCPComponent1, aVersion, Self);
-      break;
+  StartMCP := False;
+  Port := GfxDefaultMCPPort;
+  I := 1;
+  While I <= ParamCount Do Begin
+    If ParamStr(I) = '-mcp' Then StartMCP := True
+    Else If ParamStr(I) = '-port' Then Begin
+      Inc(I);
+      PortText := ParamStr(I);
+      DigitIndex := 1;
+      While (DigitIndex <= Length(PortText)) And (PortText[DigitIndex] In ['0'..'9']) Do
+        Inc(DigitIndex);
+      If (PortText = '') Or (DigitIndex <= Length(PortText)) Or
+        Not TryStrToInt(PortText, Port) Or (Port < 1) Or (Port > High(Word)) Then Begin
+        MessageDlg('Invalid command-line option', '-port requires a decimal port number from 1 to 65535.',
+          mtError, [mbOK], 0);
+        Exit;
+      End;
     End;
+    Inc(I);
   End;
+  If StartMCP And Not InitiateAndStartMCPServer(LTCPComponent1, aVersion, Self, Port, MCPError) Then
+    MessageDlg('MCP server not started', MCPError, mtError, [mbOK], 0);
 End;
 
 Procedure TForm1.FormCloseQuery(Sender: TObject; Var CanClose: Boolean);
@@ -714,7 +734,13 @@ Begin
     AddProperty('Type', 'Area', 'A filled shape with a closed boundary.');
     AddProperty('Edges', IntToStr(Area.BoundaryCount),
       'Number of edges around the boundary. An edge can follow a linked segment.');
+    If Not Area.Layer.IsCutout(Area.Id) Then
+      AddProperty('Cutouts', IntToStr(Length(Area.CutoutIds)),
+        'Choose live cutouts from areas or circles on this layer.', ipAreaCutouts);
   End;
+  If (FSelectedObject Is TGfxFillObject) And
+    FSelectedObject.Layer.IsCutout(FSelectedObject.Id) Then
+    AddProperty('Role', 'Cutout', 'This object subtracts from another area instead of drawing its fill.');
   If (FSelectedObject Is TGfxFillObject) And TGfxFillObject(FSelectedObject).SupportsFill Then Begin
     Shape := TGfxFillObject(FSelectedObject);
     Case Shape.FillKind Of
@@ -1270,6 +1296,10 @@ Begin
         CancelPointAssignment;
         EditShapeFill;
       End;
+    ipAreaCutouts: Begin
+        CancelPointAssignment;
+        EditAreaCutouts(TGfxArea(FSelectedObject));
+      End;
     ipAreaPoint: Begin
         CancelPointAssignment;
         Area := TGfxArea(FSelectedObject);
@@ -1280,6 +1310,23 @@ Begin
     ipSegmentPointA, ipSegmentPointB, ipSegmentControlPoint, ipSegmentControlPoint2,
       ipFillStart, ipFillEnd:
       StartPointAssignment(ARow);
+  End;
+End;
+
+Procedure TForm1.EditAreaCutouts(Area: TGfxArea);
+Var
+  CutoutIds: TGfxIdArray;
+  Snapshot: TGfxDocument;
+Begin
+  If Not TGfxCutoutDialog.Choose(Self, Area, CutoutIds) Then Exit;
+  Snapshot := FDocument.Clone;
+  Try
+    If Not Area.SetCutouts(CutoutIds) Then Exit;
+    PushUndoSnapshot(Snapshot);
+    UpdateObjectInspector;
+    RefreshDocumentPreview;
+  Finally
+    Snapshot.Free;
   End;
 End;
 
@@ -2887,6 +2934,23 @@ Begin
     CancelPreviewGesture
   Else
     ARefusal := 'GFX Creator is showing a dialog or menu. Ask the user to close it and try again.';
+End;
+
+Function TForm1.BeginAnimationChange(Out ARefusal: String): Boolean;
+Begin
+  If (Application.ModalLevel <> 1) Or Not Form3.Visible Then
+    Exit(BeginDocumentChange(ARefusal));
+  Result := Not Form3.HasPendingDraft;
+  If Result Then
+    ARefusal := ''
+  Else
+    ARefusal := 'The Animation Editor has pending edits. Wait for the preview, read the current draft, and try again.';
+End;
+
+Procedure TForm1.ApplyAnimationEdit(Const ADraft: TGfxAnimationDraft);
+Begin
+  ApplyAnimationDraft(ADraft, False);
+  If Form3.Visible Then Form3.ShowExternalDraft(ADraft);
 End;
 
 Procedure TForm1.ApplyDocumentEdit(Var ADocument: TGfxDocument);

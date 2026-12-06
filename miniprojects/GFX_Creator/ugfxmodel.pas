@@ -140,6 +140,7 @@ Type
   TGfxArea = Class(TGfxFillObject)
   private
     FBoundary: TGfxBoundary;
+    FCutoutIds: TGfxIdArray;
     Function GetBoundaryCount: Integer;
     Function GetBoundary(AIndex: Integer): TGfxBoundaryEdge;
     Function RequireContourPointIndex(AId: TGfxId): Integer;
@@ -152,6 +153,9 @@ Type
     Function UsesPoint(AId: TGfxId; AIncludeLinkedControls: Boolean = True): Boolean;
     Function PointIds(AIncludeLinkedControls: Boolean = True): TGfxIdArray;
     Function BoundarySegment(AIndex: Integer): TGfxSegment;
+    Function CutoutIds: TGfxIdArray;
+    Function CanUseCutout(AObject: TGfxObject): Boolean;
+    Function SetCutouts(Const AIds: TGfxIdArray): Boolean;
     Property BoundaryCount: Integer read GetBoundaryCount;
     Property Boundary[AIndex: Integer]: TGfxBoundaryEdge read GetBoundary;
   End;
@@ -185,6 +189,7 @@ Type
     Procedure CheckGeometryPoints(AKind: TGfxSegmentKind;
       APointA, APointB, AControlPoint: TGfxId; AControlPoint2: TGfxId = GfxNoId);
     Procedure CheckBoundary(Const ABoundary: Array Of TGfxBoundaryEdge);
+    Procedure PruneCutouts;
     Procedure CheckScale(AFactor: Double);
     Function ScaleGeometry(AFactor: Double; AClampToCanvas: Boolean): Boolean;
     Function RotateGeometry(ADegrees: Double; AClampToCanvas: Boolean): Boolean;
@@ -215,6 +220,7 @@ Type
     Function PolygonBoundary(Const APointIds: Array Of TGfxId;
       ALinkSegments: Boolean = False): TGfxBoundary;
     Function FindObject(AId: TGfxId): TGfxObject;
+    Function IsCutout(AId: TGfxId): Boolean;
     Function FindObjectByName(Const AName: String): TGfxObject;
     Procedure TransformAnimationGeometry(AScale, ARotation: Double);
     Function RequirePoint(AId: TGfxId): TGfxPoint;
@@ -467,9 +473,11 @@ Procedure TGfxSegment.SetGeometry(AKind: TGfxSegmentKind; APointA, APointB,
 Var
   Area: TGfxArea;
   I: Integer;
+  StopsBeingCircle: Boolean;
 Begin
   Layer.CheckGeometryPoints(AKind, APointA, APointB, AControlPoint, AControlPoint2);
-  If (FKind = gskCircle) And (AKind <> gskCircle) Then Begin
+  StopsBeingCircle := (FKind = gskCircle) And (AKind <> gskCircle);
+  If StopsBeingCircle Then Begin
     ClearFillGradient;
     FFill := Default(TGfxFill);
   End;
@@ -483,6 +491,7 @@ Begin
       With Area.FBoundary[I] Do
         If (SegmentId = Id) And Not ConnectsPoints(Self, PointAId, PointBId) Then
           SegmentId := GfxNoId;
+  If StopsBeingCircle Then Layer.PruneCutouts;
 End;
 
 Function TGfxFillObject.SupportsFill: Boolean;
@@ -912,6 +921,7 @@ Begin
       Inc(Kept);
     End;
   SetLength(FSegments, Kept);
+  PruneCutouts;
   Index := 0;
   While FPoints[Index] <> P Do
     Inc(Index);
@@ -985,6 +995,64 @@ Begin
   Result := -1;
 End;
 
+Function TGfxArea.CutoutIds: TGfxIdArray;
+Begin
+  Result := Copy(FCutoutIds);
+End;
+
+Function TGfxArea.CanUseCutout(AObject: TGfxObject): Boolean;
+Begin
+  Result := (AObject Is TGfxFillObject) And (AObject <> Self) And
+    (AObject.Layer = Layer) And TGfxFillObject(AObject).SupportsFill And
+    (Not (AObject Is TGfxArea) Or (Length(TGfxArea(AObject).FCutoutIds) = 0));
+End;
+
+Function TGfxArea.SetCutouts(Const AIds: TGfxIdArray): Boolean;
+Var
+  I: Integer;
+  CutoutId: TGfxId;
+  Same: Boolean;
+Begin
+  If (Length(AIds) > 0) And Layer.IsCutout(Self.Id) Then
+    Raise EGfxModelError.CreateFmt('Cutout area "%s" cannot have cutouts of its own.', [Name]);
+  Same := Length(AIds) = Length(FCutoutIds);
+  For I := 0 To High(AIds) Do Begin
+    CutoutId := AIds[I];
+    If Not CanUseCutout(Layer.FindObject(CutoutId)) Then
+      Raise EGfxModelError.CreateFmt('Object %d cannot cut area "%s". Select an area without cutouts or a circle on the same layer.', [CutoutId, Name]);
+    If IndexOfId(AIds, CutoutId) <> I Then
+      Raise EGfxModelError.CreateFmt('Duplicate cutout ID %d.', [CutoutId]);
+    If Same Then Same := IndexOfId(FCutoutIds, CutoutId) >= 0;
+  End;
+  Result := Not Same;
+  If Result Then FCutoutIds := Copy(AIds);
+End;
+
+Function TGfxLayer.IsCutout(AId: TGfxId): Boolean;
+Var
+  Area: TGfxArea;
+Begin
+  For Area In FAreas Do
+    If IndexOfId(Area.FCutoutIds, AId) >= 0 Then Exit(True);
+  Result := False;
+End;
+
+Procedure TGfxLayer.PruneCutouts;
+Var
+  Area: TGfxArea;
+  I, Kept: Integer;
+Begin
+  For Area In FAreas Do Begin
+    Kept := 0;
+    For I := 0 To High(Area.FCutoutIds) Do
+      If Area.CanUseCutout(FindObject(Area.FCutoutIds[I])) Then Begin
+        Area.FCutoutIds[Kept] := Area.FCutoutIds[I];
+        Inc(Kept);
+      End;
+    SetLength(Area.FCutoutIds, Kept);
+  End;
+End;
+
 Function SelectionCoverage(Const ASelected, ARequired: TGfxIdArray): TSelectionCoverage;
 Var
   Id: TGfxId;
@@ -1029,12 +1097,13 @@ End;
 
 Function TGfxLayer.CopySelectionTo(ADestination: TGfxLayer; Const APoints: TGfxIdArray): TGfxIdArray;
 Var
-  OldSegments, NewSegments, ResultIds: TGfxIdArray;
+  OldSegments, NewSegments, OldAreas, NewAreas, Cutouts, ResultIds: TGfxIdArray;
   P: TGfxPoint;
   S, NewSegment: TGfxSegment;
   A, NewArea: TGfxArea;
   Boundary: TGfxBoundary;
   I, J: Integer;
+  Id: TGfxId;
 
   Function AvailableName(AObject: TGfxObject): String;
   Begin
@@ -1082,6 +1151,8 @@ Begin
       AppendId(NewSegments, NewSegment.Id);
     End;
   Boundary := Nil;
+  OldAreas := Nil;
+  NewAreas := Nil;
   For A In FAreas Do
     If AreaSelection(A, APoints) = scComplete Then Begin
       SetLength(Boundary, A.BoundaryCount);
@@ -1094,7 +1165,23 @@ Begin
       End;
       NewArea := ADestination.AddArea(Boundary, A.Fill, AvailableName(A));
       A.CopyFillTo(NewArea, NewPoint(A.FillStartId), NewPoint(A.FillEndId));
+      AppendId(OldAreas, A.Id);
+      AppendId(NewAreas, NewArea.Id);
     End;
+  For I := 0 To High(OldAreas) Do Begin
+    A := TGfxArea(FindObject(OldAreas[I]));
+    NewArea := TGfxArea(ADestination.FindObject(NewAreas[I]));
+    Cutouts := Nil;
+    For Id In A.FCutoutIds Do Begin
+      J := IndexOfId(OldAreas, Id);
+      If J >= 0 Then AppendId(Cutouts, NewAreas[J])
+      Else Begin
+        J := IndexOfId(OldSegments, Id);
+        If J >= 0 Then AppendId(Cutouts, NewSegments[J]);
+      End;
+    End;
+    NewArea.SetCutouts(Cutouts);
+  End;
   Result := ResultIds;
 End;
 
@@ -1112,6 +1199,7 @@ Begin
       Inc(Kept);
     End;
   SetLength(FAreas, Kept);
+  PruneCutouts;
   For Id In APoints Do DeletePoint(Id);
   LayerIndex := FDocument.IndexOfLayer(Self);
   For I := 0 To High(FDocument.FReferences) Do
@@ -1448,6 +1536,7 @@ Begin
       Result.FAreas[I] := TGfxArea.Create(Result, FAreas[I].Id, FAreas[I].Name);
       Result.FAreas[I].FBoundary := Copy(FAreas[I].FBoundary, 0,
         FAreas[I].BoundaryCount);
+      Result.FAreas[I].FCutoutIds := Copy(FAreas[I].FCutoutIds);
       FAreas[I].CopyFillTo(Result.FAreas[I], FAreas[I].FillStartId, FAreas[I].FillEndId);
     End;
   Except

@@ -31,6 +31,8 @@ Procedure WriteGfxPNG(AStream: TStream; ASize: Integer; Const APixels: TGfxPixel
 Procedure GfxSheetLayout(AFrameCount, ARequestedColumns: Integer; Out AColumns, ARows: Integer);
 Procedure ExportGfxSpriteSheet(Const AFileName: String; ASize, AFrameCount,
   ARequestedColumns: Integer; ARenderFrame: TGfxFrameRenderer);
+Procedure WriteGfxSpriteSheetPNG(AStream: TStream; ASize, AFrameCount,
+  ARequestedColumns: Integer; ARenderFrame: TGfxFrameRenderer);
 
 Implementation
 
@@ -55,8 +57,8 @@ Begin
   ARows := (AFrameCount + AColumns - 1) Div AColumns;
 End;
 
-Procedure ExportGfxSpriteSheet(Const AFileName: String; ASize, AFrameCount,
-  ARequestedColumns: Integer; ARenderFrame: TGfxFrameRenderer);
+Procedure WriteGfxSpriteSheet(Const AFileName: String; AStream: TStream;
+  ASize, AFrameCount, ARequestedColumns: Integer; ARenderFrame: TGfxFrameRenderer);
 Var
   Image: TFPCompactImgRGBA8Bit;
   Writer: TFPWriterPNG;
@@ -64,7 +66,7 @@ Var
   Pixel: TGfxColor;
   Columns, Rows, I, Left, Top, X, Y: Integer;
 Begin
-  If LowerCase(ExtractFileExt(AFileName)) <> '.png' Then
+  If (AStream = Nil) And (LowerCase(ExtractFileExt(AFileName)) <> '.png') Then
     Raise EGfxModelError.Create('Choose a .png file for the sprite sheet.');
   If (ASize < GfxMinImageSize) Or (ASize > GfxMaxImageSize) Then
     Raise EGfxModelError.Create('Invalid sprite sheet frame size.');
@@ -92,13 +94,28 @@ Begin
     End;
     Writer := CreatePNGWriter;
     Try
-      Image.SaveToFile(AFileName, Writer);
+      If AStream <> Nil Then
+        Image.SaveToStream(AStream, Writer)
+      Else
+        Image.SaveToFile(AFileName, Writer);
     Finally
       Writer.Free;
     End;
   Finally
     Image.Free;
   End;
+End;
+
+Procedure ExportGfxSpriteSheet(Const AFileName: String; ASize, AFrameCount,
+  ARequestedColumns: Integer; ARenderFrame: TGfxFrameRenderer);
+Begin
+  WriteGfxSpriteSheet(AFileName, Nil, ASize, AFrameCount, ARequestedColumns, ARenderFrame);
+End;
+
+Procedure WriteGfxSpriteSheetPNG(AStream: TStream; ASize, AFrameCount,
+  ARequestedColumns: Integer; ARenderFrame: TGfxFrameRenderer);
+Begin
+  WriteGfxSpriteSheet('', AStream, ASize, AFrameCount, ARequestedColumns, ARenderFrame);
 End;
 
 Procedure WriteGfxImage(Const AFileName: String; AStream: TStream; ASize: Integer;

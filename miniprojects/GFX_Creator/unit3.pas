@@ -98,13 +98,14 @@ Type
     FSheetFrames: Array Of Record
       Bitmap, Scaled: TBitmap;
     End;
-    Function RenderFramePixels(AIndex, ASize: Integer): TGfxPixels;
+    Procedure LoadDraft(Const ADraft: TGfxAnimationDraft; AFrame: Integer);
     Procedure LoadGrid(Const ADraft: TGfxAnimationDraft);
     Procedure MoveKeyframe(ADelta: Integer);
     Procedure MoveKeyframeRow(AFrom, ATo: Integer);
     Procedure UpdateKeyframeMoveButtons;
     Function GridDraft(AKeepBlankRows: Boolean): TGfxAnimationDraft;
     Procedure ApplyDraft(ASaveAs: Boolean);
+    Procedure PublishDraft(ASaveAs: Boolean);
     Function RenderFrame(AIndex, ASize: Integer): TBitmap;
     Procedure ClearPreviews;
     Procedure StopAutoscroll;
@@ -117,6 +118,8 @@ Type
   public
     Procedure ShowPrototype(ADocument: TGfxDocument; ABackground: Integer;
       AApplyDraft: TApplyAnimationDraft);
+    Function HasPendingDraft: Boolean;
+    Procedure ShowExternalDraft(Const ADraft: TGfxAnimationDraft);
   End;
 
 Var
@@ -161,18 +164,8 @@ Begin
       Draft.Keyframes[1].Frame := IntToStr(Draft.FrameCount + 1);
       Draft.Keyframes[1].Value := '360';
     End;
-    FAppliedDraft := Draft;
-    FLoadingGrid := True;
-    Try
-      LoadGrid(Draft);
-      PreviewTabs.ActivePage := FrameTab;
-      FrameSlider.Position := 1;
-      SheetColumnsEdit.Value := Draft.SheetColumns;
-      FrameCountEdit.Value := Draft.FrameCount;
-    Finally
-      FLoadingGrid := False;
-    End;
-    FrameCountChange(Self);
+    PreviewTabs.ActivePage := FrameTab;
+    LoadDraft(Draft, 1);
     Try
       ShowModal;
     Finally
@@ -189,6 +182,38 @@ Begin
     FreeAndNil(FDocument);
     FFrameCount := 0;
   End;
+End;
+
+Procedure TForm3.LoadDraft(Const ADraft: TGfxAnimationDraft; AFrame: Integer);
+Begin
+  FLoadingGrid := True;
+  Try
+    PreviewTimer.Enabled := False;
+    KeyframeGrid.EditorMode := False;
+    FreeAndNil(FAnimation);
+    FAppliedDraft := ADraft;
+    LoadGrid(ADraft);
+    SheetColumnsEdit.Value := ADraft.SheetColumns;
+    FrameCountEdit.Value := ADraft.FrameCount;
+    FFrameCount := ADraft.FrameCount;
+    If FFrameCount = 1 Then StopAutoscroll;
+    AutoscrollButton.Enabled := FFrameCount > 1;
+    FrameSlider.Max := FFrameCount;
+    FrameSlider.Position := Min(AFrame, FFrameCount);
+  Finally
+    FLoadingGrid := False;
+  End;
+  RefreshAnimation;
+End;
+
+Function TForm3.HasPendingDraft: Boolean;
+Begin
+  Result := Not SameAnimationDraft(GridDraft(False), FAppliedDraft);
+End;
+
+Procedure TForm3.ShowExternalDraft(Const ADraft: TGfxAnimationDraft);
+Begin
+  LoadDraft(ADraft, FrameSlider.Position);
 End;
 
 Procedure TForm3.LoadGrid(Const ADraft: TGfxAnimationDraft);
@@ -235,10 +260,15 @@ Begin
 End;
 
 Procedure TForm3.ApplyDraft(ASaveAs: Boolean);
+Begin
+  KeyframeGrid.EditorMode := False;
+  PublishDraft(ASaveAs);
+End;
+
+Procedure TForm3.PublishDraft(ASaveAs: Boolean);
 Var
   Draft: TGfxAnimationDraft;
 Begin
-  KeyframeGrid.EditorMode := False;
   Draft := GridDraft(False);
   If ASaveAs Or Not SameAnimationDraft(Draft, FAppliedDraft) Then Begin
     FApplyDraft(Draft, ASaveAs);
@@ -495,6 +525,7 @@ End;
 Procedure TForm3.PreviewTimerTick(Sender: TObject);
 Begin
   RefreshAnimation;
+  PublishDraft(False);
 End;
 
 Procedure TForm3.ShowAnimationStatus(Const AError: String);
@@ -532,7 +563,7 @@ Var
   PreviousCursor: TCursor;
 Begin
   KeyframeGrid.EditorMode := False;
-  If PreviewTimer.Enabled Then RefreshAnimation;
+  If PreviewTimer.Enabled Then PreviewTimerTick(Self);
   If Not ExportButton.Enabled Then Exit;
   If Not SpriteSheetSaveDialog.Execute Then Exit;
   FileName := SpriteSheetSaveDialog.FileName;
@@ -545,7 +576,7 @@ Begin
   Try
     Try
       ExportGfxSpriteSheet(FileName, FDocument.ImageSize, FFrameCount,
-        RequestedSheetColumns, @RenderFramePixels);
+        RequestedSheetColumns, @FAnimation.RenderFramePixels);
     Except
       On E: EGfxModelError Do MessageDlg('Export failed', E.Message, mtError, [mbOK], 0);
       On E: EStreamError Do MessageDlg('Export failed', E.Message, mtError, [mbOK], 0);
@@ -557,24 +588,11 @@ Begin
   End;
 End;
 
-Function TForm3.RenderFramePixels(AIndex, ASize: Integer): TGfxPixels;
-Var
-  Frame: TGfxDocument;
-Begin
-  Frame := FAnimation.CreateFrame(AIndex);
-  Try
-    Frame.ImageSize := ASize;
-    Result := RenderGfxDocument(Frame);
-  Finally
-    Frame.Free;
-  End;
-End;
-
 Function TForm3.RenderFrame(AIndex, ASize: Integer): TBitmap;
 Var
   Pixels: TGfxPixels;
 Begin
-  Pixels := RenderFramePixels(AIndex, ASize);
+  Pixels := FAnimation.RenderFramePixels(AIndex, ASize);
   Result := TBitmap.Create;
   Try
     LoadGfxPreviewBitmap(Result, ASize, FBackground, Pixels);
@@ -625,12 +643,12 @@ Begin
     FreeAndNil(FAnimation);
     FrameSlider.Max := FFrameCount;
   End;
-  RefreshAnimation;
+  SchedulePreview;
 End;
 
 Procedure TForm3.SheetColumnsChange(Sender: TObject);
 Begin
-  SheetPreview.Invalidate;
+  SchedulePreview;
 End;
 
 Procedure TForm3.FrameSliderChange(Sender: TObject);

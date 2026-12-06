@@ -20,7 +20,7 @@ Unit ugfxanimation;
 Interface
 
 Uses
-  ugfxmodel, ugfxtypes;
+  ugfxmodel, ugfxtypes, ugfxraster;
 
 Type
   TGfxAnimationScope = (asDocument, asLayer, asPoint, asSegment, asArea);
@@ -71,6 +71,7 @@ Type
     // The source must remain unchanged and outlive the compiled animation.
     Constructor Create(ASource: TGfxDocument; Const ADraft: TGfxAnimationDraft);
     Function CreateFrame(AFrame: Integer): TGfxDocument;
+    Function RenderFramePixels(AFrame, ASize: Integer): TGfxPixels;
   End;
 
 Implementation
@@ -456,6 +457,19 @@ Begin
   Except
     Frame.Free;
     Raise;
+  End;
+End;
+
+Function TGfxAnimation.RenderFramePixels(AFrame, ASize: Integer): TGfxPixels;
+Var
+  Frame: TGfxDocument;
+Begin
+  Frame := CreateFrame(AFrame);
+  Try
+    Frame.ImageSize := ASize;
+    Result := RenderGfxDocument(Frame);
+  Finally
+    Frame.Free;
   End;
 End;
 

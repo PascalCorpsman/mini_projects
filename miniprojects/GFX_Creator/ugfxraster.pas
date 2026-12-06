@@ -32,6 +32,8 @@ Function RenderGfxDocument(ADocument: TGfxDocument): TGfxPixels;
 Function GfxRotationFitScale(ADocument: TGfxDocument): Double;
 // Row-major coverage map: zero is background; positive values are object indices + 1.
 Function RenderGfxPickMap(ALayer: TGfxLayer; ASize: Integer; AKind: TGfxPickKind): TGfxPickMap;
+Function RenderGfxCutoutPreview(Area: TGfxArea; ASize: Integer;
+  Const ACutoutIds: TGfxIdArray): TGfxPickMap;
 Function TryAreaInteriorPoint(Area: TGfxArea; Out Position: TGfxPosition): Boolean;
 
 Implementation
@@ -49,6 +51,11 @@ Type
     Phase: Double;
   End;
   TContour = Array Of TGfxPosition;
+  TCutoutContours = Array Of TContour;
+  TFillEdge = Record
+    A, B: TGfxPosition;
+  End;
+  TFillEdges = Array Of TFillEdge;
   TContourDistanceNode = Record
     MinX, MinY, MaxX, MaxY: Double;
     First, Last, Left, Right: Integer;
@@ -420,23 +427,224 @@ Begin
   If Result Then X := A.X + (Y - A.Y) * (B.X - A.X) / (B.Y - A.Y);
 End;
 
+Function BuildFillContour(Shape: TGfxFillObject; ASize: Integer): TContour;
+Begin
+  If Shape Is TGfxArea Then Exit(BuildAreaContour(TGfxArea(Shape), ASize));
+  Result := MakeWavePath(TGfxSegment(Shape), ASize, True);
+  If Length(Result) > 0 Then SetLength(Result, Length(Result) - 1);
+End;
+
+Function BuildCutoutContours(Area: TGfxArea; ASize: Integer;
+  Const Ids: TGfxIdArray): TCutoutContours;
+Var
+  Cutter: TGfxObject;
+  I: Integer;
+Begin
+  Result := Nil;
+  SetLength(Result, Length(Ids));
+  For I := 0 To High(Ids) Do Begin
+    Cutter := Area.Layer.FindObject(Ids[I]);
+    If Not Area.CanUseCutout(Cutter) Then
+      Raise EGfxModelError.CreateFmt('Invalid cutout ID %d for area "%s".', [Ids[I], Area.Name]);
+    Result[I] := BuildFillContour(TGfxFillObject(Cutter), ASize);
+  End;
+End;
+
+Function VisibleFillEdges(Const Outer: TContour; Const Cutouts: TCutoutContours): TFillEdges;
+Const
+  OnLineTolerance = 1E-9;
+  ParameterTolerance = 1E-12;
+Type
+  TCrossing = Record
+    T: Double;
+    ContourIndex: Integer;
+    Toggle: Array[Boolean] Of Boolean;
+  End;
+Var
+  Edges: TFillEdges;
+  Events: Array Of TCrossing;
+  Inside: Array[Boolean] Of Array Of Boolean;
+  EventCount, EdgeCount, K, I: Integer;
+
+  Procedure AddEdge(Const A, B: TGfxPosition);
+  Begin
+    If EdgeCount = Length(Edges) Then SetLength(Edges, Max(16, 2 * EdgeCount));
+    Edges[EdgeCount].A := A;
+    Edges[EdgeCount].B := B;
+    Inc(EdgeCount);
+  End;
+
+  Procedure ClipEdge(Const A, B: TGfxPosition);
+  Var
+    DX, DY, L, StartT, NextT: Double;
+    ActiveCutouts: Array[Boolean] Of Integer;
+    EventIndex, ContourIndex: Integer;
+    Side: Boolean;
+
+    Function AtT(T: Double): TGfxPosition;
+    Begin
+      Result := GfxPosition(A.X + T * DX, A.Y + T * DY);
+    End;
+
+    Procedure Project(Const P: TGfxPosition; Out X, Y: Double);
+    Var
+      PX, PY: Double;
+    Begin
+      PX := P.X - A.X;
+      PY := P.Y - A.Y;
+      X := ((PX * DX + PY * DY) / L) / L;
+      Y := (PY * DX - PX * DY) / L;
+      If Abs(Y) < OnLineTolerance Then Y := 0;
+    End;
+
+    Procedure AddCrossings(Const Path: TContour; Index: Integer);
+    Var
+      P: TGfxPosition;
+      PrevX, PrevY, X, Y: Double;
+      Crossing: TCrossing;
+      N: Integer;
+    Begin
+      If Length(Path) = 0 Then Exit;
+      Project(Path[High(Path)], PrevX, PrevY);
+      For P In Path Do Begin
+        Project(P, X, Y);
+        Crossing.Toggle[False] := (PrevY > 0) <> (Y > 0);
+        Crossing.Toggle[True] := (PrevY >= 0) <> (Y >= 0);
+        If Crossing.Toggle[False] Or Crossing.Toggle[True] Then Begin
+          Crossing.T := PrevX + (X - PrevX) * (-PrevY / (Y - PrevY));
+          If Crossing.T < 1 Then Begin
+            Crossing.ContourIndex := Index;
+            N := EventCount;
+            While (N > 0) And (Events[N - 1].T > Crossing.T) Do Begin
+              Events[N] := Events[N - 1];
+              Dec(N);
+            End;
+            Events[N] := Crossing;
+            Inc(EventCount);
+          End;
+        End;
+        PrevX := X;
+        PrevY := Y;
+      End;
+    End;
+
+    Procedure EmitUntil(T: Double);
+    Begin
+      If (T - StartT > ParameterTolerance) And
+        ((Inside[False][0] And (ActiveCutouts[False] = 0)) <>
+         (Inside[True][0] And (ActiveCutouts[True] = 0))) Then
+        AddEdge(AtT(StartT), AtT(T));
+      StartT := T;
+    End;
+
+  Begin
+    DX := B.X - A.X;
+    DY := B.Y - A.Y;
+    L := Hypot(DX, DY);
+    If L <= OnLineTolerance Then Exit;
+    EventCount := 0;
+    AddCrossings(Outer, 0);
+    For ContourIndex := 0 To High(Cutouts) Do
+      AddCrossings(Cutouts[ContourIndex], ContourIndex + 1);
+    For Side := False To True Do Begin
+      FillChar(Inside[Side][0], Length(Inside[Side]) * SizeOf(Boolean), 0);
+      ActiveCutouts[Side] := 0;
+    End;
+    // Sweep just to either side of this chord; keep only intervals separating fill from empty space.
+    StartT := 0;
+    EventIndex := 0;
+    While EventIndex < EventCount Do Begin
+      NextT := Events[EventIndex].T;
+      EmitUntil(Max(0, NextT));
+      Repeat
+        ContourIndex := Events[EventIndex].ContourIndex;
+        For Side := False To True Do
+          If Events[EventIndex].Toggle[Side] Then Begin
+            Inside[Side][ContourIndex] := Not Inside[Side][ContourIndex];
+            If ContourIndex <> 0 Then
+              If Inside[Side][ContourIndex] Then Inc(ActiveCutouts[Side])
+              Else Dec(ActiveCutouts[Side]);
+          End;
+        Inc(EventIndex);
+      Until (EventIndex >= EventCount) Or (Events[EventIndex].T - NextT > ParameterTolerance);
+    End;
+    EmitUntil(1);
+  End;
+
+  Procedure AddContour(Const Path: TContour);
+  Var
+    I, J: Integer;
+  Begin
+    J := High(Path);
+    For I := 0 To High(Path) Do Begin
+      If Length(Cutouts) = 0 Then AddEdge(Path[J], Path[I])
+      Else ClipEdge(Path[J], Path[I]);
+      J := I;
+    End;
+  End;
+
+Begin
+  Edges := Nil;
+  EdgeCount := 0;
+  If Length(Cutouts) > 0 Then Begin
+    K := Length(Outer);
+    For I := 0 To High(Cutouts) Do Inc(K, Length(Cutouts[I]));
+    Events := Nil;
+    SetLength(Events, K);
+    SetLength(Inside[False], Length(Cutouts) + 1);
+    SetLength(Inside[True], Length(Cutouts) + 1);
+  End;
+  AddContour(Outer);
+  For K := 0 To High(Cutouts) Do AddContour(Cutouts[K]);
+  SetLength(Edges, EdgeCount);
+  Result := Edges;
+End;
+
+Function InsideContour(Const Contour: TContour; X, Y: Double): Boolean;
+Var
+  I, J: Integer;
+  Crossing: Double;
+Begin
+  Result := False;
+  J := High(Contour);
+  For I := 0 To High(Contour) Do Begin
+    If TryContourCrossing(Contour[J], Contour[I], Y, Crossing) And (Crossing > X) Then
+      Result := Not Result;
+    J := I;
+  End;
+End;
+
 Function TryAreaInteriorPoint(Area: TGfxArea; Out Position: TGfxPosition): Boolean;
 Var
   Contour: TContour;
+  Cutouts: TCutoutContours;
+  Edges: TFillEdges;
   Crossings: Array Of Double;
-  Vertex: TGfxPosition;
-  Size: Integer;
+  Heights: Array Of Double;
+  Edge: TFillEdge;
+  Height: Double;
+  Size, I: Integer;
   MinY, MaxY, MidY, Lo, Hi: Double;
+
+  Function IsFilled(X, Y: Double): Boolean;
+  Var
+    Cutout: TContour;
+  Begin
+    If Not InsideContour(Contour, X, Y) Then Exit(False);
+    For Cutout In Cutouts Do
+      If InsideContour(Cutout, X, Y) Then Exit(False);
+    Result := True;
+  End;
 
   Function FindInterval(Y: Double; Out Point: TGfxPosition): Boolean;
   Var
-    I, J, K, Count: Integer;
+    I, K, Count: Integer;
     X, LeftX, RightX, BestWidth: Double;
+    Edge: TFillEdge;
   Begin
     Count := 0;
-    J := High(Contour);
-    For I := 0 To High(Contour) Do Begin
-      If TryContourCrossing(Contour[I], Contour[J], Y, X) Then Begin
+    For Edge In Edges Do Begin
+      If TryContourCrossing(Edge.A, Edge.B, Y, X) Then Begin
         K := Count;
         While (K > 0) And (Crossings[K - 1] > X) Do Begin
           Crossings[K] := Crossings[K - 1];
@@ -445,18 +653,18 @@ Var
         Crossings[K] := X;
         Inc(Count);
       End;
-      J := I;
     End;
     BestWidth := 0;
     I := 0;
     While I + 1 < Count Do Begin
       LeftX := Max(0, Crossings[I]);
       RightX := Min(Size, Crossings[I + 1]);
-      If RightX - LeftX > BestWidth Then Begin
+      If (RightX - LeftX > BestWidth) And
+        ((Length(Cutouts) = 0) Or IsFilled((LeftX + RightX) / 2, Y)) Then Begin
         BestWidth := RightX - LeftX;
         Point := GfxPosition((LeftX + RightX) / (2 * Size) - 0.5, 0.5 - Y / Size);
       End;
-      Inc(I, 2);
+      If Length(Cutouts) = 0 Then Inc(I, 2) Else Inc(I);
     End;
     Result := BestWidth > 0;
   End;
@@ -464,13 +672,23 @@ Var
 Begin
   Size := Area.Layer.Document.ImageSize;
   Contour := BuildAreaContour(Area, Size);
+  Cutouts := BuildCutoutContours(Area, Size, Area.CutoutIds);
+  Edges := VisibleFillEdges(Contour, Cutouts);
   Crossings := Nil;
-  SetLength(Crossings, Length(Contour));
+  Heights := Nil;
+  SetLength(Crossings, Length(Edges));
+  SetLength(Heights, 2 * Length(Edges));
+  I := 0;
+  For Edge In Edges Do Begin
+    Heights[I] := Edge.A.Y;
+    Heights[I + 1] := Edge.B.Y;
+    Inc(I, 2);
+  End;
   MinY := Size;
   MaxY := 0;
-  For Vertex In Contour Do Begin
-    MinY := Min(MinY, Vertex.Y);
-    MaxY := Max(MaxY, Vertex.Y);
+  For Height In Heights Do Begin
+    MinY := Min(MinY, Height);
+    MaxY := Max(MaxY, Height);
   End;
   MinY := Max(0, MinY);
   MaxY := Min(Size, MaxY);
@@ -480,18 +698,18 @@ Begin
   MidY := (MinY + MaxY) / 2;
   Lo := MinY;
   Hi := MaxY;
-  For Vertex In Contour Do
-    If Vertex.Y <= MidY Then
-      Lo := Max(Lo, Vertex.Y)
+  For Height In Heights Do
+    If Height <= MidY Then
+      Lo := Max(Lo, Height)
     Else
-      Hi := Min(Hi, Vertex.Y);
+      Hi := Min(Hi, Height);
   If FindInterval((Lo + Hi) / 2, Position) Then Exit(True);
 
   Lo := MinY;
   While Lo < MaxY Do Begin
     Hi := MaxY;
-    For Vertex In Contour Do
-      If Vertex.Y > Lo Then Hi := Min(Hi, Vertex.Y);
+    For Height In Heights Do
+      If Height > Lo Then Hi := Min(Hi, Height);
     If FindInterval((Lo + Hi) / 2, Position) Then Exit(True);
     Lo := Hi;
   End;
@@ -510,17 +728,19 @@ Begin
   Result := False;
 End;
 
-Procedure RasterFill(Var Samples: TSampleBuffer; ASize: Integer; Shape: TGfxFillObject;
-  APickIndex: Integer = 0);
+Procedure RasterFillContours(Var Samples: TSampleBuffer; ASize: Integer; Shape: TGfxFillObject;
+  Const Cutouts: TCutoutContours; APickIndex: Integer);
 Var
   Contour: TContour;
+  Cutout: TContour;
+  Edges: TFillEdges;
   Bounds: TBounds;
   FillStart, FillEnd: TGfxPosition;
   Source: TPremultiplied;
-  Toggles: Array Of Boolean;
-  MinX, MinY, MaxX, MaxY, Crossing, PY, FillDX, FillDY, AxisSquared, Percent, DX, DY: Double;
+  Toggles, CutoutToggles, Blocked: Array Of Boolean;
+  MinX, MinY, MaxX, MaxY, PY, FillDX, FillDY, AxisSquared, Percent, DX, DY: Double;
   Phase, Width, Distance: Double;
-  I, J, X, Y: Integer;
+  I, X, Y: Integer;
   Inside: Boolean;
   Gradient: TGfxGradient;
   Kind: TGfxFillKind;
@@ -529,7 +749,7 @@ Var
 
   Function BuildDistanceTree(AFirst, ALast: Integer): Integer;
   Var
-    I, Previous, ChildLeft, ChildRight: Integer;
+    I, ChildLeft, ChildRight: Integer;
   Begin
     Result := NodeCount;
     Inc(NodeCount);
@@ -537,17 +757,15 @@ Var
       First := AFirst;
       Last := ALast;
       If ALast - AFirst < 8 Then Begin
-        Previous := AFirst - 1;
-        If Previous < 0 Then Previous := High(Contour);
-        MinX := Contour[Previous].X;
-        MinY := Contour[Previous].Y;
+        MinX := Edges[AFirst].A.X;
+        MinY := Edges[AFirst].A.Y;
         MaxX := MinX;
         MaxY := MinY;
         For I := AFirst To ALast Do Begin
-          MinX := Min(MinX, Contour[I].X);
-          MinY := Min(MinY, Contour[I].Y);
-          MaxX := Max(MaxX, Contour[I].X);
-          MaxY := Max(MaxY, Contour[I].Y);
+          MinX := Min(MinX, Min(Edges[I].A.X, Edges[I].B.X));
+          MinY := Min(MinY, Min(Edges[I].A.Y, Edges[I].B.Y));
+          MaxX := Max(MaxX, Max(Edges[I].A.X, Edges[I].B.X));
+          MaxY := Max(MaxY, Max(Edges[I].A.Y, Edges[I].B.Y));
         End;
       End
       Else Begin
@@ -572,19 +790,16 @@ Var
 
   Procedure FindDistance(ANode: Integer; PX, PY: Double; Var ABest: Double);
   Var
-    I, J: Integer;
+    I: Integer;
     DX, DY, LeftDistance, RightDistance: Double;
   Begin
     With DistanceNodes[ANode] Do
       If Last - First < 8 Then Begin
-        J := First - 1;
-        If J < 0 Then J := High(Contour);
         For I := First To Last Do Begin
-          DX := Contour[I].X - Contour[J].X;
-          DY := Contour[I].Y - Contour[J].Y;
-          ABest := Min(ABest, ChordDistanceSquared(PX - Contour[J].X,
-            PY - Contour[J].Y, DX, DY, Sqr(DX) + Sqr(DY)));
-          J := I;
+          DX := Edges[I].B.X - Edges[I].A.X;
+          DY := Edges[I].B.Y - Edges[I].A.Y;
+          ABest := Min(ABest, ChordDistanceSquared(PX - Edges[I].A.X,
+            PY - Edges[I].A.Y, DX, DY, Sqr(DX) + Sqr(DY)));
         End;
       End
       Else Begin
@@ -606,10 +821,31 @@ Var
     Result := Premultiply(GfxGradientColor(Gradient, APercent, Phase));
   End;
 
+  Function ScanContour(Const Path: TContour; Var Row: Array Of Boolean): Boolean;
+  Var
+    I, J, Index: Integer;
+    Crossing: Double;
+  Begin
+    Result := False;
+    FillChar(Row[0], Length(Row) * SizeOf(Boolean), 0);
+    J := High(Path);
+    For I := 0 To High(Path) Do Begin
+      If TryContourCrossing(Path[I], Path[J], PY, Crossing) Then
+        If Crossing > Bounds.Left + 0.5 Then Begin
+          // The last sample strictly left of the crossing toggles the fill.
+          Index := Ceil(Min(Bounds.Right + 1.5, Crossing) - 0.5) - 1 - Bounds.Left;
+          Row[Index] := Not Row[Index];
+          Result := True;
+        End;
+      J := I;
+    End;
+  End;
+
 Begin
   If APickIndex > 0 Then Begin
     If (Shape Is TGfxSegment) And
-      Not HasVisibleColor(Shape.Fill.Color, Shape.FillGradient) Then Exit;
+      Not HasVisibleColor(Shape.Fill.Color, Shape.FillGradient) And
+      Not Shape.Layer.IsCutout(Shape.Id) Then Exit;
     Source := PickSample(APickIndex);
     Kind := gfkSolid;
   End
@@ -640,12 +876,7 @@ Begin
     End;
   End;
   If (Kind <> gfkEdge) And (AxisSquared = 0) And (Source.A = 0) Then Exit;
-  If Shape Is TGfxArea Then
-    Contour := BuildAreaContour(TGfxArea(Shape), ASize)
-  Else Begin
-    Contour := MakeWavePath(TGfxSegment(Shape), ASize, True);
-    If Length(Contour) > 0 Then SetLength(Contour, Length(Contour) - 1);
-  End;
+  Contour := BuildFillContour(Shape, ASize);
   If Length(Contour) = 0 Then Exit;
   MinX := ASize;
   MinY := ASize;
@@ -660,31 +891,39 @@ Begin
   Bounds := SampleBounds(MinX, MinY, MaxX, MaxY, ASize);
   If (Bounds.Right < Bounds.Left) Or (Bounds.Bottom < Bounds.Top) Then Exit;
   If Kind = gfkEdge Then Begin
+    Edges := VisibleFillEdges(Contour, Cutouts);
+    If Length(Edges) = 0 Then Exit;
     DistanceNodes := Nil;
-    SetLength(DistanceNodes, 2 * Length(Contour));
+    SetLength(DistanceNodes, 2 * Length(Edges));
     NodeCount := 0;
-    Root := BuildDistanceTree(0, High(Contour));
+    Root := BuildDistanceTree(0, High(Edges));
   End;
   Toggles := Nil;
   SetLength(Toggles, Bounds.Right - Bounds.Left + 1);
+  If Length(Cutouts) > 0 Then Begin
+    CutoutToggles := Nil;
+    Blocked := Nil;
+    SetLength(CutoutToggles, Length(Toggles));
+    SetLength(Blocked, Length(Toggles));
+  End;
   For Y := Bounds.Top To Bounds.Bottom Do Begin
     PY := Y + 0.5;
-    FillChar(Toggles[0], Length(Toggles) * SizeOf(Boolean), 0);
-    J := High(Contour);
-    For I := 0 To High(Contour) Do Begin
-      If TryContourCrossing(Contour[I], Contour[J], PY, Crossing) Then Begin
-        If Crossing > Bounds.Left + 0.5 Then Begin
-          // The last sample strictly left of the crossing toggles the fill.
-          X := Ceil(Min(Bounds.Right + 1.5, Crossing) - 0.5) - 1 - Bounds.Left;
-          Toggles[X] := Not Toggles[X];
+    If Not ScanContour(Contour, Toggles) Then Continue;
+    If Length(Cutouts) > 0 Then Begin
+      FillChar(Blocked[0], Length(Blocked) * SizeOf(Boolean), 0);
+      For Cutout In Cutouts Do Begin
+        If Not ScanContour(Cutout, CutoutToggles) Then Continue;
+        Inside := False;
+        For I := High(Blocked) DownTo 0 Do Begin
+          Inside := Inside Xor CutoutToggles[I];
+          Blocked[I] := Blocked[I] Or Inside;
         End;
       End;
-      J := I;
     End;
     Inside := False;
     For X := Bounds.Right Downto Bounds.Left Do Begin
       Inside := Inside Xor Toggles[X - Bounds.Left];
-      If Inside Then Begin
+      If Inside And ((Length(Cutouts) = 0) Or Not Blocked[X - Bounds.Left]) Then Begin
         If Root >= 0 Then Begin
           Distance := Sqr(Width);
           If Distance = 0 Then Distance := MaxDouble;
@@ -708,6 +947,33 @@ Begin
       End;
     End;
   End;
+End;
+
+Procedure RasterFill(Var Samples: TSampleBuffer; ASize: Integer; Shape: TGfxFillObject;
+  APickIndex: Integer = 0);
+Var
+  Cutouts: TCutoutContours;
+Begin
+  If (APickIndex = 0) And Shape.Layer.IsCutout(Shape.Id) Then Exit;
+  Cutouts := Nil;
+  If Shape Is TGfxArea Then
+    Cutouts := BuildCutoutContours(TGfxArea(Shape), ASize, TGfxArea(Shape).CutoutIds);
+  RasterFillContours(Samples, ASize, Shape, Cutouts, APickIndex);
+End;
+
+Function RenderGfxCutoutPreview(Area: TGfxArea; ASize: Integer;
+  Const ACutoutIds: TGfxIdArray): TGfxPickMap;
+Var
+  Samples: TSampleBuffer;
+  I: Integer;
+Begin
+  Samples := Nil;
+  SetLength(Samples, Sqr(ASize));
+  RasterFillContours(Samples, ASize, Area, BuildCutoutContours(Area, ASize, ACutoutIds), 1);
+  Result := Nil;
+  SetLength(Result, Length(Samples));
+  For I := 0 To High(Samples) Do
+    If Samples[I].A > 0 Then Result[I] := 1;
 End;
 
 Function TryArcCenter(Const A, B, Control: TGfxPosition;
@@ -1325,7 +1591,8 @@ Begin
     Joins := BuildStrokeJoins(Layer, 1);
     For J := 0 To Layer.SegmentCount - 1 Do Begin
       Segment := Layer.Segments[J];
-      If Segment.SupportsFill And HasVisibleColor(Segment.Fill.Color, Segment.FillGradient) Then
+      If Segment.SupportsFill And Not Layer.IsCutout(Segment.Id) And
+        HasVisibleColor(Segment.Fill.Color, Segment.FillGradient) Then
         Extent := Max(Extent, PathRadius(Segment));
       If (Segment.Stroke.Width = 0) Or
         Not HasVisibleColor(Segment.Stroke.Color, Segment.StrokeGradient) Then Continue;
@@ -1336,6 +1603,7 @@ Begin
     End;
     For J := 0 To Layer.AreaCount - 1 Do Begin
       Area := Layer.Areas[J];
+      If Layer.IsCutout(Area.Id) Then Continue;
       If Not HasVisibleColor(Area.Fill.Color, Area.FillGradient) Then Continue;
       For K := 0 To Area.BoundaryCount - 1 Do Begin
         Segment := Area.BoundarySegment(K);
@@ -1384,9 +1652,14 @@ Begin
       For I := 0 To ALayer.SegmentCount - 1 Do
         RasterStroke(Samples, ASize, ALayer.Segments[I], NoJoin, NoJoin, I + 1);
     End;
-    gpkArea:
+    gpkArea: Begin
       For I := 0 To ALayer.AreaCount - 1 Do
-        RasterFill(Samples, ASize, ALayer.Areas[I], I + 1);
+        If ALayer.IsCutout(ALayer.Areas[I].Id) Then
+          RasterFill(Samples, ASize, ALayer.Areas[I], I + 1);
+      For I := 0 To ALayer.AreaCount - 1 Do
+        If Not ALayer.IsCutout(ALayer.Areas[I].Id) Then
+          RasterFill(Samples, ASize, ALayer.Areas[I], I + 1);
+    End;
   End;
   For I := 0 To High(Samples) Do Begin
     Sample := Samples[I];

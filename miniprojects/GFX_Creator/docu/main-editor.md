@@ -37,6 +37,22 @@
    across it, and click **Create**. Set **Fill** in the inspector. Points can
    be shared: moving one also moves every segment or area that uses it.
 
+## Cut holes or notches in an area
+
+Select the base area and open **Cutouts** in the Object Inspector.
+Check or uncheck other areas or circles on the same layer. The preview updates
+immediately, showing the remaining base in gray and the cutouts in white.
+Click **OK** to apply or **Cancel** to keep the original cutouts. Uncheck
+everything to remove all cutouts.
+A cutout stays editable through its points or related-geometry menu. Moving its
+points changes the base area immediately.
+
+Cutouts can overlap or extend past the base area. They hide their own fill,
+not any independent segment stroke, and reveal whatever was drawn underneath.
+The base area's edge-distance gradient follows the new visible boundary,
+including the hole or notch. An area used as a cutout cannot have cutouts of
+its own.
+
 ## Select, edit, and save
 
 | Gesture or command | Result |

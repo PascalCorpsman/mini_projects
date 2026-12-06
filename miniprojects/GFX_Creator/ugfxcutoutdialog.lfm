@@ -1,0 +1,55 @@
+object GfxCutoutDialog: TGfxCutoutDialog
+  Left = 340
+  Height = 330
+  Top = 110
+  Width = 590
+  BorderStyle = bsDialog
+  Caption = 'Area cutouts'
+  ClientHeight = 330
+  ClientWidth = 590
+  Position = poScreenCenter
+  object InstructionsLabel: TLabel
+    Left = 12
+    Height = 17
+    Top = 12
+    Width = 340
+    Caption = 'Check the areas or circles to subtract.'
+    FocusControl = CutoutList
+  end
+  object CutoutList: TCheckListBox
+    Left = 12
+    Height = 248
+    Top = 36
+    Width = 306
+    ItemHeight = 0
+    TabOrder = 0
+    OnClickCheck = CutoutListClickCheck
+  end
+  object Preview: TPaintBox
+    Left = 330
+    Height = 248
+    Top = 36
+    Width = 248
+    OnPaint = PreviewPaint
+  end
+  object ApplyButton: TButton
+    Left = 412
+    Height = 28
+    Top = 289
+    Width = 80
+    Caption = 'OK'
+    Default = True
+    ModalResult = 1
+    TabOrder = 1
+  end
+  object CancelButton: TButton
+    Left = 498
+    Height = 28
+    Top = 289
+    Width = 80
+    Cancel = True
+    Caption = 'Cancel'
+    ModalResult = 2
+    TabOrder = 2
+  end
+end

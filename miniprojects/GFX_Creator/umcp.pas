@@ -159,7 +159,9 @@ Type
     fParser: TJSONParser;
     fServer: TRestServer;
     fisInitialized: Boolean;
+    fAllowedOrigin: String;
 
+    Function CheckMCPRequest(Const aMethod: String; Const aHeader: TStrings): Integer;
     Function OnMCPRequest(Sender: TObject; Const aPath: String; Const aContent: TJSONObj): TPostResult;
 
     Function HandleMCPInitialize(Const aContent: TJSONObj): TPostResult;
@@ -174,6 +176,8 @@ Type
     Function CreateErrorResponce(aMessage: String; aCode: Integer; Const aID: TJSONValue): TJSONObj;
   public
     Property IsInitialized: Boolean read fisInitialized;
+    // An empty setting accepts only requests without an Origin header.
+    Property AllowedOrigin: String read fAllowedOrigin write fAllowedOrigin;
     Constructor Create(Const aTCPConnection: TLTcp); virtual;
     Destructor Destroy; override;
 
@@ -194,6 +198,25 @@ Type
 Implementation
 
 { TMCPServer }
+
+Function TMCPServer.CheckMCPRequest(Const aMethod: String; Const aHeader: TStrings): Integer;
+Var
+  I, Separator: Integer;
+  Line: String;
+  HasOrigin: Boolean;
+Begin
+  HasOrigin := False;
+  For I := 1 To aHeader.Count - 1 Do Begin
+    Line := aHeader[I];
+    Separator := Pos(':', Line);
+    If (Separator = 0) Or Not SameText(Trim(Copy(Line, 1, Separator - 1)), 'Origin') Then Continue;
+    If HasOrigin Or (fAllowedOrigin = '') Or
+      (Trim(Copy(Line, Separator + 1, MaxInt)) <> fAllowedOrigin) Then Exit(HTTP_Forbidden);
+    HasOrigin := True;
+  End;
+  If aMethod <> 'POST' Then Exit(HTTP_Method_Not_Allowed);
+  Result := 0;
+End;
 
 Function TMCPServer.OnMCPRequest(Sender: TObject; Const aPath: String;
   Const aContent: TJSONObj): TPostResult;
@@ -561,7 +584,7 @@ Begin
   FillChar(fCapabilities, sizeof(fCapabilities), False);
   fisInitialized := false;
   fServer := TRestServer.Create(aTCPConnection);
-  fServer.RegisterPostHandler('/mcp', @OnMCPRequest);
+  fServer.RegisterPostHandler('/mcp', @OnMCPRequest, @CheckMCPRequest);
   fParser := TJSONParser.Create;
   fTools := Nil;
 End;

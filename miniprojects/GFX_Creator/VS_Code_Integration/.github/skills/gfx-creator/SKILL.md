@@ -1,6 +1,6 @@
 ---
 name: gfx-creator
-description: Use GFX Creator through its MCP server to inspect or edit drawings, manage layers and points, render PNG previews, or open and save editable .gfx documents on the client.
+description: Use GFX Creator through its MCP server to inspect or edit drawings, manage layers and points, animate and export sprite sheets, or open and save editable .gfx documents on the client.
 ---
 
 # GFX Creator
@@ -37,6 +37,13 @@ Use the connected GFX Creator MCP server for editor operations. Check which tool
 
 - Use `scale_drawing` with a positive `factor`, or `rotate_drawing` with `degrees` (positive is counterclockwise). Both act on all layers around the canvas center and leave the image size unchanged. Points outside the canvas are clamped.
 - For rotation room, call `rotate_drawing` with `{"degrees":0,"fit_all_angles":true}`. This shrinks the whole drawing if the visible artwork needs more room, without rotating it. Check `changed` and `scale_factor` before reporting the result.
+
+## Animate and export
+
+- Use `set_animation` to replace the draft with `frame_count` from 1 to 256, `sheet_columns` from 0 to 256 (0 for automatic layout), and the complete `keyframes` list. Each key takes an Animation Editor `target`, an integer `frame`, and an editor-formatted `value` string. Frame `frame_count + 1` can be an end key but is not exported. Use `keyframes: []` for a draft without keys.
+- The Animation Editor is optional for MCP. If the user wants to watch or edit alongside you, mention **Tools > Animation Editor** so they can open it themselves. Never open or close it on their behalf.
+- `set_animation` does not change the base drawing. It updates the grid and preview if the Animation Editor is open. The user's edits are shared after the editor refreshes its preview. Use `get_document` before editing an existing draft and preserve unrelated settings and keys when replacing it. If a call reports pending editor edits, wait for the preview and read the draft again before retrying.
+- Call `export_sprite_sheet` with `{}` for the transparent animation PNG. Save the image block on the client as for `get_image`; exporting does not save the draft. Use `save_document` separately to keep the animation editable.
 
 ## Work with `.gfx` files
 

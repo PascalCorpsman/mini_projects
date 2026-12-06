@@ -61,8 +61,11 @@ the target into the other rows, then set a different frame for each key.
 - **Sprite sheet** lets you check the output arrangement. **Export sheet...**
   writes a transparent PNG in frame order, left to right and then down.
   The playback delay is a preview setting, not part of the PNG.
-- Use **Save As...** to create a `.gfx` file with the animation, or close
-  the Animation Editor to return the edits to the main editor and use
-  **File > Save** there. Exporting the sheet does not save the keyframes.
+- Edits are applied to the document as the preview refreshes. Use
+  **Save As...** to create a `.gfx` file with the animation, or close
+  the Animation Editor and use **File > Save** in the main editor.
+  Exporting the sheet does not save the keyframes.
+- An MCP client can update the draft with or without the Animation Editor
+  open. If you open it to watch, its keyframe grid and preview update live.
 
 Next: [Animate the tutorial car](car-animation.md), including exact keyframes and a worked validation error.

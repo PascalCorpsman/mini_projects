@@ -21,7 +21,8 @@ Const
   GfxStrokeOffsetJSONVersion = 10;
   GfxCircleFillJSONVersion = 11;
   GfxTargetReferenceJSONVersion = 12;
-  GfxJSONVersion = GfxTargetReferenceJSONVersion;
+  GfxCutoutJSONVersion = 13;
+  GfxJSONVersion = GfxCutoutJSONVersion;
   CounterKeys: Array[TGfxNameKind] Of String = ('layer', 'point', 'segment', 'area');
   BooleanTokens: Array[Boolean] Of String = ('false', 'true');
 
@@ -133,12 +134,13 @@ End;
 
 Procedure WriteJSONLayer(ANode: TJSONNode; ALayer: TGfxLayer);
 Var
-  Items, Boundary: TJSONArray;
+  Items, Boundary, Cutouts: TJSONArray;
   Item, Edge, WaveNode: TJSONNode;
   I, J: Integer;
   Point: TGfxPoint;
   Segment: TGfxSegment;
   Area: TGfxArea;
+  Id: TGfxId;
   Geometry: TGfxBoundaryEdge;
   Wave: TGfxWave;
   Gradient: TGfxGradient;
@@ -194,6 +196,10 @@ Begin
     Item := AddJSONItem(Items);
     WriteJSONIdentity(Item, Area);
     WriteJSONFill(Item, Area);
+    If Length(Area.FCutoutIds) > 0 Then Begin
+      Cutouts := AddJSONArray(Item, 'cutoutIds');
+      For Id In Area.FCutoutIds Do Cutouts.AddObj(TJSONTerminal.Create(IntToStr(Id)));
+    End;
     Boundary := AddJSONArray(Item, 'boundary');
     For J := 0 To Area.BoundaryCount - 1 Do Begin
       Edge := AddJSONItem(Boundary);
@@ -224,7 +230,7 @@ Begin
     For I := 0 To LayerCount - 1 Do Begin
       For J := 0 To Layers[I].SegmentCount - 1 Do Begin
         If HasStoredCircleFill(Layers[I].Segments[J]) Then
-          Version := GfxCircleFillJSONVersion;
+          Version := Max(Version, GfxCircleFillJSONVersion);
         If Layers[I].Segments[J].HasGradientStroke And
           (Layers[I].Segments[J].StrokeGradientOffset <> 0) Then
           Version := Max(Version, GfxStrokeOffsetJSONVersion)
@@ -232,15 +238,18 @@ Begin
           (Layers[I].Segments[J].EndCap <> gckRound) Then
           Version := Max(Version, GfxCapJSONVersion);
       End;
-      For J := 0 To Layers[I].AreaCount - 1 Do
+      For J := 0 To Layers[I].AreaCount - 1 Do Begin
+        If Length(Layers[I].Areas[J].FCutoutIds) > 0 Then
+          Version := Max(Version, GfxCutoutJSONVersion);
         If (Layers[I].Areas[J].FillKind = gfkEdge) Or
           ((Layers[I].Areas[J].FillKind <> gfkSolid) And
           (Layers[I].Areas[J].GradientOffset <> 0)) Then
           Version := Max(Version, GfxAreaGradientJSONVersion);
+      End;
     End;
     For Keyframe In FAnimationDraft.Keyframes Do
       If Keyframe.HasTargetReference Then Begin
-        Version := GfxTargetReferenceJSONVersion;
+        Version := Max(Version, GfxTargetReferenceJSONVersion);
         Break;
       End;
     AddJSONInteger(Root, 'version', Version);
@@ -551,7 +560,7 @@ Var
   Procedure ReadLayer(ANode: TJSONNode);
   Var
     Layer: TGfxLayer;
-    Entries, Edges: TJSONArray;
+    Entries, Edges, Cutouts: TJSONArray;
     Entry, Edge, WaveNode: TJSONNode;
     EdgeRefs: TGfxBoundary;
     Stroke: TGfxStroke;
@@ -561,6 +570,8 @@ Var
     Area: TGfxArea;
     Geometry: TGfxBoundaryEdge;
     Id, ControlPoint2: TGfxId;
+    CutoutIds: TGfxIdArray;
+    CutoutId: Int64;
     Name: String;
     J, K: Integer;
   Begin
@@ -644,6 +655,23 @@ Var
       Area.FId := Id;
       ReadFillGradient(Entry, Area);
     End;
+    If Version >= GfxCutoutJSONVersion Then
+      For J := 0 To Entries.ObjCount - 1 Do Begin
+        Entry := RequireJSONNode(Entries[J], 'areas item');
+        If RequireJSONField(Entry, 'cutoutIds', True) = Nil Then Continue;
+        Cutouts := ReadJSONArray(Entry, 'cutoutIds');
+        CutoutIds := Nil;
+        SetLength(CutoutIds, Cutouts.ObjCount);
+        For K := 0 To High(CutoutIds) Do Begin
+          If Not (Cutouts[K] Is TJSONTerminal) Or TJSONTerminal(Cutouts[K]).IsString Or
+            Not IsJSONNumber(TJSONTerminal(Cutouts[K]).Value, True) Or
+            Not TryStrToInt64(TJSONTerminal(Cutouts[K]).Value, CutoutId) Or
+            (CutoutId < 1) Or (CutoutId >= StoredNextId) Then
+            Raise EGfxModelError.Create('Cutout IDs must be positive object IDs.');
+          CutoutIds[K] := CutoutId;
+        End;
+        Layer.Areas[J].SetCutouts(CutoutIds);
+      End;
   End;
 
 Begin
