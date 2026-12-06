@@ -10,6 +10,9 @@ I started it because I kept writing one-off graphics generators for
 to move a curve, change a gradient, or render the same shape at a different
 size, I'd rather edit the geometry than redraw the pixels.
 
+The exported textures can then be turned into full animations with the
+[Animation Editor](https://github.com/PascalCorpsman/Examples/tree/master/OpenGL/Animation_Editor).
+
 ![GFX Creator editor preview](preview.png)
 
 ## What you can do
