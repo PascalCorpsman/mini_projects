@@ -5,6 +5,10 @@ areas. Draw on layers in the main editor, then use the Animation Editor to vary
 properties over time and export a sprite sheet. Save the editable project as a
 `.gfx` file; export an image when you need pixels for another application.
 
+By default, GFX Creator opens with the Arrow demo. To start with one empty
+layer instead, run `./gfx_creator -clear` on Linux or `gfx_creator.exe -clear`
+on Windows.
+
 ![Main editor showing the tutorial car, with the inspector on the left, the canvas in the center, and layers on the right](docu/main-editor.png)
 
 ## Chapters

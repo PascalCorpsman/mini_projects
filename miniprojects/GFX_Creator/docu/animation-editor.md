@@ -5,7 +5,8 @@
 Open **Tools > Animation Editor** with the drawing you want to animate. The
 left side holds the animation settings, keyframe table, and export controls.
 The right side shows the selected frame or the entire sheet. The slider at the
-bottom selects an output frame.
+bottom selects an output frame. Its label also shows the exported sprite
+sheet's width and height in pixels.
 
 ![Animation Editor showing the keyframe table, a single-frame preview, and the frame slider](animation-editor.png)
 

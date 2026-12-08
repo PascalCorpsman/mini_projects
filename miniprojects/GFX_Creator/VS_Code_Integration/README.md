@@ -10,6 +10,7 @@ It contains the [MCP configuration](.vscode/mcp.json) and the
    `./gfx_creator -mcp` from the application directory. On Windows, run
    `gfx_creator.exe -mcp`. To run alongside other MCP servers, add
    `-port 1234` (valid range: 1–65535). Without `-port`, the server uses 8000.
+   Add `-clear` to start with an empty drawing instead of the Arrow demo.
    Keep the application running.
 2. Open this entire folder in VS Code, including the hidden `.vscode` and
    `.github` directories. If using an existing workspace, merge the server

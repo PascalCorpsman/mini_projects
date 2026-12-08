@@ -521,7 +521,7 @@ Begin
   Defcaption := 'GFX Creator ver. ' + aVersion + ', by Corpsman, www.Corpsman.de';
   FDocument := TGfxDocument.Create;
   FPreview := TBitmap.Create;
-  CreateDemo;
+  If Not FindCmdLineSwitch('clear', ['-'], False) Then CreateDemo;
   MarkDocumentSaved('');
   BackGround_ComboBox.ItemIndex := 0;
   UpdateLayerGrid(FDocument.ActiveLayerIndex);

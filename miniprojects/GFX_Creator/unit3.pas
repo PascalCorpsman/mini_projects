@@ -670,10 +670,13 @@ End;
 
 Procedure TForm3.UpdatePreview;
 Var
-  I: Integer;
+  Columns, Rows, I: Integer;
 Begin
   If (FDocument = Nil) Or (FFrameCount = 0) Then Exit;
-  FrameLabel.Caption := Format('Frame %d / %d', [FrameSlider.Position, FFrameCount]);
+  GfxSheetLayout(FFrameCount, RequestedSheetColumns, Columns, Rows);
+  FrameLabel.Caption := Format('Frame %d / %d (%d x %d px)',
+    [FrameSlider.Position, FFrameCount, Columns * FDocument.ImageSize,
+    Rows * FDocument.ImageSize]);
   FrameSlider.Enabled := FFrameCount > 1;
   If (FAnimation = Nil) Or PreviewTimer.Enabled Then Exit;
   Try
