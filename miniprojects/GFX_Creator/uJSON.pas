@@ -260,6 +260,7 @@ Type
   public
     Property Name: String read fName;
     Property Value: String read fvalue write fvalue;
+    Property IsString: Boolean read fvalueIsString;
 
     Constructor Create(aName, aValue: String; ValueisString: Boolean); reintroduce;
 

@@ -64,9 +64,9 @@ Type
   TGfxMcpTools = Class
   private
     fHost: IGfxMcpHost;
-    Function EditDocument(aEdit: TGfxMcpEdit; Const aArguments: TJSONObj): TTollCallbackResult;
-    Function TransformDrawing(Const aArguments: TJSONObj; aRotate: Boolean): TTollCallbackResult;
-    Function StepHistory(Const aArguments: TJSONObj; aRedo: Boolean): TTollCallbackResult;
+    Function EditDocument(aEdit: TGfxMcpEdit; Const aArguments: TJSONObj): TMCPToolCallbackResult;
+    Function TransformDrawing(Const aArguments: TJSONObj; aRotate: Boolean): TMCPToolCallbackResult;
+    Function StepHistory(Const aArguments: TJSONObj; aRedo: Boolean): TMCPToolCallbackResult;
   public
     Constructor Create(Const aHost: IGfxMcpHost);
     Procedure RegisterTools(Const aServer: TMCPServer);
@@ -75,34 +75,34 @@ Type
      * Tool callbacks, they must not raise: umcp would not answer the request
      * and the exception would end up in the event handler of lNet.
      *)
-    Function GetDocument(Sender: TObject; Const aArguments: TJSONObj): TTollCallbackResult;
-    Function GetSelection(Sender: TObject; Const aArguments: TJSONObj): TTollCallbackResult;
-    Function GetImage(Sender: TObject; Const aArguments: TJSONObj): TTollCallbackResult;
-    Function SetImageSize(Sender: TObject; Const aArguments: TJSONObj): TTollCallbackResult;
-    Function NewDocument(Sender: TObject; Const aArguments: TJSONObj): TTollCallbackResult;
-    Function SaveDocument(Sender: TObject; Const aArguments: TJSONObj): TTollCallbackResult;
-    Function OpenDocument(Sender: TObject; Const aArguments: TJSONObj): TTollCallbackResult;
-    Function Undo(Sender: TObject; Const aArguments: TJSONObj): TTollCallbackResult;
-    Function Redo(Sender: TObject; Const aArguments: TJSONObj): TTollCallbackResult;
-    Function AddLayers(Sender: TObject; Const aArguments: TJSONObj): TTollCallbackResult;
-    Function UpdateLayers(Sender: TObject; Const aArguments: TJSONObj): TTollCallbackResult;
-    Function MoveLayer(Sender: TObject; Const aArguments: TJSONObj): TTollCallbackResult;
-    Function SetActiveLayer(Sender: TObject; Const aArguments: TJSONObj): TTollCallbackResult;
-    Function DeleteLayers(Sender: TObject; Const aArguments: TJSONObj): TTollCallbackResult;
-    Function AddPoints(Sender: TObject; Const aArguments: TJSONObj): TTollCallbackResult;
-    Function UpdatePoints(Sender: TObject; Const aArguments: TJSONObj): TTollCallbackResult;
-    Function DeletePoints(Sender: TObject; Const aArguments: TJSONObj): TTollCallbackResult;
-    Function CopyPoints(Sender: TObject; Const aArguments: TJSONObj): TTollCallbackResult;
-    Function MirrorPoints(Sender: TObject; Const aArguments: TJSONObj): TTollCallbackResult;
-    Function AddSegments(Sender: TObject; Const aArguments: TJSONObj): TTollCallbackResult;
-    Function UpdateSegments(Sender: TObject; Const aArguments: TJSONObj): TTollCallbackResult;
-    Function AddAreas(Sender: TObject; Const aArguments: TJSONObj): TTollCallbackResult;
-    Function UpdateAreas(Sender: TObject; Const aArguments: TJSONObj): TTollCallbackResult;
-    Function SetFills(Sender: TObject; Const aArguments: TJSONObj): TTollCallbackResult;
-    Function ScaleDrawing(Sender: TObject; Const aArguments: TJSONObj): TTollCallbackResult;
-    Function RotateDrawing(Sender: TObject; Const aArguments: TJSONObj): TTollCallbackResult;
-    Function SetAnimation(Sender: TObject; Const aArguments: TJSONObj): TTollCallbackResult;
-    Function ExportSpriteSheet(Sender: TObject; Const aArguments: TJSONObj): TTollCallbackResult;
+    Function GetDocument(Sender: TObject; Const aArguments: TJSONObj): TMCPToolCallbackResult;
+    Function GetSelection(Sender: TObject; Const aArguments: TJSONObj): TMCPToolCallbackResult;
+    Function GetImage(Sender: TObject; Const aArguments: TJSONObj): TMCPToolCallbackResult;
+    Function SetImageSize(Sender: TObject; Const aArguments: TJSONObj): TMCPToolCallbackResult;
+    Function NewDocument(Sender: TObject; Const aArguments: TJSONObj): TMCPToolCallbackResult;
+    Function SaveDocument(Sender: TObject; Const aArguments: TJSONObj): TMCPToolCallbackResult;
+    Function OpenDocument(Sender: TObject; Const aArguments: TJSONObj): TMCPToolCallbackResult;
+    Function Undo(Sender: TObject; Const aArguments: TJSONObj): TMCPToolCallbackResult;
+    Function Redo(Sender: TObject; Const aArguments: TJSONObj): TMCPToolCallbackResult;
+    Function AddLayers(Sender: TObject; Const aArguments: TJSONObj): TMCPToolCallbackResult;
+    Function UpdateLayers(Sender: TObject; Const aArguments: TJSONObj): TMCPToolCallbackResult;
+    Function MoveLayer(Sender: TObject; Const aArguments: TJSONObj): TMCPToolCallbackResult;
+    Function SetActiveLayer(Sender: TObject; Const aArguments: TJSONObj): TMCPToolCallbackResult;
+    Function DeleteLayers(Sender: TObject; Const aArguments: TJSONObj): TMCPToolCallbackResult;
+    Function AddPoints(Sender: TObject; Const aArguments: TJSONObj): TMCPToolCallbackResult;
+    Function UpdatePoints(Sender: TObject; Const aArguments: TJSONObj): TMCPToolCallbackResult;
+    Function DeletePoints(Sender: TObject; Const aArguments: TJSONObj): TMCPToolCallbackResult;
+    Function CopyPoints(Sender: TObject; Const aArguments: TJSONObj): TMCPToolCallbackResult;
+    Function MirrorPoints(Sender: TObject; Const aArguments: TJSONObj): TMCPToolCallbackResult;
+    Function AddSegments(Sender: TObject; Const aArguments: TJSONObj): TMCPToolCallbackResult;
+    Function UpdateSegments(Sender: TObject; Const aArguments: TJSONObj): TMCPToolCallbackResult;
+    Function AddAreas(Sender: TObject; Const aArguments: TJSONObj): TMCPToolCallbackResult;
+    Function UpdateAreas(Sender: TObject; Const aArguments: TJSONObj): TMCPToolCallbackResult;
+    Function SetFills(Sender: TObject; Const aArguments: TJSONObj): TMCPToolCallbackResult;
+    Function ScaleDrawing(Sender: TObject; Const aArguments: TJSONObj): TMCPToolCallbackResult;
+    Function RotateDrawing(Sender: TObject; Const aArguments: TJSONObj): TMCPToolCallbackResult;
+    Function SetAnimation(Sender: TObject; Const aArguments: TJSONObj): TMCPToolCallbackResult;
+    Function ExportSpriteSheet(Sender: TObject; Const aArguments: TJSONObj): TMCPToolCallbackResult;
   End;
 
 Const
@@ -492,7 +492,7 @@ Var
   Tools: TGfxMcpTools = Nil;
 
 
-Function TextResult(Const aText: String; aSuccessfully: Boolean = True): TTollCallbackResult;
+Function TextResult(Const aText: String; aSuccessfully: Boolean = True): TMCPToolCallbackResult;
 Var
   Item: TJSONNode;
 Begin
@@ -505,12 +505,12 @@ Begin
   Result.Successfully := aSuccessfully;
 End;
 
-Function ErrorResult(Const aMessage: String): TTollCallbackResult;
+Function ErrorResult(Const aMessage: String): TMCPToolCallbackResult;
 Begin
   Result := TextResult(aMessage, False);
 End;
 
-Function PNGResult(aPNG: TMemoryStream): TTollCallbackResult;
+Function PNGResult(aPNG: TMemoryStream): TMCPToolCallbackResult;
 Var
   PNGBytes: String;
   Item: TJSONNode;
@@ -1479,7 +1479,7 @@ Begin
     StringToJSONObject(NoArgumentsSchema, False), @ExportSpriteSheet);
 End;
 
-Function TGfxMcpTools.EditDocument(aEdit: TGfxMcpEdit; Const aArguments: TJSONObj): TTollCallbackResult;
+Function TGfxMcpTools.EditDocument(aEdit: TGfxMcpEdit; Const aArguments: TJSONObj): TMCPToolCallbackResult;
 Var
   Candidate: TGfxDocument;
   Refusal, Answer: String;
@@ -1500,7 +1500,7 @@ Begin
   End;
 End;
 
-Function TGfxMcpTools.TransformDrawing(Const aArguments: TJSONObj; aRotate: Boolean): TTollCallbackResult;
+Function TGfxMcpTools.TransformDrawing(Const aArguments: TJSONObj; aRotate: Boolean): TMCPToolCallbackResult;
 Var
   Candidate: TGfxDocument;
   Refusal: String;
@@ -1541,7 +1541,7 @@ Begin
   End;
 End;
 
-Function TGfxMcpTools.GetDocument(Sender: TObject; Const aArguments: TJSONObj): TTollCallbackResult;
+Function TGfxMcpTools.GetDocument(Sender: TObject; Const aArguments: TJSONObj): TMCPToolCallbackResult;
 Begin
   Try
     Result := TextResult(DocumentText(fHost.CurrentDocument));
@@ -1550,7 +1550,7 @@ Begin
   End;
 End;
 
-Function TGfxMcpTools.GetSelection(Sender: TObject; Const aArguments: TJSONObj): TTollCallbackResult;
+Function TGfxMcpTools.GetSelection(Sender: TObject; Const aArguments: TJSONObj): TMCPToolCallbackResult;
 Var
   Layer: TGfxLayer;
   Shape: TGfxObject;
@@ -1590,7 +1590,7 @@ Begin
   End;
 End;
 
-Function TGfxMcpTools.GetImage(Sender: TObject; Const aArguments: TJSONObj): TTollCallbackResult;
+Function TGfxMcpTools.GetImage(Sender: TObject; Const aArguments: TJSONObj): TMCPToolCallbackResult;
 Var
   Document: TGfxDocument;
   PNG: TMemoryStream;
@@ -1610,7 +1610,7 @@ Begin
   End;
 End;
 
-Function TGfxMcpTools.SetAnimation(Sender: TObject; Const aArguments: TJSONObj): TTollCallbackResult;
+Function TGfxMcpTools.SetAnimation(Sender: TObject; Const aArguments: TJSONObj): TMCPToolCallbackResult;
 Var
   Candidate: TGfxDocument;
   Draft, PreviousDraft: TGfxAnimationDraft;
@@ -1657,7 +1657,7 @@ Begin
   End;
 End;
 
-Function TGfxMcpTools.ExportSpriteSheet(Sender: TObject; Const aArguments: TJSONObj): TTollCallbackResult;
+Function TGfxMcpTools.ExportSpriteSheet(Sender: TObject; Const aArguments: TJSONObj): TMCPToolCallbackResult;
 Var
   Document: TGfxDocument;
   Draft: TGfxAnimationDraft;
@@ -1688,7 +1688,7 @@ Begin
   End;
 End;
 
-Function TGfxMcpTools.SetImageSize(Sender: TObject; Const aArguments: TJSONObj): TTollCallbackResult;
+Function TGfxMcpTools.SetImageSize(Sender: TObject; Const aArguments: TJSONObj): TMCPToolCallbackResult;
 Var
   Size: Integer;
   Refusal: String;
@@ -1715,7 +1715,7 @@ Begin
   End;
 End;
 
-Function TGfxMcpTools.NewDocument(Sender: TObject; Const aArguments: TJSONObj): TTollCallbackResult;
+Function TGfxMcpTools.NewDocument(Sender: TObject; Const aArguments: TJSONObj): TMCPToolCallbackResult;
 Var
   Refusal: String;
 Begin
@@ -1730,12 +1730,12 @@ Begin
   End;
 End;
 
-Function TGfxMcpTools.AddPoints(Sender: TObject; Const aArguments: TJSONObj): TTollCallbackResult;
+Function TGfxMcpTools.AddPoints(Sender: TObject; Const aArguments: TJSONObj): TMCPToolCallbackResult;
 Begin
   Result := EditDocument(@AddPointsTo, aArguments);
 End;
 
-Function TGfxMcpTools.SaveDocument(Sender: TObject; Const aArguments: TJSONObj): TTollCallbackResult;
+Function TGfxMcpTools.SaveDocument(Sender: TObject; Const aArguments: TJSONObj): TMCPToolCallbackResult;
 Begin
   Try
     RequireNoArguments(aArguments, 'save_document');
@@ -1745,7 +1745,7 @@ Begin
   End;
 End;
 
-Function TGfxMcpTools.OpenDocument(Sender: TObject; Const aArguments: TJSONObj): TTollCallbackResult;
+Function TGfxMcpTools.OpenDocument(Sender: TObject; Const aArguments: TJSONObj): TMCPToolCallbackResult;
 Var
   Refusal, Contents: String;
   ExpectedCount: Integer;
@@ -1776,7 +1776,7 @@ Begin
   End;
 End;
 
-Function TGfxMcpTools.StepHistory(Const aArguments: TJSONObj; aRedo: Boolean): TTollCallbackResult;
+Function TGfxMcpTools.StepHistory(Const aArguments: TJSONObj; aRedo: Boolean): TMCPToolCallbackResult;
 Var
   ToolName, Refusal: String;
 Begin
@@ -1792,27 +1792,27 @@ Begin
   End;
 End;
 
-Function TGfxMcpTools.Undo(Sender: TObject; Const aArguments: TJSONObj): TTollCallbackResult;
+Function TGfxMcpTools.Undo(Sender: TObject; Const aArguments: TJSONObj): TMCPToolCallbackResult;
 Begin
   Result := StepHistory(aArguments, False);
 End;
 
-Function TGfxMcpTools.Redo(Sender: TObject; Const aArguments: TJSONObj): TTollCallbackResult;
+Function TGfxMcpTools.Redo(Sender: TObject; Const aArguments: TJSONObj): TMCPToolCallbackResult;
 Begin
   Result := StepHistory(aArguments, True);
 End;
 
-Function TGfxMcpTools.AddLayers(Sender: TObject; Const aArguments: TJSONObj): TTollCallbackResult;
+Function TGfxMcpTools.AddLayers(Sender: TObject; Const aArguments: TJSONObj): TMCPToolCallbackResult;
 Begin
   Result := EditDocument(@AddLayersTo, aArguments);
 End;
 
-Function TGfxMcpTools.UpdateLayers(Sender: TObject; Const aArguments: TJSONObj): TTollCallbackResult;
+Function TGfxMcpTools.UpdateLayers(Sender: TObject; Const aArguments: TJSONObj): TMCPToolCallbackResult;
 Begin
   Result := EditDocument(@UpdateLayersIn, aArguments);
 End;
 
-Function TGfxMcpTools.MoveLayer(Sender: TObject; Const aArguments: TJSONObj): TTollCallbackResult;
+Function TGfxMcpTools.MoveLayer(Sender: TObject; Const aArguments: TJSONObj): TMCPToolCallbackResult;
 Var
   Refusal, Expected, Answer: String;
   FromIndex, ToIndex: Integer;
@@ -1843,7 +1843,7 @@ Begin
   End;
 End;
 
-Function TGfxMcpTools.SetActiveLayer(Sender: TObject; Const aArguments: TJSONObj): TTollCallbackResult;
+Function TGfxMcpTools.SetActiveLayer(Sender: TObject; Const aArguments: TJSONObj): TMCPToolCallbackResult;
 Var
   Refusal, Name: String;
   Document: TGfxDocument;
@@ -1859,62 +1859,62 @@ Begin
   End;
 End;
 
-Function TGfxMcpTools.DeleteLayers(Sender: TObject; Const aArguments: TJSONObj): TTollCallbackResult;
+Function TGfxMcpTools.DeleteLayers(Sender: TObject; Const aArguments: TJSONObj): TMCPToolCallbackResult;
 Begin
   Result := EditDocument(@DeleteLayersFrom, aArguments);
 End;
 
-Function TGfxMcpTools.UpdatePoints(Sender: TObject; Const aArguments: TJSONObj): TTollCallbackResult;
+Function TGfxMcpTools.UpdatePoints(Sender: TObject; Const aArguments: TJSONObj): TMCPToolCallbackResult;
 Begin
   Result := EditDocument(@UpdatePointsIn, aArguments);
 End;
 
-Function TGfxMcpTools.DeletePoints(Sender: TObject; Const aArguments: TJSONObj): TTollCallbackResult;
+Function TGfxMcpTools.DeletePoints(Sender: TObject; Const aArguments: TJSONObj): TMCPToolCallbackResult;
 Begin
   Result := EditDocument(@DeletePointsFrom, aArguments);
 End;
 
-Function TGfxMcpTools.CopyPoints(Sender: TObject; Const aArguments: TJSONObj): TTollCallbackResult;
+Function TGfxMcpTools.CopyPoints(Sender: TObject; Const aArguments: TJSONObj): TMCPToolCallbackResult;
 Begin
   Result := EditDocument(@CopyPointsIn, aArguments);
 End;
 
-Function TGfxMcpTools.MirrorPoints(Sender: TObject; Const aArguments: TJSONObj): TTollCallbackResult;
+Function TGfxMcpTools.MirrorPoints(Sender: TObject; Const aArguments: TJSONObj): TMCPToolCallbackResult;
 Begin
   Result := EditDocument(@MirrorPointsIn, aArguments);
 End;
 
-Function TGfxMcpTools.AddSegments(Sender: TObject; Const aArguments: TJSONObj): TTollCallbackResult;
+Function TGfxMcpTools.AddSegments(Sender: TObject; Const aArguments: TJSONObj): TMCPToolCallbackResult;
 Begin
   Result := EditDocument(@AddSegmentsTo, aArguments);
 End;
 
-Function TGfxMcpTools.UpdateSegments(Sender: TObject; Const aArguments: TJSONObj): TTollCallbackResult;
+Function TGfxMcpTools.UpdateSegments(Sender: TObject; Const aArguments: TJSONObj): TMCPToolCallbackResult;
 Begin
   Result := EditDocument(@UpdateSegmentsIn, aArguments);
 End;
 
-Function TGfxMcpTools.AddAreas(Sender: TObject; Const aArguments: TJSONObj): TTollCallbackResult;
+Function TGfxMcpTools.AddAreas(Sender: TObject; Const aArguments: TJSONObj): TMCPToolCallbackResult;
 Begin
   Result := EditDocument(@AddAreasTo, aArguments);
 End;
 
-Function TGfxMcpTools.UpdateAreas(Sender: TObject; Const aArguments: TJSONObj): TTollCallbackResult;
+Function TGfxMcpTools.UpdateAreas(Sender: TObject; Const aArguments: TJSONObj): TMCPToolCallbackResult;
 Begin
   Result := EditDocument(@UpdateAreasIn, aArguments);
 End;
 
-Function TGfxMcpTools.SetFills(Sender: TObject; Const aArguments: TJSONObj): TTollCallbackResult;
+Function TGfxMcpTools.SetFills(Sender: TObject; Const aArguments: TJSONObj): TMCPToolCallbackResult;
 Begin
   Result := EditDocument(@SetFillsIn, aArguments);
 End;
 
-Function TGfxMcpTools.ScaleDrawing(Sender: TObject; Const aArguments: TJSONObj): TTollCallbackResult;
+Function TGfxMcpTools.ScaleDrawing(Sender: TObject; Const aArguments: TJSONObj): TMCPToolCallbackResult;
 Begin
   Result := TransformDrawing(aArguments, False);
 End;
 
-Function TGfxMcpTools.RotateDrawing(Sender: TObject; Const aArguments: TJSONObj): TTollCallbackResult;
+Function TGfxMcpTools.RotateDrawing(Sender: TObject; Const aArguments: TJSONObj): TMCPToolCallbackResult;
 Begin
   Result := TransformDrawing(aArguments, True);
 End;

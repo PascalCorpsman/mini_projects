@@ -77,19 +77,27 @@ Const
 
 Type
 
-  TTollCallbackResult = Record
+  TMCPToolCallbackResult = Record
     Content: TJSONArray; // Wenn NIL -> Fehler, das Tool konnte nicht ausgeführt werden
     structuredContent: TJSONObj; // Darf NIL sein, ist quasi redundant zu Content und leichter Lesbar für viele LLM's
     Successfully: Boolean; // Wenn false, dann markiert der MCP Server die Antwort als "Fehlermeldung"
   End;
 
-  TToolCallback = Function(Sender: TObject; Const aArguments: TJSONObj): TTollCallbackResult Of Object;
+  TMCPToolCallback = Function(Sender: TObject; Const aArguments: TJSONObj): TMCPToolCallbackResult Of Object;
 
-  TTool = Record
+  TMCPTool = Record
     Name: String;
     Description: String;
     Shema: TJSONObj;
-    Callback: TToolCallback;
+    Callback: TMCPToolCallback;
+  End;
+
+  TMCPPrompt = Record
+    Name: String;
+    Title: String;
+    Description: String;
+    Arguments: TJSONArray; // Optional, is allowed to be Nil
+    Messages: TJSONArray;
   End;
 
   (*
@@ -153,7 +161,8 @@ Type
 
   TMCPServer = Class
   private
-    fTools: Array Of TTool;
+    fTools: Array Of TMCPTool;
+    fPrompts: Array Of TMCPPrompt;
     fServerInfo: TServerInfo;
     fCapabilities: tCapabilities;
     fParser: TJSONParser;
@@ -168,6 +177,9 @@ Type
     Function HandleNotificationInitialized(Const aContent: TJSONObj): TPostResult;
     Function HandleToolsList(Const aContent: TJSONObj): TPostResult;
     Function HandleToolCall(Const aContent: TJSONObj): TPostResult;
+
+    Function HandlePromptsList(Const aContent: TJSONObj): TPostResult;
+    Function HandlePromptsGet(Const aContent: TJSONObj): TPostResult;
 
     Function CloneIDFromContent(Const aContent: TJSONObj): TJSONValue; // NIL, wenn keine ID gefunden werden kann
     Function StrToJSON(aString: String): TJSONObj;
@@ -186,7 +198,8 @@ Type
     (*
      * TODO: die anderen Fehlen noch
      *)
-    Function RegisterTool(aName, aDescription: String; aShema: TJSONObj; aCallback: TToolCallback): Boolean;
+    Function RegisterTool(aName, aDescription: String; aShema: TJSONObj; aCallback: TMCPToolCallback): Boolean;
+    Function RegisterPrompt(Const aMCPPrompt: TMCPPrompt): Boolean;
 
     (*
      * aInterface is the local address to listen on, use '127.0.0.1' to
@@ -199,7 +212,8 @@ Implementation
 
 { TMCPServer }
 
-Function TMCPServer.CheckMCPRequest(Const aMethod: String; Const aHeader: TStrings): Integer;
+Function TMCPServer.CheckMCPRequest(Const aMethod: String;
+  Const aHeader: TStrings): Integer;
 Var
   I, Separator: Integer;
   Line: String;
@@ -253,6 +267,7 @@ Begin
     'notifications/initialized': result := HandleNotificationInitialized(aContent);
     'tools/list': result := HandleToolsList(aContent);
     'tools/call': result := HandleToolCall(aContent);
+    'prompts/list': result := HandlePromptsList(aContent);
   End;
   (*
    * das ist der 400, das verstehen wir nicht
@@ -445,7 +460,7 @@ Function TMCPServer.HandleToolCall(Const aContent: TJSONObj): TPostResult;
 *)
 Var
   id: TJSONValue;
-  res: TTollCallbackResult;
+  res: TMCPToolCallbackResult;
   name, arguments: TJSONObj;
   sname: String;
   i: Integer;
@@ -487,6 +502,88 @@ Begin
   End;
   // Fehler gar nichts gefunden was das bearbeiten kann
   result.Content := CreateErrorResponce('Unknown tool ' + sname, JSONRPC_INVALID_PARAMS, id);
+End;
+
+(*
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "prompts/list"
+}
+*)
+
+Function TMCPServer.HandlePromptsList(Const aContent: TJSONObj): TPostResult;
+Var
+  s: String;
+  id: TJSONValue;
+  i: Integer;
+Begin
+  Result.HTTPCode := HTTP_OK; // Auch ein Fehler ist HTTP_OK, RPC "tickt" da anders ;)
+  id := CloneIDFromContent(aContent);
+  If Not fCapabilities.prompts Then Begin
+    // TODO: die Fehlermeldung und der Code stimmen noch nicht -> KI fragen
+    result.Content := CreateErrorResponce('Prompts not supported', JSONRPC_INVALID_REQUEST, id);
+    exit;
+  End;
+  s :=
+    '{' +
+    '  "jsonrpc": "2.0",' +
+    '  "result": {' +
+    '    "prompts": [';
+  For i := 0 To high(fPrompts) Do Begin
+    s := s +
+      '{' +
+      '"name": ' + StringToJsonString(fPrompts[i].Name) + ',' +
+      '"title": ' + StringToJsonString(fPrompts[i].Title) + ',' +
+      '"description": ' + StringToJsonString(fPrompts[i].Description) +
+      '}';
+    If i <> high(fPrompts) Then s := s + ',';
+  End;
+  s := s + '    ]' +
+    '  }' +
+    '}';
+  result.Content := StringToJSONObject(s);
+  If Assigned(id) Then
+    (result.Content As TJSONNode).AddObj(id);
+
+  Das müsste schon stimmen als nächstes der Prompt
+End;
+
+
+(*
+{
+  "jsonrpc": "2.0",
+  "id": 2,
+  "method": "prompts/get",
+  "params": {
+    "name": "analyze_home"
+  }
+}
+*)
+
+Function TMCPServer.HandlePromptsGet(Const aContent: TJSONObj): TPostResult;
+Begin
+  Result.HTTPCode := HTTP_Bad_Request; //HTTP_OK; // Auch ein Fehler ist HTTP_OK, RPC "tickt" da anders ;)
+
+
+  (*
+  {
+    "jsonrpc": "2.0",
+    "id": 2,
+    "result": {
+      "description": "Smart Home Analyse",
+      "messages": [
+        {
+          "role": "user",
+          "content": {
+            "type": "text",
+            "text": "Analysiere den aktuellen Zustand meines Smart Homes. Verwende die verfügbaren Tools, um die Geräte abzufragen, und weise mich auf ungewöhnliche Zustände hin."
+          }
+        }
+      ]
+    }
+  }
+  *)
 End;
 
 Function TMCPServer.CloneIDFromContent(Const aContent: TJSONObj): TJSONValue;
@@ -587,6 +684,7 @@ Begin
   fServer.RegisterPostHandler('/mcp', @OnMCPRequest, @CheckMCPRequest);
   fParser := TJSONParser.Create;
   fTools := Nil;
+  fPrompts := Nil;
 End;
 
 Destructor TMCPServer.Destroy;
@@ -601,7 +699,12 @@ Begin
     fTools[i].Shema.Free;
   End;
   setlength(fTools, 0);
-
+  For i := 0 To high(fPrompts) Do Begin
+    If assigned(fPrompts[i].Arguments) Then
+      fPrompts[i].Arguments.free;
+    fPrompts[i].Messages.free;
+  End;
+  setlength(fPrompts, 0);
 End;
 
 Procedure TMCPServer.CallAction;
@@ -610,7 +713,7 @@ Begin
 End;
 
 Function TMCPServer.RegisterTool(aName, aDescription: String; aShema: TJSONObj;
-  aCallback: TToolCallback): Boolean;
+  aCallback: TMCPToolCallback): Boolean;
 Begin
   result := false;
 
@@ -624,6 +727,16 @@ Begin
   fTools[high(fTools)].Description := aDescription;
   fTools[high(fTools)].Shema := aShema;
   fTools[high(fTools)].Callback := aCallback;
+End;
+
+Function TMCPServer.RegisterPrompt(Const aMCPPrompt: TMCPPrompt): Boolean;
+Begin
+  result := false;
+  // 1. Prüfen auf Gültigkeit
+  // 2. Verhindern dass Doppelte eingefügt werden können
+  fCapabilities.prompts := true;
+  setlength(fPrompts, high(fPrompts) + 2);
+  fPrompts[high(fPrompts)] := aMCPPrompt;
 End;
 
 Function TMCPServer.Listen(aPort: Word; aServerInfo: TServerInfo;
