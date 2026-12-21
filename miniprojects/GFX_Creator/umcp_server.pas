@@ -551,6 +551,7 @@ Begin
 End;
 
 // Returns the text of a scalar argument, '' when it is omitted or null.
+
 Function ArgumentText(Const aNode: TJSONObj; Const aName, aExpected: String): String;
 Var
   Value: TJSONObj;
@@ -596,6 +597,7 @@ Begin
 End;
 
 // False when the argument is omitted.
+
 Function FlagArgument(Const aNode: TJSONObj; Const aName: String): Boolean;
 Var
   Field: TJSONObj;
@@ -622,6 +624,7 @@ Begin
 End;
 
 // The layer named by the optional argument "layer", otherwise the active layer.
+
 Function TargetLayer(aDocument: TGfxDocument; Const aArguments: TJSONObj): TGfxLayer;
 Var
   Value: TJSONObj;
@@ -1130,6 +1133,7 @@ Begin
   CheckObjectFields(aArguments, 'arguments', ['layer', 'segments']);
   Layer := TargetLayer(aDocument, aArguments);
   List := ArrayArgument(aArguments, 'segments');
+  Ids := Nil;
   SetLength(Ids, List.ObjCount);
   Answer := TJSONNode.Create;
   Try
@@ -1266,21 +1270,21 @@ Begin
   Op := ScalarText(aOperation.FindPath('op'), 'op', 'a string', True);
   Case Op Of
     'insert': Begin
-      CheckObjectFields(aOperation, 'insert', ['op', 'after_id', 'new_point_id']);
-      aArea.InsertPointAfter(IdArgument(aOperation, 'after_id'), IdArgument(aOperation, 'new_point_id'));
-    End;
+        CheckObjectFields(aOperation, 'insert', ['op', 'after_id', 'new_point_id']);
+        aArea.InsertPointAfter(IdArgument(aOperation, 'after_id'), IdArgument(aOperation, 'new_point_id'));
+      End;
     'remove': Begin
-      CheckObjectFields(aOperation, 'remove', ['op', 'point_id']);
-      aArea.RemoveContourPoint(IdArgument(aOperation, 'point_id'));
-    End;
+        CheckObjectFields(aOperation, 'remove', ['op', 'point_id']);
+        aArea.RemoveContourPoint(IdArgument(aOperation, 'point_id'));
+      End;
     'replace': Begin
-      CheckObjectFields(aOperation, 'replace', ['op', 'point_id', 'new_point_id']);
-      aArea.ReplacePoint(IdArgument(aOperation, 'point_id'), IdArgument(aOperation, 'new_point_id'));
-    End;
+        CheckObjectFields(aOperation, 'replace', ['op', 'point_id', 'new_point_id']);
+        aArea.ReplacePoint(IdArgument(aOperation, 'point_id'), IdArgument(aOperation, 'new_point_id'));
+      End;
     'reverse': Begin
-      CheckObjectFields(aOperation, 'reverse', ['op']);
-      aArea.Reverse;
-    End;
+        CheckObjectFields(aOperation, 'reverse', ['op']);
+        aArea.Reverse;
+      End;
   Else
     Raise EGfxMcpError.CreateFmt('Unknown contour operation "%s".', [Op]);
   End;
@@ -1781,7 +1785,10 @@ Var
   ToolName, Refusal: String;
 Begin
   Try
-    If aRedo Then ToolName := 'redo' Else ToolName := 'undo';
+    If aRedo Then
+      ToolName := 'redo'
+    Else
+      ToolName := 'undo';
     RequireNoArguments(aArguments, ToolName);
     If Not fHost.BeginDocumentChange(Refusal) Then Exit(ErrorResult(Refusal));
     If Not fHost.RestoreDocumentHistory(aRedo) Then

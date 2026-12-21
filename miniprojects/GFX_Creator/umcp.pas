@@ -1,7 +1,7 @@
 (******************************************************************************)
 (* TMCPServer                                                      26.11.2026 *)
 (*                                                                            *)
-(* Version     : 0.02                                                         *)
+(* Version     : 0.03                                                         *)
 (*                                                                            *)
 (* Author      : Uwe Schächterle (Corpsman)                                   *)
 (*                                                                            *)
@@ -29,6 +29,7 @@
 (*                      Use local format settings instead of global ones      *)
 (*                      Report protocol version 2025-11-25 on initialize      *)
 (*                      Optional interface parameter for Listen               *)
+(*               0.03 - Optional static Bearer token authentication per tool  *)
 (*                                                                            *)
 (******************************************************************************)
 (*
@@ -42,7 +43,7 @@ Unit umcp;
 (*
  * Offene Fragen:
  * - angeblich gibt es auch Get Anfragen
- * - Ressourcs / Prompts sind noch gar nicht implementiert, genauso Tool listChanged
+ * - resources / Prompts sind noch gar nicht implementiert, genauso Tool listChanged
  *)
 
 {$MODE ObjFPC}{$H+}
@@ -74,6 +75,8 @@ Const
   JSONRPC_METHOD_NOT_FOUND = -32601;
   JSONRPC_INVALID_PARAMS = -32602;
   JSONRPC_INTERNAL_ERROR = -32603;
+  JSONRPC_UNAUTHORIZED = -32001;
+  JSONRPC_FORBIDDEN = -32003;
 
 Type
 
@@ -90,6 +93,7 @@ Type
     Description: String;
     Shema: TJSONObj;
     Callback: TMCPToolCallback;
+    RequiresAuth: Boolean;
   End;
 
   TMCPPrompt = Record
@@ -144,9 +148,9 @@ Type
   tCapabilities = Record
     tools: Boolean;
     tools_listChanged: Boolean;
-    ressources: Boolean;
-    ressources_subscribe: Boolean;
-    ressources_listChanged: Boolean;
+    resources: Boolean;
+    resources_subscribe: Boolean;
+    resources_listChanged: Boolean;
     prompts: Boolean;
     prompts_listChanged: Boolean;
   End;
@@ -169,9 +173,12 @@ Type
     fServer: TRestServer;
     fisInitialized: Boolean;
     fAllowedOrigin: String;
+    fBearerToken: String;
+    fCurrentRequestToken: String;
 
     Function CheckMCPRequest(Const aMethod: String; Const aHeader: TStrings): Integer;
     Function OnMCPRequest(Sender: TObject; Const aPath: String; Const aContent: TJSONObj): TPostResult;
+    Function IsCurrentRequestAuthorized: Boolean;
 
     Function HandleMCPInitialize(Const aContent: TJSONObj): TPostResult;
     Function HandleNotificationInitialized(Const aContent: TJSONObj): TPostResult;
@@ -190,6 +197,9 @@ Type
     Property IsInitialized: Boolean read fisInitialized;
     // An empty setting accepts only requests without an Origin header.
     Property AllowedOrigin: String read fAllowedOrigin write fAllowedOrigin;
+    // Static bearer token required by tools registered with aRequiresAuth = True.
+    // When empty, tools requiring auth are rejected with HTTP 403 Forbidden.
+    Property BearerToken: String read fBearerToken write fBearerToken;
     Constructor Create(Const aTCPConnection: TLTcp); virtual;
     Destructor Destroy; override;
 
@@ -198,7 +208,9 @@ Type
     (*
      * TODO: die anderen Fehlen noch
      *)
-    Function RegisterTool(aName, aDescription: String; aShema: TJSONObj; aCallback: TMCPToolCallback): Boolean;
+    Function RegisterTool(aName, aDescription: String; aShema: TJSONObj;
+      aCallback: TMCPToolCallback; aRequiresAuth: Boolean = False): Boolean;
+
     Function RegisterPrompt(Const aMCPPrompt: TMCPPrompt): Boolean;
 
     (*
@@ -216,20 +228,51 @@ Function TMCPServer.CheckMCPRequest(Const aMethod: String;
   Const aHeader: TStrings): Integer;
 Var
   I, Separator: Integer;
-  Line: String;
-  HasOrigin: Boolean;
+  Line, HeaderName, HeaderValue: String;
+  HasOrigin, HasAuth: Boolean;
 Begin
+  fCurrentRequestToken := '';
   HasOrigin := False;
+  HasAuth := False;
   For I := 1 To aHeader.Count - 1 Do Begin
     Line := aHeader[I];
     Separator := Pos(':', Line);
-    If (Separator = 0) Or Not SameText(Trim(Copy(Line, 1, Separator - 1)), 'Origin') Then Continue;
-    If HasOrigin Or (fAllowedOrigin = '') Or
-      (Trim(Copy(Line, Separator + 1, MaxInt)) <> fAllowedOrigin) Then Exit(HTTP_Forbidden);
-    HasOrigin := True;
+    If Separator = 0 Then Continue;
+    HeaderName := Trim(Copy(Line, 1, Separator - 1));
+    HeaderValue := Trim(Copy(Line, Separator + 1, MaxInt));
+    If SameText(HeaderName, 'Origin') Then Begin
+      If HasOrigin Or (fAllowedOrigin = '') Or (HeaderValue <> fAllowedOrigin) Then
+        Exit(HTTP_Forbidden);
+      HasOrigin := True;
+    End
+    Else If SameText(HeaderName, 'Authorization') Then Begin
+      If HasAuth Then Begin
+        fCurrentRequestToken := '';
+      End
+      Else If SameText(Copy(HeaderValue, 1, 7), 'Bearer ') Then Begin
+        fCurrentRequestToken := Trim(Copy(HeaderValue, 8, MaxInt));
+      End;
+      HasAuth := True;
+    End;
   End;
-  If aMethod <> 'POST' Then Exit(HTTP_Method_Not_Allowed);
+  If aMethod <> 'POST' Then Begin
+    fCurrentRequestToken := '';
+    Exit(HTTP_Method_Not_Allowed);
+  End;
   Result := 0;
+End;
+
+Function TMCPServer.IsCurrentRequestAuthorized: Boolean;
+Var
+  I: Integer;
+  Diff: Byte;
+Begin
+  If (fBearerToken = '') Or (Length(fCurrentRequestToken) <> Length(fBearerToken)) Then
+    Exit(False);
+  Diff := 0;
+  For I := 1 To Length(fBearerToken) Do
+    Diff := Diff Or (Ord(fCurrentRequestToken[I]) Xor Ord(fBearerToken[I]));
+  Result := Diff = 0;
 End;
 
 Function TMCPServer.OnMCPRequest(Sender: TObject; Const aPath: String;
@@ -239,41 +282,45 @@ Var
   value: String;
   fs: TFormatSettings;
 Begin
-  // Default
-  Result.HTTPCode := HTTP_Bad_Request;
-  Result.Content := Nil;
-  // 1. Genereller Protocol Test
-  jo := aContent.FindPath('jsonrpc');
-  If (Not Assigned(jo)) Or (Not (jo Is TJSONValue)) Then Begin
-    Result.Content := StrToJSON('{}');
-    exit;
-  End;
-  value := TJSONValue(jo).Value;
-  fs := DefaultFormatSettings; // Local copy, the settings of the application stay untouched
-  fs.DecimalSeparator := '.';
-  If StrToFloat(value, fs) < 2.0 Then Begin
-    Result.Content := StrToJSON('{}');
-    exit;
-  End;
-  // 2. Auslesen der Methode
-  jo := aContent.FindPath('method');
-  If (Not Assigned(jo)) Or (Not (jo Is TJSONValue)) Then Begin
-    Result.Content := StrToJSON('{}');
-    exit;
-  End;
-  value := lowercase(TJSONValue(jo).Value);
-  Case value Of
-    'initialize': result := HandleMCPInitialize(aContent);
-    'notifications/initialized': result := HandleNotificationInitialized(aContent);
-    'tools/list': result := HandleToolsList(aContent);
-    'tools/call': result := HandleToolCall(aContent);
-    'prompts/list': result := HandlePromptsList(aContent);
-  End;
-  (*
-   * das ist der 400, das verstehen wir nicht
-   *)
-  If Result.HTTPCode = HTTP_Bad_Request Then Begin
-    Result.Content := StrToJSON('{}');
+  Try
+    // Default
+    Result.HTTPCode := HTTP_Bad_Request;
+    Result.Content := Nil;
+    // 1. Genereller Protocol Test
+    jo := aContent.FindPath('jsonrpc');
+    If (Not Assigned(jo)) Or (Not (jo Is TJSONValue)) Then Begin
+      Result.Content := StrToJSON('{}');
+      exit;
+    End;
+    value := TJSONValue(jo).Value;
+    fs := DefaultFormatSettings; // Local copy, the settings of the application stay untouched
+    fs.DecimalSeparator := '.';
+    If StrToFloat(value, fs) < 2.0 Then Begin
+      Result.Content := StrToJSON('{}');
+      exit;
+    End;
+    // 2. Auslesen der Methode
+    jo := aContent.FindPath('method');
+    If (Not Assigned(jo)) Or (Not (jo Is TJSONValue)) Then Begin
+      Result.Content := StrToJSON('{}');
+      exit;
+    End;
+    value := lowercase(TJSONValue(jo).Value);
+    Case value Of
+      'initialize': result := HandleMCPInitialize(aContent);
+      'notifications/initialized': result := HandleNotificationInitialized(aContent);
+      'tools/list': result := HandleToolsList(aContent);
+      'tools/call': result := HandleToolCall(aContent);
+      'prompts/list': result := HandlePromptsList(aContent);
+    End;
+    (*
+     * das ist der 400, das verstehen wir nicht
+     *)
+    If Result.HTTPCode = HTTP_Bad_Request Then Begin
+      Result.Content := StrToJSON('{}');
+    End;
+  Finally
+    fCurrentRequestToken := '';
   End;
 End;
 
@@ -325,13 +372,13 @@ Begin
     jn.AddObj(jo);
   End;
 
-  If fCapabilities.ressources Then Begin
+  If fCapabilities.resources Then Begin
     jn2 := TJSONNode.Create;
-    jo := TJSONNodeObj.Create('ressources', jn2);
-    If fCapabilities.ressources_subscribe Then Begin
+    jo := TJSONNodeObj.Create('resources', jn2);
+    If fCapabilities.resources_subscribe Then Begin
       jn2.AddObj(TJSONValue.Create('subscribe', 'true', false));
     End;
-    If fCapabilities.ressources_listChanged Then Begin
+    If fCapabilities.resources_listChanged Then Begin
       jn2.AddObj(TJSONValue.Create('listChanged', 'true', false));
     End;
     jn.AddObj(jo);
@@ -477,6 +524,18 @@ Begin
   sname := lowercase(TJSONValue(name).Value);
   For i := 0 To high(fTools) Do Begin
     If fTools[i].Name = sname Then Begin
+      If fTools[i].RequiresAuth Then Begin
+        If fBearerToken = '' Then Begin
+          Result.HTTPCode := HTTP_Forbidden;
+          Result.Content := CreateErrorResponce('Forbidden: no Bearer token configured', JSONRPC_FORBIDDEN, id);
+          exit;
+        End;
+        If Not IsCurrentRequestAuthorized Then Begin
+          Result.HTTPCode := HTTP_Unauthorized;
+          Result.Content := CreateErrorResponce('Unauthorized: valid Bearer token required', JSONRPC_UNAUTHORIZED, id);
+          exit;
+        End;
+      End;
       res := fTools[i].Callback(self, Arguments);
       If assigned(res.Content) Then Begin
         jn := TJSONNode.Create;
@@ -546,7 +605,7 @@ Begin
   If Assigned(id) Then
     (result.Content As TJSONNode).AddObj(id);
 
-  Das müsste schon stimmen als nächstes der Prompt
+  //  Das müsste schon stimmen als nächstes der Prompt
 End;
 
 
@@ -713,7 +772,7 @@ Begin
 End;
 
 Function TMCPServer.RegisterTool(aName, aDescription: String; aShema: TJSONObj;
-  aCallback: TMCPToolCallback): Boolean;
+  aCallback: TMCPToolCallback; aRequiresAuth: Boolean): Boolean;
 Begin
   result := false;
 
@@ -727,6 +786,7 @@ Begin
   fTools[high(fTools)].Description := aDescription;
   fTools[high(fTools)].Shema := aShema;
   fTools[high(fTools)].Callback := aCallback;
+  fTools[high(fTools)].RequiresAuth := aRequiresAuth;
 End;
 
 Function TMCPServer.RegisterPrompt(Const aMCPPrompt: TMCPPrompt): Boolean;
