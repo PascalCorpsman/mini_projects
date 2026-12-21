@@ -1,0 +1,222 @@
+object Form1: TForm1
+  Left = 363
+  Height = 524
+  Top = 119
+  Width = 519
+  Caption = 'Form1'
+  ClientHeight = 524
+  ClientWidth = 519
+  Position = poScreenCenter
+  LCLVersion = '5.99.0.0'
+  OnCreate = FormCreate
+  OnDestroy = FormDestroy
+  OnShow = FormShow
+  object Label1: TLabel
+    Left = 8
+    Height = 16
+    Top = 8
+    Width = 58
+    Caption = 'Keywords'
+  end
+  object Edit1: TEdit
+    Left = 80
+    Height = 30
+    Top = 8
+    Width = 430
+    Anchors = [akTop, akLeft, akRight]
+    TabOrder = 0
+    Text = 'Edit1'
+  end
+  object Label2: TLabel
+    Left = 8
+    Height = 16
+    Top = 128
+    Width = 30
+    Caption = 'Facts'
+  end
+  object Memo1: TMemo
+    Left = 80
+    Height = 280
+    Top = 128
+    Width = 430
+    Anchors = [akTop, akLeft, akRight, akBottom]
+    Lines.Strings = (
+      'Memo1'
+    )
+    ScrollBars = ssAutoBoth
+    TabOrder = 3
+    WordWrap = False
+  end
+  object Label3: TLabel
+    Left = 8
+    Height = 16
+    Top = 48
+    Width = 26
+    Caption = 'Kind'
+  end
+  object ComboBox1: TComboBox
+    Left = 80
+    Height = 30
+    Top = 48
+    Width = 430
+    Anchors = [akTop, akLeft, akRight]
+    ItemHeight = 0
+    ItemIndex = 0
+    Items.Strings = (
+      'fact'
+      'idea'
+      'decision'
+      'quote'
+    )
+    Style = csDropDownList
+    TabOrder = 1
+    Text = 'fact'
+  end
+  object Button1: TButton
+    Left = 80
+    Height = 25
+    Top = 440
+    Width = 430
+    Anchors = [akLeft, akRight, akBottom]
+    Caption = 'Add'
+    TabOrder = 5
+    OnClick = Button1Click
+  end
+  object Button2: TButton
+    Left = 80
+    Height = 25
+    Top = 488
+    Width = 430
+    Anchors = [akLeft, akRight, akBottom]
+    Caption = 'Close'
+    TabOrder = 6
+    OnClick = Button2Click
+  end
+  object CheckBox1: TCheckBox
+    Left = 80
+    Height = 20
+    Top = 416
+    Width = 118
+    Anchors = [akLeft, akRight, akBottom]
+    Caption = 'Close after add'
+    Checked = True
+    State = cbChecked
+    TabOrder = 4
+  end
+  object SpeedButton1: TSpeedButton
+    Left = 8
+    Height = 30
+    Top = 440
+    Width = 30
+    Anchors = [akLeft, akBottom]
+    Images = ImageList1
+    ImageIndex = 0
+    OnClick = SpeedButton1Click
+  end
+  object SpeedButton2: TSpeedButton
+    Left = 8
+    Height = 30
+    Top = 378
+    Width = 30
+    Anchors = [akLeft, akBottom]
+    Images = ImageList1
+    ImageIndex = 1
+    OnClick = SpeedButton2Click
+  end
+  object Label4: TLabel
+    Left = 8
+    Height = 16
+    Top = 88
+    Width = 40
+    Caption = 'Source'
+  end
+  object Edit2: TEdit
+    Left = 80
+    Height = 30
+    Top = 88
+    Width = 430
+    Anchors = [akTop, akLeft, akRight]
+    TabOrder = 2
+    Text = 'Edit2'
+  end
+  object Label5: TLabel
+    Left = 8
+    Height = 16
+    Top = 497
+    Width = 39
+    Anchors = [akLeft, akBottom]
+    Caption = 'Label5'
+  end
+  object MCP_Server: TLTCPComponent
+    Port = 0
+    Timeout = 0
+    ReuseAddress = True
+    Left = 120
+    Top = 168
+  end
+  object ImageList1: TImageList
+    Left = 120
+    Top = 232
+    Bitmap = {
+      4C7A020000001000000010000000A00300000000000078DADD93CB4B5B4114C6
+      C545A1505C74E7A68BD28DFF40A1FB2C8482A012B83E363E10C467776A084425
+      DE146D05A142D58AD667E30395AAD1AAF1199FD16A12AB4D8CAD89BD8D8FD4B6
+      E98B7AE7F49CD12B91C66257850E0C973B33BFEF7CE79C99B0B0D0637171316D
+      7676D63C3D3D6DC69116768961B3D9A2E6E6E62200201CD9BDDDDD5DF07ABDD0
+      D9D9B9A7D3E9C207060622BABBBBA342B1ABABABB5CBCBCBF2C2C28234393919
+      895372BBDDB0B5B5057D7D7D5257575724EA486D6D6D725353536D30BBB2B2A2
+      71B95C707878084EA713900D8C8D8DB1F5F575B0DBEDD0D3D3C3900D604E2049
+      120C0E0E427979B946E131A616F364A441E7373737B98EC2D3FFDADA1A108FF9
+      41616121CBCFCFD7067B989999D1D3D9A5A525989F9F87E1E161A8ABAB83C6C6
+      46F203168B05262626786C83C1A05738D4B34E4D4D79C6C7C7FD1B1B1B60B55A
+      616464044A4A4A2C0505052AAC9BAAB2B2D28267B80EED575454F84551F49496
+      965AD1B7ECF3F9B8578A8B3584969616C03D9512A3A6A64685F9039EE5BEC80B
+      D5352B2B4BC6B8F2CECE0ECF8FD649BFB7B717AAAAAACEF8EAEA6A557B7B3B8F
+      4FFE91E1E7535252A81756F4E7696868F0631FB806D5A0BEBEDE42714987FC53
+      EE94D7D0D010A4A7A7FB0541F0C4C7C75B9518D85F3DD690D788BE787FC06834
+      02F69BAF613FA1BFBF9FAF656666EA836BDFD1D1A16D6D6D650E8783B3D427BC
+      4FBC1EA4437E687D747494EFE5E6E6B28C8C8CB3FE3537376BC81BDD37D4A1DA
+      05F47A3DA37A51CE3939390C9900ED51DED81340EF9A600FB8569B979727636E
+      52515151246A48148BE2A7A6A64AC9C9C99198B314131323474747D7867A0378
+      A7A2305604BD95E2E2E23DF28B771F90E5EF2729292922363636EA326F313B3B
+      3B0DE399F1BC392E2EEE52EFF75F0ED343F5755399D06212851F38E1C259260C
+      9B44F5ADDF7851E87D3DF10CE4E39FF0A7B13DFF9C749C469DFA8AC29A75EA6B
+      B876CC980CECEB11B04F3E601FDF01FBE005E67F0BECC00DF29E13A78B6BCC36
+      68C0743FF1B6C2BF30A86F8C3FCAE67BECE37B6047C47A801DBE4176EB847DFF
+      0AE4770E7EC66ABC0F26837037247FB48B31774ED87D647DAF4F593BC8DED590
+      FC39FFE4FD601BE47D17B29B204BEBC8DA907D09C7A7FCDC532D0C9625DC0955
+      3FD2081EE445F6BCE4BAE7EAF7507DF582FE1D2BBD72989E9CE97CFFFC81FFE3
+      BA2D54FF42DE8932C1F5C52F29DC379CDA4BDF2743C203FBC063E20243A270EF
+      6FEEE288987813EBEB368909E961FFF9F805804892C4
+    }
+  end
+  object SQLQuery1: TSQLQuery
+    FieldDefs = <>
+    Database = SQLite3Connection1
+    Transaction = SQLTransaction1
+    Params = <>
+    Macros = <>
+    Left = 208
+    Top = 168
+  end
+  object SQLTransaction1: TSQLTransaction
+    Active = False
+    Database = SQLite3Connection1
+    Left = 311
+    Top = 168
+  end
+  object SQLite3Connection1: TSQLite3Connection
+    Connected = False
+    LoginPrompt = False
+    KeepConnection = False
+    Transaction = SQLTransaction1
+    AlwaysUseBigint = False
+    Left = 424
+    Top = 168
+  end
+  object IniPropStorage1: TIniPropStorage
+    StoredValues = <>
+    Left = 208
+    Top = 232
+  end
+end

@@ -37,6 +37,7 @@ Following is a short description of all listed projects
 | [FIR IIR](miniprojects/FIR_IIR) | Demo to apply FIR and IIR Filter onto arbiture data |
 | [Fixed comma](miniprojects/Fixed_Comma) | Demo to show how fixed comma numbers work |
 | [FPC_CPU](miniprojects/FPC_CPU) | Demo to show how a CPU works internally |
+| [FPC Mindmap](miniprojects/FPC_Mindmap) | Local SQLite knowledge base with a built-in MCP server for AI assistants |
 | [Freischichtkalender](miniprojects/Freischichtkalender) | Demo to print a yeargrid on a double sided DinA5 page |
 | [Game of life](miniprojects/Game_Of_Life) | Game of life implementation using OpenGL Shaders |
 | [GFX Creator](miniprojects/GFX_Creator) | Application to create math shape like object textures and animations |
