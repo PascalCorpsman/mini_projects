@@ -123,11 +123,20 @@ Const
     'Coordinates: (0,0) is the image center, x grows to the right, y grows upward, ' +
     'both range from -0.5 to 0.5.';
 
+  ServerInstructions =
+    'Use IDs and layer names returned by the editor; point, segment, and area IDs are not interchangeable. ' +
+    'After opening or creating a document, undoing, or redoing, use the returned document or get_document ' +
+    'instead of reusing old IDs. Read the applied values in successful edit results; ' +
+    'use get_document for full geometry and get_image to check the rendered artwork. ' +
+    'Points define geometry and have no artwork color. Set the interior of an area or circle with set_fills.';
+
   GetDocumentDescription =
     'Returns the complete document of GFX Creator as JSON: image size, the layers from ' +
     'bottom to top with their points, segments and areas, and the animation draft. ' +
     'An area with live cutouts reports their IDs in "cutoutIds". ' +
-    'Objects are referenced by their numeric "id", layers by their "name". ' + CoordinateHint;
+    'Objects are referenced by numeric "id", layers by "name"; "activeLayer" is a zero-based index ' +
+    'into "layers" (-1 means none). Convert animation keyframe "frame" strings to integers for set_animation. ' +
+    CoordinateHint;
 
   GetSelectionDescription =
     'Returns the confirmed editor selection as JSON: "layer" is the active layer name ' +
@@ -159,7 +168,8 @@ Const
   OpenDocumentDescription =
     'Opens a .gfx document from file contents read by the client, not a server-side path. ' +
     'Clears the undo history on success. If there are unsaved changes, the user must ' +
-    'explicitly confirm their loss before discard_unsaved_changes may be set to true.';
+    'explicitly confirm their loss before discard_unsaved_changes may be set to true. ' +
+    'Read get_document for the opened document and use its IDs, not IDs from the previous document.';
 
   UndoDescription =
     'Undoes one step using the editor''s shared history. Takes no arguments. ' +
@@ -201,30 +211,32 @@ Const
     'Adds points to one layer. Pass all points in a single call instead of one call per ' +
     'point, the number of points is not limited. ' + CoordinateHint + ' The call is all or ' +
     'nothing: if one point is invalid, no point is added. It is one undo step. Returns the ' +
-    'layer name and, in the given order, "id" and "name" of every new point.';
+    'layer name and each new point''s id, name, and coordinates in input order. ' +
+    'Points have no artwork color; use strokes or fills on shapes.';
 
   UpdatePointsDescription =
     'Moves or renames points on one layer by id. Each entry needs at least one of x, y or ' +
     'name; omitted values stay unchanged. Changes are applied in list order. ' +
-    CoordinateHint + ' All or nothing, one undo step. Returns the layer and the updated point ids and names.';
+    CoordinateHint + ' All or nothing, one undo step. Returns the layer and the updated points with coordinates.';
 
   DeletePointsDescription =
     'Deletes the listed points and cascades to affected geometry using the editor''s ' +
-    'Delete Selection behavior. Includes dependent segments and areas; ask the user ' +
+    'Delete Selection behavior. This can remove areas that use a deleted point only for their fill gradient. ' +
+    'Ask the user ' +
     'before deleting geometry they have not requested to delete. All or nothing, one undo step. ' +
-    'Returns the layer and the deleted point ids.';
+    'Returns the layer, deleted point, segment, and area IDs, and IDs of surviving shapes whose fill gradients were cleared.';
 
   CopyPointsDescription =
     'Copies the selected points at their original positions. Copies segments and areas only ' +
     'when all their required points are selected. Defaults to copying within the same layer. ' +
     'Names that are already taken in the destination are generated. All or nothing, one undo ' +
-    'step. Returns the destination layer and the new point ids and names in input order.';
+    'step. Returns the destination layer, new points in input order, and separately the copied segments and areas.';
 
   MirrorPointsDescription =
     'Creates copies of the listed points on the same layer, without copying segments or areas. ' +
     'Pass either center for point reflection, or axis_start and axis_end for axis reflection. ' +
     CoordinateHint + ' Like the editor, reflected points outside the canvas are clamped. ' +
-    'All or nothing, one undo step. Returns the layer and the new point ids and names in input order.';
+    'All or nothing, one undo step. Returns the layer and the new points with their actual coordinates in input order.';
 
   UnsavedChangesRefusal =
     'The current document has unsaved changes. Ask the user to save it in GFX Creator or to ' +
@@ -328,19 +340,28 @@ Const
     '{"required":["axis_start","axis_end"],"not":{"required":["center"]}}],' +
     '"additionalProperties":false}';
 
+  ColorFormatHint =
+    'Use #RRGGBBAA: red, green, blue, then alpha (two hex digits each). ' +
+    'Alpha FF is fully opaque; 00 is fully transparent. ' +
+    'Opaque yellow is #FFFF00FF; opaque blue is #0000FFFF.';
+  GradientStopsHint =
+    'Gradient stops must start at 0, end at 100, and increase strictly. ';
   SegmentGeometryHint =
     'Geometry uses existing point IDs on the target layer. For a circle, point_a is the center ' +
     'and point_b is a point on the circumference. An arc passes through control_point; a Bezier ' +
     'uses control_point and control_point_2 in start-to-end order. ';
   SegmentStyleHint =
-    'Stroke width and wave amplitude are in pixels at the current image size, colors are ' +
-    '#RRGGBBAA, gradient offsets are percent and wave phase is in degrees. ' +
-    'Pass an empty stroke gradient to use the solid color. For circles, omit stroke.start_cap, ' +
+    'Stroke width and wave amplitude are in pixels at the current image size, ' +
+    'gradient offsets are percent and wave phase is in degrees. ' + ColorFormatHint + ' ' +
+    'An active stroke gradient overrides stroke.color. Pass gradient: [] to use the solid color. ' +
+    GradientStopsHint + 'For circles, omit stroke.start_cap, ' +
     'stroke.end_cap, wave.hard_start, and wave.hard_end entirely, even when a wave-end flag is false. ';
   SegmentBatchHint =
-    'Defaults to the active layer. Returns segment IDs and names in input order. All or nothing, one undo step.';
+    'Defaults to the active layer. Returns segment IDs, names, geometry, and applied stroke and wave in input order. ' +
+    'All or nothing, one undo step.';
   AddSegmentsDescription =
     'Adds lines, arcs, circles, or Bezier curves. Default stroke: 2 px, #234B78FF, round caps. ' +
+    'To color the inside of a circle, call set_fills with its returned ID. ' +
     SegmentGeometryHint + SegmentStyleHint + SegmentBatchHint;
   UpdateSegmentsDescription =
     'Updates existing segments by ID. Omitted fields stay unchanged. If provided, geometry ' +
@@ -349,10 +370,11 @@ Const
     SegmentGeometryHint + SegmentStyleHint + SegmentBatchHint;
 
   SegmentIdSchema = '{"type":"integer","minimum":1}';
-  SegmentColorSchema = '{"type":"string","pattern":"^#[0-9a-fA-F]{8}$"}';
+  ColorSchema = '{"type":"string","pattern":"^#[0-9a-fA-F]{8}$","description":"' +
+    ColorFormatHint + '","examples":["#FFFF00FF","#0000FFFF"]}';
   GradientStopSchema =
     '{"type":"object","properties":{"percent":{"type":"integer","minimum":0,"maximum":100},' +
-    '"color":' + SegmentColorSchema + '},"required":["percent","color"],"additionalProperties":false}';
+    '"color":' + ColorSchema + '},"required":["percent","color"],"additionalProperties":false}';
   SegmentCapSchema = '{"type":"string","enum":["round","flat","triangle"]}';
   SegmentGeometrySchema =
     '{"type":"object","properties":{"kind":{"type":"string","enum":["line","arc","circle","bezier"]},' +
@@ -366,7 +388,7 @@ Const
     '{"properties":{"kind":{"const":"bezier"}},"required":["control_point","control_point_2"]}]}';
   SegmentStrokeSchema =
     '{"type":"object","minProperties":1,"properties":{"width_px":{"type":"number","minimum":0},' +
-    '"color":' + SegmentColorSchema + ',"start_cap":' + SegmentCapSchema + ',"end_cap":' + SegmentCapSchema +
+    '"color":' + ColorSchema + ',"start_cap":' + SegmentCapSchema + ',"end_cap":' + SegmentCapSchema +
     ',"gradient":{"type":"array","maxItems":101,"items":' + GradientStopSchema + '},' +
     '"gradient_offset":{"type":"number"}},"additionalProperties":false}';
   SegmentWaveSchema =
@@ -397,20 +419,24 @@ Const
     'the first point) or two curved/straight segments sharing both endpoints (at least ' +
     'one curved). With link_segments enabled on a polygon, only edges with one matching ' +
     'segment are linked. Optional cutout_ids links existing areas or circles on the same layer as live cutouts. ' +
-    'Returns area IDs and names in input order. ' + AreaBatchHint;
+    'The initial fill is translucent blue (#509BE1A0). To change it, call set_fills with the returned area ID. ' +
+    'Returns area IDs, names, and applied fills in input order; use get_document for full contours. ' + AreaBatchHint;
   UpdateAreasDescription =
     'Renames areas or applies ordered contour operations by area ID. Inserting and removing ' +
     'points requires a straight contour with distinct points; replacing a point can detach ' +
     'linked edges. cutout_ids replaces the live cutout list (empty clears it). ' +
     'Cutouts are same-layer areas without cutouts of their own or circles; their fills are hidden, not their strokes. ' +
-    'Returns area IDs and names in input order. ' + AreaBatchHint;
+    'Returns area IDs, names, and applied fills in input order; use get_document for full contours. ' + AreaBatchHint;
   SetFillsDescription =
-    'Sets fills on areas or circle segments by object ID. Solid color uses #RRGGBBAA. ' +
+    'Sets fills on areas or circle segments by their returned object IDs, not point IDs. ' +
+    'For solid fills and gradient stops: ' +
+    ColorFormatHint + ' ' +
     'Linear and radial gradients require two distinct point IDs on the target layer ' +
     '(center and radius point for radial). Edge-distance gradients require a width in ' +
-    'pixels at the current image size. Gradient stops run from 0 to 100 percent. ' +
+    'pixels at the current image size. ' + GradientStopsHint +
     'A new gradient defaults to zero offset; omit kind to change only the percent offset ' +
-    'of an existing gradient. Returns object IDs and names in input order. ' + AreaBatchHint;
+    'of an existing gradient. Returns each object ID, name, and its applied fill (kind and color or gradient). ' +
+    AreaBatchHint;
 
   AreaBatchStart =
     '{"type":"object","properties":{"layer":' + LayerNameSchema +
@@ -441,7 +467,7 @@ Const
     '{"type":"object","properties":{"layer":' + LayerNameSchema +
     ',"fills":{"type":"array","minItems":1,"items":{"type":"object","properties":{' +
     '"id":' + SegmentIdSchema + ',"kind":{"enum":["solid","linear","radial","edge"]},' +
-    '"color":' + SegmentColorSchema + ',"gradient":{"type":"array","minItems":2,"maxItems":101,"items":' +
+    '"color":' + ColorSchema + ',"gradient":{"type":"array","minItems":2,"maxItems":101,"items":' +
     GradientStopSchema + '},"start_point":' + SegmentIdSchema + ',"end_point":' + SegmentIdSchema +
     ',"edge_width_px":{"type":"number","exclusiveMinimum":0},"gradient_offset":{"type":"number"}},' +
     '"required":["id"],"additionalProperties":false,"oneOf":[' +
@@ -471,7 +497,8 @@ Const
   SetAnimationDescription =
     'Replaces the animation draft, without changing the drawing. Use 0 sheet columns for automatic layout. ' +
     'Keyframes use Animation Editor targets (such as Rotation or Wheels.Segment 1.StrokeGradientOffset) ' +
-    'and values as text (such as "90", "True", or "#FF0000FF"). An empty list removes the keys. ' +
+    'and values as text (such as "90" or "True"). For color values: ' + ColorFormatHint + ' ' +
+    'An empty list removes the keys. ' +
     'For point X and Y, use "model" to key the coordinate from the source drawing. ' +
     'Frames are one-based; frame_count + 1 may be an end key but is not exported. ' +
     'An invalid draft is rejected. Updates the Animation Editor if open. ' +
@@ -508,6 +535,22 @@ End;
 Function ErrorResult(Const aMessage: String): TMCPToolCallbackResult;
 Begin
   Result := TextResult(aMessage, False);
+End;
+
+Function JSONResult(Const aText: String): TMCPToolCallbackResult;
+Var
+  Data: TJSONObj;
+Begin
+  Data := StringToJSONObject(aText, False);
+  Try
+    If Not (Data Is TJSONNode) Then
+      Raise EGfxMcpError.Create('Internal error: expected a JSON result object.');
+    Result := TextResult(aText);
+    Result.structuredContent := Data;
+    Data := Nil;
+  Finally
+    Data.Free;
+  End;
 End;
 
 Function PNGResult(aPNG: TMemoryStream): TMCPToolCallbackResult;
@@ -651,6 +694,9 @@ Begin
   Result := TJSONArray(Value);
 End;
 
+Procedure CheckObjectFields(Const aNode: TJSONObj; Const aName: String;
+  Const aFields: Array Of String; aAllowEmpty: Boolean = False); forward;
+
 Function LayerIndexByName(aDocument: TGfxDocument; Const aName: String): Integer;
 Var
   Layer: TGfxLayer;
@@ -680,7 +726,7 @@ Begin
     End;
     i := aDocument.ActiveLayerIndex;
     If i = GfxNoLayer Then
-      Answer.AddObj(TJSONValue.Create('active_layer', '', False))
+      Answer.AddObj(TJSONValue.Create('active_layer', 'null', False))
     Else
       Answer.AddObj(TJSONValue.Create('active_layer', aDocument.Layers[i].Name, True));
     Result := Answer.ToString('', True);
@@ -696,10 +742,11 @@ Var
   Name: String;
   i, Index: Integer;
 Begin
+  CheckObjectFields(aArguments, 'arguments', ['layers']);
   List := ArrayArgument(aArguments, 'layers');
   For i := 0 To List.ObjCount - 1 Do Begin
     Item := List[i];
-    If Not (Item Is TJSONNode) Then ArgumentError(Format('layers[%d]', [i]), 'an object');
+    CheckObjectFields(Item, Format('layers[%d]', [i]), ['name', 'index'], True);
     Value := Item.FindPath('name');
     Name := '';
     If Value <> Nil Then Begin
@@ -739,10 +786,11 @@ Var
   Value: String;
   i: Integer;
 Begin
+  CheckObjectFields(aArguments, 'arguments', ['layers']);
   List := ArrayArgument(aArguments, 'layers');
   For i := 0 To List.ObjCount - 1 Do Begin
     Item := List[i];
-    If Not (Item Is TJSONNode) Then ArgumentError(Format('layers[%d]', [i]), 'an object');
+    CheckObjectFields(Item, Format('layers[%d]', [i]), ['layer', 'name', 'visible', 'antialiasing']);
     Layer := LayerByName(aDocument, ScalarText(Item.FindPath('layer'), 'layer', 'a string', True));
     Name := Item.FindPath('name');
     Visible := Item.FindPath('visible');
@@ -766,6 +814,7 @@ Var
   List: TJSONArray;
   i: Integer;
 Begin
+  CheckObjectFields(aArguments, 'arguments', ['layers']);
   List := ArrayArgument(aArguments, 'layers');
   For i := 0 To List.ObjCount - 1 Do Begin
     If Not (List[i] Is TJSONTerminal) Or Not TJSONTerminal(List[i]).IsString Then
@@ -813,36 +862,58 @@ Begin
   End;
 End;
 
-Procedure AddObjectResult(aList: TJSONArray; aObject: TGfxObject);
+Function AddResultArray(aResult: TJSONNode; Const aName: String): TJSONArray;
+Begin
+  Result := TJSONArray.Create;
+  aResult.AddObj(TJSONNodeObj.Create(aName, Result));
+End;
+
+Function AddObjectResult(aList: TJSONArray; aObject: TGfxObject): TJSONNode;
+Begin
+  Result := TJSONNode.Create;
+  aList.AddObj(Result);
+  Result.AddObj(TJSONValue.Create('id', IntToStr(aObject.Id), False));
+  Result.AddObj(TJSONValue.Create('name', aObject.Name, True));
+End;
+
+Procedure AddResultNumber(aResult: TJSONNode; Const aName: String; aValue: Double);
+Var
+  Settings: TFormatSettings;
+Begin
+  Settings := DefaultFormatSettings;
+  Settings.DecimalSeparator := '.';
+  aResult.AddObj(TJSONValue.Create(aName, FloatToStrF(aValue, ffGeneral, 17, 0, Settings), False));
+End;
+
+Procedure AddPointResult(aList: TJSONArray; aPoint: TGfxPoint);
 Var
   Item: TJSONNode;
 Begin
-  Item := TJSONNode.Create;
-  aList.AddObj(Item);
-  Item.AddObj(TJSONValue.Create('id', IntToStr(aObject.Id), False));
-  Item.AddObj(TJSONValue.Create('name', aObject.Name, True));
+  Item := AddObjectResult(aList, aPoint);
+  AddResultNumber(Item, 'x', aPoint.Position.X);
+  AddResultNumber(Item, 'y', aPoint.Position.Y);
 End;
 
 Function PointsText(aLayer: TGfxLayer; Const aIds: TGfxIdArray;
-  aDeleted: Boolean = False): String;
+  aFirstCopiedId: TGfxId = GfxNoId): String;
 Var
   List: TJSONArray;
   Answer: TJSONNode;
   Id: TGfxId;
+  I: Integer;
 Begin
   Answer := TJSONNode.Create;
   Try
     Answer.AddObj(TJSONValue.Create('layer', aLayer.Name, True));
-    List := TJSONArray.Create;
-    If aDeleted Then Begin
-      Answer.AddObj(TJSONNodeObj.Create('deleted_point_ids', List));
-      For Id In aIds Do
-        List.AddObj(TJSONTerminal.Create(IntToStr(Id)));
-    End
-    Else Begin
-      Answer.AddObj(TJSONNodeObj.Create('points', List));
-      For Id In aIds Do
-        AddObjectResult(List, aLayer.RequirePoint(Id));
+    List := AddResultArray(Answer, 'points');
+    For Id In aIds Do AddPointResult(List, aLayer.RequirePoint(Id));
+    If aFirstCopiedId <> GfxNoId Then Begin
+      List := AddResultArray(Answer, 'segments');
+      For I := 0 To aLayer.SegmentCount - 1 Do
+        If aLayer.Segments[I].Id >= aFirstCopiedId Then AddObjectResult(List, aLayer.Segments[I]);
+      List := AddResultArray(Answer, 'areas');
+      For I := 0 To aLayer.AreaCount - 1 Do
+        If aLayer.Areas[I].Id >= aFirstCopiedId Then AddObjectResult(List, aLayer.Areas[I]);
     End;
     Result := Answer.ToString('', True);
   Finally
@@ -858,6 +929,7 @@ Var
   Point: TGfxPoint;
   i: Integer;
 Begin
+  CheckObjectFields(aArguments, 'arguments', ['layer', 'points']);
   Layer := TargetLayer(aDocument, aArguments);
   List := ArrayArgument(aArguments, 'points');
   Answer := TJSONNode.Create;
@@ -867,12 +939,13 @@ Begin
     Answer.AddObj(TJSONNodeObj.Create('points', Created));
     For i := 0 To List.ObjCount - 1 Do Begin
       Try
+        CheckObjectFields(List[i], 'point', ['x', 'y', 'name']);
         Point := Layer.AddPoint(PointPosition(List[i]), ArgumentText(List[i], 'name', 'a string'));
       Except
         On E: EGfxMcpError Do Raise EGfxMcpError.CreateFmt('points[%d]: %s', [i, E.Message]);
         On E: EGfxModelError Do Raise EGfxMcpError.CreateFmt('points[%d]: %s', [i, E.Message]);
       End;
-      AddObjectResult(Created, Point);
+      AddPointResult(Created, Point);
     End;
     Result := Answer.ToString('', True);
   Finally
@@ -891,13 +964,14 @@ Var
   HasX, HasY: Boolean;
   i: Integer;
 Begin
+  CheckObjectFields(aArguments, 'arguments', ['layer', 'points']);
   Layer := TargetLayer(aDocument, aArguments);
   List := ArrayArgument(aArguments, 'points');
   Ids := Nil;
   SetLength(Ids, List.ObjCount);
   For i := 0 To List.ObjCount - 1 Do Begin
     Item := List[i];
-    If Not (Item Is TJSONNode) Then ArgumentError(Format('points[%d]', [i]), 'an object');
+    CheckObjectFields(Item, Format('points[%d]', [i]), ['id', 'name', 'x', 'y']);
     Ids[i] := ObjectId(ScalarText(Item.FindPath('id'), 'id', 'a positive integer', False), 'id');
     CheckUniquePointId(Ids, i);
     Point := Layer.RequirePoint(Ids[i]);
@@ -918,14 +992,62 @@ Begin
 End;
 
 Function DeletePointsFrom(aDocument: TGfxDocument; Const aArguments: TJSONObj): String;
+Type
+  TPreviousShape = Record
+    Id: TGfxId;
+    HadGradient: Boolean;
+  End;
 Var
   Layer: TGfxLayer;
+  Answer: TJSONNode;
+  Segments, Areas, Points, Cleared: TJSONArray;
+  Previous: Array Of TPreviousShape;
   Ids: TGfxIdArray;
+  Id: TGfxId;
+  I, SegmentCount: Integer;
+
+  Procedure Remember(aIndex: Integer; aShape: TGfxFillObject);
+  Begin
+    Previous[aIndex].Id := aShape.Id;
+    Previous[aIndex].HadGradient := aShape.FillKind <> gfkSolid;
+  End;
+
+  Procedure AddEffects(Const aPrevious: TPreviousShape; aDeleted: TJSONArray);
+  Var
+    Current: TGfxObject;
+  Begin
+    Current := Layer.FindObject(aPrevious.Id);
+    If Current = Nil Then
+      aDeleted.AddObj(TJSONTerminal.Create(IntToStr(aPrevious.Id)))
+    Else If aPrevious.HadGradient And
+      (TGfxFillObject(Current).FillKind = gfkSolid) Then
+      Cleared.AddObj(TJSONTerminal.Create(IntToStr(aPrevious.Id)));
+  End;
+
 Begin
+  CheckObjectFields(aArguments, 'arguments', ['layer', 'point_ids']);
   Layer := TargetLayer(aDocument, aArguments);
   Ids := PointIds(aArguments, Layer);
+  SegmentCount := Layer.SegmentCount;
+  Previous := Nil;
+  SetLength(Previous, SegmentCount + Layer.AreaCount);
+  For I := 0 To SegmentCount - 1 Do Remember(I, Layer.Segments[I]);
+  For I := 0 To Layer.AreaCount - 1 Do Remember(SegmentCount + I, Layer.Areas[I]);
   Layer.DeleteSelection(Ids);
-  Result := PointsText(Layer, Ids, True);
+  Answer := TJSONNode.Create;
+  Try
+    Answer.AddObj(TJSONValue.Create('layer', Layer.Name, True));
+    Points := AddResultArray(Answer, 'deleted_point_ids');
+    For Id In Ids Do Points.AddObj(TJSONTerminal.Create(IntToStr(Id)));
+    Segments := AddResultArray(Answer, 'deleted_segment_ids');
+    Areas := AddResultArray(Answer, 'deleted_area_ids');
+    Cleared := AddResultArray(Answer, 'cleared_fill_gradient_ids');
+    For I := 0 To SegmentCount - 1 Do AddEffects(Previous[I], Segments);
+    For I := SegmentCount To High(Previous) Do AddEffects(Previous[I], Areas);
+    Result := Answer.ToString('', True);
+  Finally
+    Answer.Free;
+  End;
 End;
 
 Function CopyPointsIn(aDocument: TGfxDocument; Const aArguments: TJSONObj): String;
@@ -933,14 +1055,17 @@ Var
   Layer, Destination, ClipboardLayer: TGfxLayer;
   Value: TJSONObj;
   Ids, Copied: TGfxIdArray;
+  FirstCopiedId: TGfxId;
   ClipboardDocument: TGfxDocument;
 Begin
+  CheckObjectFields(aArguments, 'arguments', ['layer', 'point_ids', 'destination_layer']);
   Layer := TargetLayer(aDocument, aArguments);
   Ids := PointIds(aArguments, Layer);
   Destination := Layer;
   Value := aArguments.FindPath('destination_layer');
   If Value <> Nil Then
     Destination := LayerByName(aDocument, ScalarText(Value, 'destination_layer', 'a string', True));
+  FirstCopiedId := aDocument.NextId;
   If Destination <> Layer Then
     Copied := Layer.CopySelectionTo(Destination, Ids)
   Else Begin
@@ -953,7 +1078,7 @@ Begin
       ClipboardDocument.Free;
     End;
   End;
-  Result := PointsText(Destination, Copied);
+  Result := PointsText(Destination, Copied, FirstCopiedId);
 End;
 
 Function MirrorPointsIn(aDocument: TGfxDocument; Const aArguments: TJSONObj): String;
@@ -962,15 +1087,21 @@ Var
   Ids, Copied: TGfxIdArray;
   Center, AxisStart, AxisEnd: TJSONObj;
 Begin
+  CheckObjectFields(aArguments, 'arguments', ['layer', 'point_ids', 'center', 'axis_start', 'axis_end']);
   Layer := TargetLayer(aDocument, aArguments);
   Ids := PointIds(aArguments, Layer);
   Center := aArguments.FindPath('center');
   AxisStart := aArguments.FindPath('axis_start');
   AxisEnd := aArguments.FindPath('axis_end');
-  If (Center Is TJSONNode) And (AxisStart = Nil) And (AxisEnd = Nil) Then
-    Copied := Layer.ReflectPoints(Ids, PointPosition(Center))
-  Else If (Center = Nil) And (AxisStart Is TJSONNode) And (AxisEnd Is TJSONNode) Then
-    Copied := Layer.ReflectPoints(Ids, PointPosition(AxisStart), PointPosition(AxisEnd))
+  If (Center Is TJSONNode) And (AxisStart = Nil) And (AxisEnd = Nil) Then Begin
+    CheckObjectFields(Center, 'center', ['x', 'y']);
+    Copied := Layer.ReflectPoints(Ids, PointPosition(Center));
+  End
+  Else If (Center = Nil) And (AxisStart Is TJSONNode) And (AxisEnd Is TJSONNode) Then Begin
+    CheckObjectFields(AxisStart, 'axis_start', ['x', 'y']);
+    CheckObjectFields(AxisEnd, 'axis_end', ['x', 'y']);
+    Copied := Layer.ReflectPoints(Ids, PointPosition(AxisStart), PointPosition(AxisEnd));
+  End
   Else
     Raise EGfxMcpError.Create('Pass either a "center" position or both "axis_start" and "axis_end" positions.');
   Result := PointsText(Layer, Copied);
@@ -979,18 +1110,36 @@ End;
 { TGfxMcpTools }
 
 Procedure CheckObjectFields(Const aNode: TJSONObj; Const aName: String;
-  Const aFields: Array Of String);
+  Const aFields: Array Of String; aAllowEmpty: Boolean);
 Var
-  Field: String;
-  FieldCount: Integer;
+  Field, Allowed: String;
+  Item: TJSONObj;
+  I, J: Integer;
+  Known: Boolean;
 Begin
   If Not (aNode Is TJSONNode) Then ArgumentError(aName, 'an object');
-  FieldCount := 0;
-  For Field In aFields Do
-    If aNode.FindPath(Field) <> Nil Then Inc(FieldCount);
-  If TJSONNode(aNode).ObjCount <> FieldCount Then
-    Raise EGfxMcpError.CreateFmt('"%s" contains an unknown or repeated field.', [aName]);
-  If FieldCount = 0 Then ArgumentError(aName, 'a non-empty object');
+  If (TJSONNode(aNode).ObjCount = 0) And Not aAllowEmpty Then
+    ArgumentError(aName, 'a non-empty object');
+  For I := 0 To TJSONNode(aNode).ObjCount - 1 Do Begin
+    Item := TJSONNode(aNode).Obj[I];
+    If Item Is TJSONValue Then Field := TJSONValue(Item).Name
+    Else If Item Is TJSONNodeObj Then Field := TJSONNodeObj(Item).Name
+    Else ArgumentError(aName, 'an object with named fields');
+    Known := False;
+    For Allowed In aFields Do
+      If Field = Allowed Then Begin
+        Known := True;
+        Break;
+      End;
+    If Not Known Then
+      Raise EGfxMcpError.CreateFmt('Unknown field "%s" in "%s".', [Field, aName]);
+    For J := 0 To I - 1 Do Begin
+      Item := TJSONNode(aNode).Obj[J];
+      If ((Item Is TJSONValue) And (TJSONValue(Item).Name = Field)) Or
+        ((Item Is TJSONNodeObj) And (TJSONNodeObj(Item).Name = Field)) Then
+        Raise EGfxMcpError.CreateFmt('Repeated field "%s" in "%s".', [Field, aName]);
+    End;
+  End;
 End;
 
 Function IdArgument(Const aNode: TJSONObj; Const aName: String): TGfxId;
@@ -1116,6 +1265,59 @@ Begin
   aSegment.Wave := Wave;
 End;
 
+Procedure AddResultGradient(aNode: TJSONNode; Const aGradient: TGfxGradient);
+Var
+  List: TJSONArray;
+  Stop: TGfxGradientStop;
+  Item: TJSONNode;
+Begin
+  List := AddResultArray(aNode, 'gradient');
+  For Stop In aGradient Do Begin
+    Item := TJSONNode.Create;
+    List.AddObj(Item);
+    Item.AddObj(TJSONValue.Create('percent', IntToStr(Stop.Percent), False));
+    Item.AddObj(TJSONValue.Create('color', GfxHexColor(Stop.Color), True));
+  End;
+End;
+
+Procedure AddResultFlag(aNode: TJSONNode; Const aName: String; aValue: Boolean);
+Begin
+  aNode.AddObj(TJSONValue.Create(aName, LowerCase(BoolToStr(aValue, True)), False));
+End;
+
+Procedure AddSegmentResult(aList: TJSONArray; aSegment: TGfxSegment; aSize: Integer);
+Var
+  Item, Geometry, Stroke, Wave: TJSONNode;
+Begin
+  Item := AddObjectResult(aList, aSegment);
+  Geometry := TJSONNode.Create;
+  Item.AddObj(TJSONNodeObj.Create('geometry', Geometry));
+  Geometry.AddObj(TJSONValue.Create('kind', SegmentKeys[aSegment.Kind], True));
+  Geometry.AddObj(TJSONValue.Create('point_a', IntToStr(aSegment.PointAId), False));
+  Geometry.AddObj(TJSONValue.Create('point_b', IntToStr(aSegment.PointBId), False));
+  If aSegment.Kind In [gskArc, gskBezier] Then
+    Geometry.AddObj(TJSONValue.Create('control_point', IntToStr(aSegment.ControlPointId), False));
+  If aSegment.Kind = gskBezier Then
+    Geometry.AddObj(TJSONValue.Create('control_point_2', IntToStr(aSegment.ControlPoint2Id), False));
+  Stroke := TJSONNode.Create;
+  Item.AddObj(TJSONNodeObj.Create('stroke', Stroke));
+  AddResultNumber(Stroke, 'width_px', aSegment.Stroke.Width * aSize);
+  Stroke.AddObj(TJSONValue.Create('color', GfxHexColor(aSegment.Stroke.Color), True));
+  AddResultGradient(Stroke, aSegment.StrokeGradient);
+  AddResultNumber(Stroke, 'gradient_offset', aSegment.StrokeGradientOffset);
+  Wave := TJSONNode.Create;
+  Item.AddObj(TJSONNodeObj.Create('wave', Wave));
+  AddResultNumber(Wave, 'amplitude_px', aSegment.Wave.Amplitude * aSize);
+  Wave.AddObj(TJSONValue.Create('cycles', IntToStr(aSegment.Wave.Cycles), False));
+  AddResultNumber(Wave, 'phase', aSegment.Wave.Phase);
+  If aSegment.Kind <> gskCircle Then Begin
+    Stroke.AddObj(TJSONValue.Create('start_cap', CapKeys[aSegment.StartCap], True));
+    Stroke.AddObj(TJSONValue.Create('end_cap', CapKeys[aSegment.EndCap], True));
+    AddResultFlag(Wave, 'hard_start', aSegment.Wave.HardStart);
+    AddResultFlag(Wave, 'hard_end', aSegment.Wave.HardEnd);
+  End;
+End;
+
 Function EditSegments(aDocument: TGfxDocument; Const aArguments: TJSONObj; aAdd: Boolean): String;
 Var
   Layer: TGfxLayer;
@@ -1182,7 +1384,7 @@ Begin
       If Field <> Nil Then UpdateSegmentStroke(Segment, Field, aDocument.ImageSize);
       Field := Item.FindPath('wave');
       If Field <> Nil Then UpdateSegmentWave(Segment, Field, aDocument.ImageSize);
-      AddObjectResult(Results, Segment);
+      AddSegmentResult(Results, Segment, aDocument.ImageSize);
     End;
     Result := Answer.ToString('', True);
   Finally
@@ -1370,6 +1572,39 @@ End;
 Type
   TGfxAreaItemEdit = Function(aLayer: TGfxLayer; Const aItem: TJSONObj): TGfxObject;
 
+Procedure AddFillResult(aList: TJSONArray; aShape: TGfxFillObject; aSize: Integer);
+Const
+  FillKinds: Array[TGfxFillKind] Of String = ('solid', 'linear', 'radial', 'edge');
+Var
+  Item, Fill: TJSONNode;
+  Cutouts: TJSONArray;
+  Id: TGfxId;
+Begin
+  Item := AddObjectResult(aList, aShape);
+  If aShape Is TGfxArea Then Begin
+    Item.AddObj(TJSONValue.Create('object_type', 'area', True));
+    Cutouts := AddResultArray(Item, 'cutout_ids');
+    For Id In TGfxArea(aShape).CutoutIds Do Cutouts.AddObj(TJSONTerminal.Create(IntToStr(Id)));
+  End
+  Else
+    Item.AddObj(TJSONValue.Create('object_type', 'circle', True));
+  Fill := TJSONNode.Create;
+  Item.AddObj(TJSONNodeObj.Create('fill', Fill));
+  Fill.AddObj(TJSONValue.Create('kind', FillKinds[aShape.FillKind], True));
+  If aShape.FillKind = gfkSolid Then
+    Fill.AddObj(TJSONValue.Create('color', GfxHexColor(aShape.Fill.Color), True))
+  Else Begin
+    AddResultGradient(Fill, aShape.FillGradient);
+    AddResultNumber(Fill, 'gradient_offset', aShape.GradientOffset);
+    If aShape.FillKind = gfkEdge Then
+      AddResultNumber(Fill, 'edge_width_px', aShape.EdgeWidth * aSize)
+    Else Begin
+      Fill.AddObj(TJSONValue.Create('start_point', IntToStr(aShape.FillStartId), False));
+      Fill.AddObj(TJSONValue.Create('end_point', IntToStr(aShape.FillEndId), False));
+    End;
+  End;
+End;
+
 Function EditAreaItems(aDocument: TGfxDocument; Const aArguments: TJSONObj;
   Const aListName: String; aEdit: TGfxAreaItemEdit): String;
 Var
@@ -1377,6 +1612,7 @@ Var
   List, Results: TJSONArray;
   Answer: TJSONNode;
   I: Integer;
+  Objects: Array Of TGfxFillObject;
 Begin
   CheckObjectFields(aArguments, 'arguments', ['layer', aListName]);
   Layer := TargetLayer(aDocument, aArguments);
@@ -1386,8 +1622,12 @@ Begin
     Answer.AddObj(TJSONValue.Create('layer', Layer.Name, True));
     Results := TJSONArray.Create;
     Answer.AddObj(TJSONNodeObj.Create(aListName, Results));
-    For I := 0 To List.ObjCount - 1 Do
-      AddObjectResult(Results, aEdit(Layer, List[I]));
+    Objects := Nil;
+    SetLength(Objects, List.ObjCount);
+    For I := 0 To High(Objects) Do
+      Objects[I] := aEdit(Layer, List[I]) As TGfxFillObject;
+    For I := 0 To High(Objects) Do
+      AddFillResult(Results, Objects[I], aDocument.ImageSize);
     Result := Answer.ToString('', True);
   Finally
     Answer.Free;
@@ -1498,7 +1738,7 @@ Begin
     Finally
       Candidate.Free;
     End;
-    Result := TextResult(Answer);
+    Result := JSONResult(Answer);
   Except
     On E: Exception Do Result := ErrorResult(E.Message);
   End;
@@ -1538,7 +1778,7 @@ Begin
     End;
     Settings := DefaultFormatSettings;
     Settings.DecimalSeparator := '.';
-    Result := TextResult(Format('{"changed":%s,"scale_factor":%s}',
+    Result := JSONResult(Format('{"changed":%s,"scale_factor":%s}',
       [LowerCase(BoolToStr(Changed, True)), FloatToStr(Factor, Settings)]));
   Except
     On E: Exception Do Result := ErrorResult(E.Message);
@@ -1548,6 +1788,7 @@ End;
 Function TGfxMcpTools.GetDocument(Sender: TObject; Const aArguments: TJSONObj): TMCPToolCallbackResult;
 Begin
   Try
+    RequireNoArguments(aArguments, 'get_document');
     Result := TextResult(DocumentText(fHost.CurrentDocument));
   Except
     On E: Exception Do Result := ErrorResult(E.Message);
@@ -1655,7 +1896,7 @@ Begin
       Candidate.Free;
     End;
     If Changed Then fHost.ApplyAnimationEdit(Draft);
-    Result := TextResult(Format('{"changed":%s}', [LowerCase(BoolToStr(Changed, True))]));
+    Result := JSONResult(Format('{"changed":%s}', [LowerCase(BoolToStr(Changed, True))]));
   Except
     On E: Exception Do Result := ErrorResult(E.Message);
   End;
@@ -1713,7 +1954,7 @@ Begin
         Candidate.Free;
       End;
     End;
-    Result := TextResult(Format('{"imageSize":%d}', [Size]));
+    Result := JSONResult(Format('{"imageSize":%d}', [Size]));
   Except
     On E: Exception Do Result := ErrorResult(E.Message);
   End;
@@ -1722,10 +1963,13 @@ End;
 Function TGfxMcpTools.NewDocument(Sender: TObject; Const aArguments: TJSONObj): TMCPToolCallbackResult;
 Var
   Refusal: String;
+  DiscardChanges: Boolean;
 Begin
   Try
+    CheckObjectFields(aArguments, 'arguments', ['discard_unsaved_changes'], True);
+    DiscardChanges := FlagArgument(aArguments, 'discard_unsaved_changes');
     If Not fHost.BeginDocumentChange(Refusal) Then Exit(ErrorResult(Refusal));
-    If fHost.HasUnsavedChanges And (Not FlagArgument(aArguments, 'discard_unsaved_changes')) Then
+    If fHost.HasUnsavedChanges And Not DiscardChanges Then
       Exit(ErrorResult(Format(UnsavedChangesRefusal, ['new_document'])));
     fHost.NewDocument;
     Result := TextResult(DocumentText(fHost.CurrentDocument));
@@ -1834,7 +2078,7 @@ Begin
     If Not TryStrToInt(ScalarText(aArguments.FindPath('index'), 'index', Expected, False), ToIndex)
       Or (ToIndex < 0) Or (ToIndex >= Document.LayerCount) Then
       ArgumentError('index', Expected);
-    If FromIndex = ToIndex Then Exit(TextResult(LayerStateText(Document)));
+    If FromIndex = ToIndex Then Exit(JSONResult(LayerStateText(Document)));
     If Not fHost.BeginDocumentChange(Refusal) Then Exit(ErrorResult(Refusal));
     Candidate := Document.Clone;
     Try
@@ -1844,7 +2088,7 @@ Begin
     Finally
       Candidate.Free;
     End;
-    Result := TextResult(Answer);
+    Result := JSONResult(Answer);
   Except
     On E: Exception Do Result := ErrorResult(E.Message);
   End;
@@ -1856,11 +2100,12 @@ Var
   Document: TGfxDocument;
 Begin
   Try
+    CheckObjectFields(aArguments, 'arguments', ['layer']);
     If Not fHost.BeginDocumentChange(Refusal) Then Exit(ErrorResult(Refusal));
     Name := ScalarText(aArguments.FindPath('layer'), 'layer', 'a string', True);
     Document := fHost.CurrentDocument;
     fHost.SetActiveLayer(LayerIndexByName(Document, Name));
-    Result := TextResult(LayerStateText(Document));
+    Result := JSONResult(LayerStateText(Document));
   Except
     On E: Exception Do Result := ErrorResult(E.Message);
   End;
@@ -1942,6 +2187,7 @@ Begin
     info.Name := 'gfx_creator';
     info.Title := 'GFX Creator';
     info.Version := aVersion;
+    info.Instructions := ServerInstructions;
     Result := mcp.Listen(aPort, info, MCPInterface);
     If Not Result Then
       aError := Format('Could not start the MCP server on %s:%d. Check whether the port is already in use.',

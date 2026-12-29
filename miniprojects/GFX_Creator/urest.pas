@@ -30,6 +30,7 @@
 (*               0.06 - connected property for TRestClient                    *)
 (*               0.07 - Cleanup and add 202                                   *)
 (*               0.08 - Optional interface parameter for TRestServer.Listen   *)
+(*               0.09 - Decode chunked HTTP message bodies                    *)
 (*                                                                            *)
 (******************************************************************************)
 
@@ -82,7 +83,12 @@ Type
 
   THTTPReceivingState = (
     rsHeader,
-    rsBody
+    rsBody,
+    rsChunkSize,
+    rsChunkData,
+    rsChunkDataCR,
+    rsChunkDataLF,
+    rsChunkTrailers
     );
 
   { THTTPReceiver }
@@ -93,13 +99,18 @@ Type
     fHeader: TStringList;
     fBody: TStringList; // TODO: Das wäre als TMemoryStream wahrscheinlich Sinnvoller !
     fBodyByteCount: integer;
+    fChunkBytesRemaining: Integer;
     fBodyBuffer: String;
     fActualReceivedLine: String;
+    fHasFramingError: Boolean;
     Procedure Reset;
     Procedure EvaluateReceivedHeader;
+    Procedure ReceiveChunkLine(aData: Byte);
+    Procedure CompleteDocument;
   public
     UserData: Pointer;
     OnReceiveHTTPDocument: TOnReceiveHTTPDocument;
+    Property HasFramingError: Boolean read fHasFramingError;
 
     Constructor Create; virtual;
     Destructor Destroy; override;
@@ -118,6 +129,7 @@ Type
     OutBuffPos: Int64;
     UseCount: Integer;
     Detached: Boolean;
+    CloseAfterSend: Boolean;
   End;
 
   PUserData = ^TUserData;
@@ -389,6 +401,27 @@ End;
 
 { THTTPReceiver }
 
+Function TryParseBodySize(Const Value: String; Radix: Integer; Out Size: Integer): Boolean;
+Var
+  C: Char;
+  Digit: Integer;
+Begin
+  Size := 0;
+  If Value = '' Then Exit(False);
+  For C In Value Do Begin
+    Case C Of
+      '0'..'9': Digit := Ord(C) - Ord('0');
+      'a'..'f': Digit := Ord(C) - Ord('a') + 10;
+      'A'..'F': Digit := Ord(C) - Ord('A') + 10;
+    Else
+      Exit(False);
+    End;
+    If (Digit >= Radix) Or (Size > (MaxInt - Digit) Div Radix) Then Exit(False);
+    Size := Size * Radix + Digit;
+  End;
+  Result := True;
+End;
+
 Constructor THTTPReceiver.Create;
 Begin
   Inherited Create;
@@ -412,44 +445,115 @@ Begin
   fBody.Clear;
   fActualReceivedLine := '';
   fBodyByteCount := 0;
+  fChunkBytesRemaining := 0;
+  fBodyBuffer := '';
+  fHasFramingError := False;
 End;
 
 Procedure THTTPReceiver.EvaluateReceivedHeader;
 Var
-  i: Integer;
-  s: String;
+  I, Colon, ContentLength: Integer;
+  Name, Value: String;
+  HasContentLength, Chunked: Boolean;
 Begin
-  // Suchen nach dem Content-Length Eintrag, wenn Vorhanden, dann weiter, sonst Fertig.
-  fBodyByteCount := 0;
-  For i := 0 To fHeader.Count - 1 Do Begin
-    If pos('content-length', LowerCase(fHeader[i])) <> 0 Then Begin
-      s := copy(fHeader[i], pos(':', fHeader[i]) + 1, length(fHeader[i]));
-      fBodyByteCount := strtointdef(trim(s), 0);
-      break;
+  If fHeader.Count = 0 Then Begin
+    fHasFramingError := True;
+    Exit;
+  End;
+  ContentLength := 0;
+  HasContentLength := False;
+  Chunked := False;
+  fActualReceivedLine := '';
+  For I := 1 To fHeader.Count - 1 Do Begin
+    Colon := Pos(':', fHeader[I]);
+    If Colon = 0 Then Continue;
+    Name := Trim(Copy(fHeader[I], 1, Colon - 1));
+    Value := Trim(Copy(fHeader[I], Colon + 1, MaxInt));
+    If SameText(Name, 'Content-Length') Then Begin
+      If HasContentLength Or Not TryParseBodySize(Value, 10, ContentLength) Then Begin
+        fHasFramingError := True;
+        Exit;
+      End;
+      HasContentLength := True;
+    End
+    Else If SameText(Name, 'Transfer-Encoding') Then Begin
+      If Chunked Or Not SameText(Value, 'chunked') Then Begin
+        fHasFramingError := True;
+        Exit;
+      End;
+      Chunked := True;
     End;
   End;
-  If fBodyByteCount = 0 Then Begin
-    If assigned(OnReceiveHTTPDocument) Then Begin
-      OnReceiveHTTPDocument(self, fHeader, fBody);
-    End;
-    reset;
-  End
+  If Chunked And HasContentLength Then Begin
+    fHasFramingError := True;
+    Exit;
+  End;
+  If Chunked Then
+    fHTTPReceivingState := rsChunkSize
+  Else If ContentLength = 0 Then
+    CompleteDocument
   Else Begin
     fHTTPReceivingState := rsBody;
-    // Vor Allokieren des Empfangspuffers ;)
-    setlength(fBodyBuffer, fBodyByteCount);
-    fBodyByteCount := 1;
+    SetLength(fBodyBuffer, ContentLength);
   End;
+End;
+
+Procedure THTTPReceiver.CompleteDocument;
+Begin
+  If Assigned(OnReceiveHTTPDocument) Then Begin
+    fBody.Text := Copy(fBodyBuffer, 1, fBodyByteCount);
+    OnReceiveHTTPDocument(Self, fHeader, fBody);
+  End;
+  Reset;
+End;
+
+Procedure THTTPReceiver.ReceiveChunkLine(aData: Byte);
+Const
+  MaxChunkLineLength = 8192;
+Var
+  Extension, LineLength: Integer;
+Begin
+  fActualReceivedLine := fActualReceivedLine + Chr(aData);
+  LineLength := Length(fActualReceivedLine);
+  If LineLength > MaxChunkLineLength Then Begin
+    fHasFramingError := True;
+    Exit;
+  End;
+  If aData <> 10 Then Exit;
+  If (LineLength < 2) Or (fActualReceivedLine[LineLength - 1] <> #13) Then Begin
+    fHasFramingError := True;
+    Exit;
+  End;
+  SetLength(fActualReceivedLine, LineLength - 2);
+  If fHTTPReceivingState = rsChunkTrailers Then Begin
+    // Trailers are consumed, not merged into the original request headers.
+    If fActualReceivedLine = '' Then CompleteDocument
+    Else If Pos(':', fActualReceivedLine) <= 1 Then fHasFramingError := True;
+  End
+  Else Begin
+    Extension := Pos(';', fActualReceivedLine);
+    If Extension > 0 Then
+      fActualReceivedLine := TrimRight(Copy(fActualReceivedLine, 1, Extension - 1));
+    If Not TryParseBodySize(fActualReceivedLine, 16, fChunkBytesRemaining) Or
+      (fChunkBytesRemaining > MaxInt - fBodyByteCount) Then
+      fHasFramingError := True
+    Else If fChunkBytesRemaining = 0 Then
+      fHTTPReceivingState := rsChunkTrailers
+    Else
+      fHTTPReceivingState := rsChunkData;
+  End;
+  fActualReceivedLine := '';
 End;
 
 Procedure THTTPReceiver.ReceiveByte(aData: Byte);
 Begin
+  If fHasFramingError Then Exit;
   Case fHTTPReceivingState Of
     rsHeader: Begin
         fActualReceivedLine := fActualReceivedLine + chr(aData);
         If length(fActualReceivedLine) >= 2 Then Begin
           // Gemäß Spec ist der Header Vollständig empfangen, sobald eine "Leerzeile" empfangen wurde
-          If (trim(fActualReceivedLine) = '') Then Begin
+          If fActualReceivedLine = CRT Then Begin
             EvaluateReceivedHeader;
             exit;
           End;
@@ -462,15 +566,26 @@ Begin
         End;
       End;
     rsBody: Begin
-        fBodyBuffer[fBodyByteCount] := chr(aData);
-        inc(fBodyByteCount);
-        If fBodyByteCount > length(fBodyBuffer) Then Begin
-          If assigned(OnReceiveHTTPDocument) Then Begin
-            fBody.Text := fBodyBuffer;
-            OnReceiveHTTPDocument(self, fHeader, fBody);
-          End;
-          reset;
-        End;
+        Inc(fBodyByteCount);
+        fBodyBuffer[fBodyByteCount] := Chr(aData);
+        If fBodyByteCount = Length(fBodyBuffer) Then CompleteDocument;
+      End;
+    rsChunkSize, rsChunkTrailers: ReceiveChunkLine(aData);
+    rsChunkData: Begin
+        If fBodyByteCount = Length(fBodyBuffer) Then
+          SetLength(fBodyBuffer, Min(Int64(MaxInt), Max(Int64(1024), Int64(fBodyByteCount) * 2)));
+        Inc(fBodyByteCount);
+        fBodyBuffer[fBodyByteCount] := Chr(aData);
+        Dec(fChunkBytesRemaining);
+        If fChunkBytesRemaining = 0 Then fHTTPReceivingState := rsChunkDataCR;
+      End;
+    rsChunkDataCR: Begin
+        If aData = 13 Then fHTTPReceivingState := rsChunkDataLF
+        Else fHasFramingError := True;
+      End;
+    rsChunkDataLF: Begin
+        If aData = 10 Then fHTTPReceivingState := rsChunkSize
+        Else fHasFramingError := True;
       End;
   End;
 End;
@@ -547,6 +662,11 @@ Begin
       If send <= 0 Then Break;
       Inc(pu^.OutBuffPos, send);
     End;
+    If Not pu^.Detached And pu^.CloseAfterSend And
+      (pu^.OutBuffPos = pu^.OutBuffer.Size) Then Begin
+      UnRegisterSocket(aSocket);
+      aSocket.Disconnect(True);
+    End;
   Finally
     FinishSocketUse(pu);
   End;
@@ -566,12 +686,17 @@ Begin
   pu := aSocket.UserData;
   Inc(pu^.UseCount);
   Try
-    While Not pu^.Detached Do Begin
+    While Not pu^.Detached And Not pu^.CloseAfterSend Do Begin
       cnt := aSocket.Get(buffer[0], length(buffer));
       If (cnt <= 0) Or pu^.Detached Then Break;
       For i := 0 To cnt - 1 Do Begin
         pu^.HTTPReceiver.ReceiveByte(buffer[i]);
         If pu^.Detached Then Break;
+        If pu^.HTTPReceiver.HasFramingError Then Begin
+          pu^.CloseAfterSend := True;
+          SendResponce(HTTP_Bad_Request, '{"error":"Invalid HTTP message framing"}', aSocket);
+          Break;
+        End;
       End;
     End;
   Finally
@@ -653,6 +778,7 @@ Begin
   pu^.OutBuffPos := 0;
   pu^.UseCount := 0;
   pu^.Detached := False;
+  pu^.CloseAfterSend := False;
   aSocket.UserData := pu;
 End;
 
@@ -802,7 +928,10 @@ Var
   Pu: PUserData;
   Header, res: String;
 Begin
+  pu := aSocket.UserData;
+  If Not Assigned(pu) Then Exit;
   Header := 'HTTP/1.1 ' + CodetoHTTPString(HTTPCode) + CRT;
+  If pu^.CloseAfterSend Then Header := Header + 'Connection: close' + CRT;
   If aAllowedMethods <> '' Then Header := Header + 'Allow: ' + aAllowedMethods + CRT;
   If Not CheckHTTPCodeAndResultContent(HTTPCode, Body <> '') Then Begin
     Raise exception.create('Error, HTTPCode and body are not compatible, see "CheckHTTPCodeAndResultContent" for more details.');
@@ -830,8 +959,6 @@ Begin
       Header + CRT
       ;
   End;
-  pu := aSocket.UserData;
-  If Not Assigned(pu) Then Exit;
   pu^.OutBuffer.Clear;
   pu^.OutBuffer.Write(res[1], length(res));
   pu^.OutBuffPos := 0;
@@ -955,6 +1082,7 @@ End;
 
 Procedure TRestClient.OnConnect(aSocket: TLSocket);
 Begin
+  fHTTPReceiver.Reset;
   fStatus := sIdle;
   fConnected := true;
   If assigned(FOnConnect_Captured) Then FOnConnect_Captured(aSocket);
@@ -984,6 +1112,11 @@ Begin
   While cnt <> 0 Do Begin
     For i := 0 To cnt - 1 Do Begin
       fHTTPReceiver.ReceiveByte(buffer[i]);
+      If fHTTPReceiver.HasFramingError Then Begin
+        HandleMessage('Invalid HTTP response framing');
+        aSocket.Disconnect(True);
+        Exit;
+      End;
     End;
     cnt := aSocket.Get(buffer[0], length(buffer));
   End;

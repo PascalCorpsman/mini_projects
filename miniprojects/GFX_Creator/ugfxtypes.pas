@@ -97,6 +97,7 @@ Const
 Function GfxPosition(AX, AY: Double): TGfxPosition;
 Function GfxColor(AR, AG, AB, AA: Byte): TGfxColor;
 Function TryGfxHexColor(Const AText: String; Out AColor: TGfxColor): Boolean;
+Function GfxHexColor(Const AColor: TGfxColor): String;
 Function GfxSameColor(Const A, B: TGfxColor): Boolean;
 Procedure GfxValidateGradient(Const AStops: TGfxGradient);
 Function GfxSameGradient(Const A, B: TGfxGradient): Boolean;
@@ -132,6 +133,12 @@ Begin
   AColor := GfxColor(StrToInt('$' + Copy(AText, 2, 2)), StrToInt('$' + Copy(AText, 4, 2)),
     StrToInt('$' + Copy(AText, 6, 2)), StrToInt('$' + Copy(AText, 8, 2)));
   Result := True;
+End;
+
+Function GfxHexColor(Const AColor: TGfxColor): String;
+Begin
+  Result := '#' + IntToHex(AColor.R, 2) + IntToHex(AColor.G, 2) +
+    IntToHex(AColor.B, 2) + IntToHex(AColor.A, 2);
 End;
 
 Procedure GfxValidateGradient(Const AStops: TGfxGradient);

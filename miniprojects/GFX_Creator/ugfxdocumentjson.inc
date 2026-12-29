@@ -52,8 +52,7 @@ End;
 
 Procedure AddJSONColor(ANode: TJSONNode; Const AKey: String; Const AColor: TGfxColor);
 Begin
-  AddJSONValue(ANode, AKey, '#' + IntToHex(AColor.R, 2) + IntToHex(AColor.G, 2) +
-    IntToHex(AColor.B, 2) + IntToHex(AColor.A, 2), True);
+  AddJSONValue(ANode, AKey, GfxHexColor(AColor), True);
 End;
 
 Function AddJSONArray(ANode: TJSONNode; Const AKey: String): TJSONArray;

@@ -159,6 +159,7 @@ Type
     Name: String; // Eindeutige, maschinenlesbare Identifikation
     Title: String; // Menschenfreundliche Bezeichnung [Optional]
     Version: String;
+    Instructions: String; // Optional client guidance in initialize
   End;
 
   { TMCPServer }
@@ -286,6 +287,10 @@ Begin
     // Default
     Result.HTTPCode := HTTP_Bad_Request;
     Result.Content := Nil;
+    If Not Assigned(aContent) Then Begin
+      Result.Content := StrToJSON('{"error":"Missing JSON request body"}');
+      Exit;
+    End;
     // 1. Genereller Protocol Test
     jo := aContent.FindPath('jsonrpc');
     If (Not Assigned(jo)) Or (Not (jo Is TJSONValue)) Then Begin
@@ -363,6 +368,9 @@ Begin
     exit;
   End;
   jn := result.Content.FindPath('result.capabilities') As TJSONNode;
+  If fServerInfo.Instructions <> '' Then
+    (result.Content.FindPath('result') As TJSONNode).AddObj(
+      TJSONValue.Create('instructions', fServerInfo.Instructions, True));
   If fCapabilities.tools Then Begin
     jn2 := TJSONNode.Create;
     jo := TJSONNodeObj.Create('tools', jn2);
@@ -508,7 +516,7 @@ Function TMCPServer.HandleToolCall(Const aContent: TJSONObj): TPostResult;
 Var
   id: TJSONValue;
   res: TMCPToolCallbackResult;
-  name, arguments: TJSONObj;
+  name, arguments, EmptyArguments: TJSONObj;
   sname: String;
   i: Integer;
   jn2, jn: TJSONNode;
@@ -517,7 +525,7 @@ Begin
   id := CloneIDFromContent(aContent);
   name := aContent.FindPath('params.name');
   arguments := aContent.FindPath('params.arguments');
-  If (Not assigned(name)) Or (Not (name Is TJSONValue)) Or (Not assigned(arguments)) Then Begin
+  If Not (name Is TJSONValue) Or (Assigned(arguments) And Not (arguments Is TJSONNode)) Then Begin
     result.Content := CreateErrorResponce('PARSE_ERROR', JSONRPC_PARSE_ERROR, id);
     exit;
   End;
@@ -536,7 +544,16 @@ Begin
           exit;
         End;
       End;
-      res := fTools[i].Callback(self, Arguments);
+      EmptyArguments := Nil;
+      If Not Assigned(Arguments) Then Begin
+        EmptyArguments := TJSONNode.Create;
+        Arguments := EmptyArguments;
+      End;
+      Try
+        res := fTools[i].Callback(self, Arguments);
+      Finally
+        EmptyArguments.Free;
+      End;
       If assigned(res.Content) Then Begin
         jn := TJSONNode.Create;
         result.Content := jn;
