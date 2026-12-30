@@ -50,6 +50,8 @@ Implementation
 
 {$R *.lfm}
 
+Uses math;
+
 { TForm3 }
 
 Procedure TForm3.FormCreate(Sender: TObject);
@@ -62,12 +64,12 @@ End;
 
 Function TForm3.getDurationInMs: integer;
 Begin
-  result := strtointdef(edit1.text, 1000);
+  result := EnsureRange(strtointdef(edit1.text, 1000), 1, 600000);
 End;
 
 Function TForm3.getSampleRate: Integer;
 Begin
-  result := strtointdef(edit2.text, 44100);
+  result := EnsureRange(strtointdef(edit2.text, 44100), 1000, 192000);
 End;
 
 End.
