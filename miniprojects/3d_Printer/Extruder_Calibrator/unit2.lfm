@@ -2,10 +2,10 @@ object Form2: TForm2
   Left = 347
   Height = 154
   Top = 107
-  Width = 227
+  Width = 250
   Caption = 'Form2'
   ClientHeight = 154
-  ClientWidth = 227
+  ClientWidth = 250
   OnCreate = FormCreate
   Position = poScreenCenter
   LCLVersion = '2.3.0.0'
@@ -13,8 +13,8 @@ object Form2: TForm2
     Left = 8
     Height = 64
     Top = 8
-    Width = 211
-    Caption = 'Wait until printer finised extruding.'#10'    '#10'Enter the measured length in '#10'mm in the text field below'
+    Width = 234
+    Caption = 'Wait until printer finished extruding.'#10'    '#10'Enter the measured length in '#10'mm in the text field below'
     ParentColor = False
   end
   object Edit1: TEdit
@@ -26,10 +26,11 @@ object Form2: TForm2
     Text = 'Edit1'
   end
   object Button1: TButton
-    Left = 128
+    Left = 151
     Height = 25
     Top = 120
     Width = 75
+    Default = True
     Caption = 'OK'
     ModalResult = 1
     TabOrder = 1
@@ -39,6 +40,8 @@ object Form2: TForm2
     Height = 25
     Top = 120
     Width = 75
+    ModalResult = 2
+    Cancel = True
     Caption = 'Cancel'
     TabOrder = 2
   end
