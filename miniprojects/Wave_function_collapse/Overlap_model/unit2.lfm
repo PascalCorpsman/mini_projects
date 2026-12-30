@@ -3,7 +3,7 @@ object Form2: TForm2
   Height = 516
   Top = 140
   Width = 578
-  Caption = 'Form2'
+  Caption = 'Edit Preload'
   ClientHeight = 516
   ClientWidth = 578
   Position = poScreenCenter

@@ -109,7 +109,7 @@ Var
 Begin
   PaintBox1.Canvas.Draw(0, 0, img);
   For i := 0 To high(Grid) Do Begin
-    For j := 0 To high(Grid) Do Begin
+    For j := 0 To high(Grid[i]) Do Begin
       If Grid[i, j].forced Then Begin
         PaintBox1.Canvas.Brush.Color := Grid[i, j].Col;
         PaintBox1.Canvas.Pen.Color := clred;
@@ -148,20 +148,10 @@ Var
   b: TBitmap;
   c: TColor;
   i, j: Integer;
-  p: TPortableNetworkGraphic;
 Begin
   If OpenPictureDialog1.Execute Then Begin
-    b := TBitmap.Create;
-
-    Case lowercase(ExtractFileExt(OpenPictureDialog1.FileName)) Of
-      '.bmp': b.LoadFromFile(OpenPictureDialog1.FileName);
-      '.png': Begin
-          p := TPortableNetworkGraphic.Create;
-          p.LoadFromFile(OpenPictureDialog1.FileName);
-          b.Assign(p);
-          p.free;
-        End;
-    End;
+    b := LoadImageFile(OpenPictureDialog1.FileName);
+    If Not assigned(b) Then exit;
 
     form1.Edit2.Text := inttostr(b.Width);
     form1.Edit3.Text := inttostr(b.Height);

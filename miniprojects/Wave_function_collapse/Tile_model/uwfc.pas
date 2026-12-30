@@ -136,6 +136,9 @@ Begin
   // Außerhalb des Feldes
   If (i < 0) Or (i >= length(Grid)) Then exit;
   If (j < 0) Or (j >= length(Grid[i])) Then exit;
+  // The backtracking stack holds references to the same array, without a own copy the
+  // possibilities would not be restored by PopGrid
+  Grid[i, j].Possibilities := copy(Grid[i, j].Possibilities);
   c := 0;
   For x := 0 To length(Images) - 1 Do Begin
     If Not M[n, x] Then Grid[i, j].Possibilities[x] := false;
@@ -236,7 +239,7 @@ Begin
     k := -1;
     While k = -1 Do Begin // Sicherstellen, das wir dieses Eine Teil auch verwenden dürfen !
       k := random(length(Images));
-      If Images[k].Prop = 0 Then k := -1;
+      If Images[k].Prop <= 0 Then k := -1;
     End;
     setNum(i, j, k);
   End;
@@ -308,6 +311,15 @@ Var
   allowed_time: QWord;
   Triggered: Boolean;
 Begin
+  // Without any allowed image, there is nothing to place (InitGrid would search forever)
+  k := 0;
+  For i := 0 To high(Images) Do Begin
+    If Images[i].Prop > 0 Then inc(k);
+  End;
+  If k = 0 Then Begin
+    showmessage('Error, the propabillity of all images is 0.');
+    exit;
+  End;
   // 1. Connection Matrix Berechnen
   For i := 0 To 3 Do Begin
     setlength(Connections[i], length(Images), length(Images));

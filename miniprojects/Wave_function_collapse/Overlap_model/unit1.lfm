@@ -197,6 +197,7 @@ object Form1: TForm1
   object SaveDialog1: TSaveDialog
     DefaultExt = '.png'
     Filter = 'Portable Network Graphik|*.png|All|*.*'
+    Options = [ofOverwritePrompt, ofEnableSizing, ofViewDetail]
     Left = 560
     Top = 224
   end
