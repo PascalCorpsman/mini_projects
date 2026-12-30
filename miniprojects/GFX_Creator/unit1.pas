@@ -222,6 +222,7 @@ Type
       ADeleting: Boolean): Boolean;
     Procedure CreateDemo;
     Procedure MarkDocumentSaved(Const AFileName: String);
+    Procedure UpdateCaption(AChanged: Boolean);
     Function ConfirmDiscardChanges: Boolean;
     Procedure ReplaceDocument(Var ADocument: TGfxDocument; Const AFileName: String);
     Procedure LoadProject(Const AFileName: String);
@@ -1705,6 +1706,7 @@ Begin
   Snapshot := Nil;
   ClearSnapshots(FRedo);
   UpdateHistoryActions;
+  UpdateCaption(True);
 End;
 
 Function TForm1.RestoreSnapshot(Var Source, Dest: TDocumentSnapshots): Boolean;
@@ -1740,6 +1742,7 @@ Begin
   Layer := ActiveLayer;
   If Layer <> Nil Then FSelectedObject := Layer.FindObject(SelectedId);
   UpdateHistoryActions;
+  UpdateCaption(HasUnsavedChanges);
   UpdateLayerGrid(FDocument.ActiveLayerIndex);
   UpdateObjectInspector;
   RefreshDocumentPreview;
@@ -2906,9 +2909,18 @@ Procedure TForm1.MarkDocumentSaved(Const AFileName: String);
 Begin
   FSavedDocumentJSON := FDocument.ToJSON;
   FDocumentFileName := AFileName;
-  Caption := Defcaption;
+  UpdateCaption(False);
+End;
+
+Procedure TForm1.UpdateCaption(AChanged: Boolean);
+Var
+  Title: String;
+Begin
+  Title := Defcaption;
   If FDocumentFileName <> '' Then
-    Caption := ExtractFileName(FDocumentFileName) + ' - ' + Defcaption;
+    Title := ExtractFileName(FDocumentFileName) + ' - ' + Defcaption;
+  If AChanged Then Title := '*' + Title;
+  Caption := Title;
 End;
 
 Function TForm1.HasUnsavedChanges: Boolean;
@@ -3118,6 +3130,8 @@ Procedure TForm1.MenuItem8Click(Sender: TObject);
 Var
   FileName: String;
 Begin
+  If (Export_SaveDialog.FileName = '') And (FDocumentFileName <> '') Then
+    Export_SaveDialog.FileName := ChangeFileExt(FDocumentFileName, '.png');
   If Not Export_SaveDialog.Execute Then Exit;
   FileName := Export_SaveDialog.FileName;
   If ExtractFileExt(FileName) = '' Then Begin

@@ -38,6 +38,8 @@ object Form1: TForm1
     Height = 232
     Top = 48
     Width = 144
+    ShowHint = True
+    Hint = 'Click a layer to make it the active one (*), click the eye to show or hide it.'
     Anchors = [akTop, akRight]
     ColCount = 3
     Columns = <    
@@ -47,11 +49,11 @@ object Form1: TForm1
       end    
       item
         Title.Caption = 'Visible'
-        Width = 44
+        Width = 52
       end    
       item
         Title.Caption = 'Layer'
-        Width = 70
+        Width = 62
       end>
     FixedCols = 0
     Options = [goFixedVertLine, goFixedHorzLine, goVertLine, goHorzLine, goRangeSelect, goRowSelect, goSmoothScroll]
@@ -356,18 +358,22 @@ object Form1: TForm1
     object MenuItem1: TMenuItem
       Caption = 'File'
       object MenuItem4: TMenuItem
+        ShortCut = 16462
         Caption = 'New'
         OnClick = MenuItem4Click
       end
       object MenuItem7: TMenuItem
+        ShortCut = 16463
         Caption = 'Load'
         OnClick = MenuItem7Click
       end
       object MenuItem5: TMenuItem
+        ShortCut = 16467
         Caption = 'Save'
         OnClick = MenuItem5Click
       end
       object MenuItem6: TMenuItem
+        ShortCut = 24659
         Caption = 'Save as'
         OnClick = MenuItem6Click
       end
@@ -375,6 +381,7 @@ object Form1: TForm1
         Caption = '-'
       end
       object MenuItem8: TMenuItem
+        ShortCut = 16453
         Caption = 'Export'
         OnClick = MenuItem8Click
       end
