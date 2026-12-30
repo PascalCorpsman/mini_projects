@@ -20,4 +20,5 @@ Features:
 - Freely define the final order by clicking the cards
 
 Dependencies:
-- [Playingcards](https://github.com/PascalCorpsman/Examples/tree/master/graphics/Playingcards)
+- [Playingcards](https://github.com/PascalCorpsman/Examples/tree/master/graphics/Playingcards) (the needed files are included)
+- Linux only: `binutils-mingw-w64-x86-64`, see end of uplayingcard.pas
