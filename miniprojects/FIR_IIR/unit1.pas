@@ -27,6 +27,8 @@
 (*               0.03 - Genmathcalc supports unary -                          *)
 (*               0.04 - Add Logging of all Dialog paths in .cfg file          *)
 (*                      Some Settings are also logged                         *)
+(*               0.05 - Fix: d(n-1) used y(n-2), wrong c(n+..) if k <> l      *)
+(*                      Fix: raw files had additional / wrapped values        *)
 (*                                                                            *)
 (******************************************************************************)
 Unit Unit1;
@@ -260,7 +262,7 @@ Begin
           If index < 0 Then
             result := Samples[0].y
           Else
-            result := Samples[high(Samples)].y;
+            result := Samples[sample_cnt - 1].y; // Samples ist größer allokiert als benutzt
         End;
       1: Begin // Repeat
           While index < 0 Do
@@ -318,7 +320,7 @@ Begin
   s := s + get_Cn(index, fir.out_of_range, fir.out_of_range_value) * fir.C[fir.k];
   // Die Zukünftigen
   For i := 0 To fir.L - 1 Do Begin
-    s := s + get_Cn(index + i - fir.l + fir.K + 1, fir.out_of_range, fir.out_of_range_value) * fir.C[i + fir.K + 1];
+    s := s + get_Cn(index + i + 1, fir.out_of_range, fir.out_of_range_value) * fir.C[i + fir.K + 1];
   End;
   // Einrechnen der Gesamt Skallierung
   s := s * fir.cs;
@@ -334,7 +336,7 @@ Begin
   s := 0;
   // die Vergangenen
   For i := 0 To iir.M - 1 Do Begin
-    s := s + get_dn(index + i - iir.m - 1, iir.out_of_range, iir.out_of_range_value) * iir.D[i];
+    s := s + get_dn(index + i - iir.m, iir.out_of_range, iir.out_of_range_value) * iir.D[i];
   End;
   // Einrechnen der Gesamt Skallierung
   s := s * iir.ds;
@@ -347,6 +349,7 @@ Var
   i: integer;
   iir_, fir_: TDatatype;
 Begin
+  setlength(results, 0); // Die Ergebnisse vom letzten mal dürfen nicht mit eingerechnet werden (Clamp)
   setlength(results, sample_cnt);
   For i := 0 To sample_cnt - 1 Do Begin
     results[i].x := samples[i].x;
@@ -535,8 +538,8 @@ Begin
         fir_data_B := fir_data_B + GetBValue(a_color) * fir.C[fir.k];
         // Die Zukünftigen
         For k := 0 To fir.L - 1 Do Begin
-          //  s := s + get_Cn(index + i - fir.l + fir.K + 1, fir.out_of_range, fir.out_of_range_value) * fir.C[i + fir.K + 1];
-          a_Color := get_pixel_X(i + k - fir.l + fir.k + 1, j, fir.out_of_range, fir.out_of_range_value);
+          //  s := s + get_Cn(index + i + 1, fir.out_of_range, fir.out_of_range_value) * fir.C[i + fir.K + 1];
+          a_Color := get_pixel_X(i + k + 1, j, fir.out_of_range, fir.out_of_range_value);
           fir_data_R := fir_data_R + GetRValue(a_color) * fir.C[k + fir.K + 1];
           fir_data_G := fir_data_G + GetGValue(a_color) * fir.C[k + fir.K + 1];
           fir_data_B := fir_data_B + GetBValue(a_color) * fir.C[k + fir.K + 1];
@@ -552,8 +555,8 @@ Begin
         iir_data_B := 0;
         // die Vergangenen
         For k := 0 To iir.M - 1 Do Begin
-          //  s := s + get_dn(index + i - iir.m - 1, iir.out_of_range, iir.out_of_range_value) * iir.D[i];
-          a_Color := get_pixel_Y(i + k - iir.m - 1, j, iir.out_of_range, iir.out_of_range_value);
+          //  s := s + get_dn(index + i - iir.m, iir.out_of_range, iir.out_of_range_value) * iir.D[i];
+          a_Color := get_pixel_Y(i + k - iir.m, j, iir.out_of_range, iir.out_of_range_value);
           iir_data_R := iir_data_R + GetRValue(a_color) * iir.D[k];
           iir_data_G := iir_data_G + GetGValue(a_color) * iir.D[k];
           iir_data_B := iir_data_B + GetBValue(a_color) * iir.D[k];
@@ -600,8 +603,8 @@ Begin
         fir_data_B := fir_data_B + GetBValue(a_color) * fir.C[fir.k];
         // Die Zukünftigen
         For k := 0 To fir.L - 1 Do Begin
-          //  s := s + get_Cn(index + i - fir.l + fir.K + 1, fir.out_of_range, fir.out_of_range_value) * fir.C[i + fir.K + 1];
-          a_Color := get_pixel_X(i, j + k - fir.l + fir.k + 1, fir.out_of_range, fir.out_of_range_value);
+          //  s := s + get_Cn(index + i + 1, fir.out_of_range, fir.out_of_range_value) * fir.C[i + fir.K + 1];
+          a_Color := get_pixel_X(i, j + k + 1, fir.out_of_range, fir.out_of_range_value);
           fir_data_R := fir_data_R + GetRValue(a_color) * fir.C[k + fir.K + 1];
           fir_data_G := fir_data_G + GetGValue(a_color) * fir.C[k + fir.K + 1];
           fir_data_B := fir_data_B + GetBValue(a_color) * fir.C[k + fir.K + 1];
@@ -617,8 +620,8 @@ Begin
         iir_data_B := 0;
         // die Vergangenen
         For k := 0 To iir.M - 1 Do Begin
-          //  s := s + get_dn(index + i - iir.m - 1, iir.out_of_range, iir.out_of_range_value) * iir.D[i];
-          a_Color := get_pixel_Y(i, j + k - iir.m - 1, iir.out_of_range, iir.out_of_range_value);
+          //  s := s + get_dn(index + i - iir.m, iir.out_of_range, iir.out_of_range_value) * iir.D[i];
+          a_Color := get_pixel_Y(i, j + k - iir.m, iir.out_of_range, iir.out_of_range_value);
           iir_data_R := iir_data_R + GetRValue(a_color) * iir.D[k];
           iir_data_G := iir_data_G + GetGValue(a_color) * iir.D[k];
           iir_data_B := iir_data_B + GetBValue(a_color) * iir.D[k];
@@ -665,8 +668,8 @@ Begin
         fir_data_B := fir_data_B + GetBValue(a_color) * fir.C[fir.k];
         // Die Zukünftigen
         For k := 0 To fir.L - 1 Do Begin
-          //  s := s + get_Cn(index + i - fir.l + fir.K + 1, fir.out_of_range, fir.out_of_range_value) * fir.C[i + fir.K + 1];
-          a_Color := get_pixel_X(i + k - fir.l + fir.k + 1, j, fir.out_of_range, fir.out_of_range_value);
+          //  s := s + get_Cn(index + i + 1, fir.out_of_range, fir.out_of_range_value) * fir.C[i + fir.K + 1];
+          a_Color := get_pixel_X(i + k + 1, j, fir.out_of_range, fir.out_of_range_value);
           fir_data_R := fir_data_R + GetRValue(a_color) * fir.C[k + fir.K + 1];
           fir_data_G := fir_data_G + GetGValue(a_color) * fir.C[k + fir.K + 1];
           fir_data_B := fir_data_B + GetBValue(a_color) * fir.C[k + fir.K + 1];
@@ -682,8 +685,8 @@ Begin
         iir_data_B := 0;
         // die Vergangenen
         For k := 0 To iir.M - 1 Do Begin
-          //  s := s + get_dn(index + i - iir.m - 1, iir.out_of_range, iir.out_of_range_value) * iir.D[i];
-          a_Color := get_pixel_Y(i + k - iir.m - 1, j, iir.out_of_range, iir.out_of_range_value);
+          //  s := s + get_dn(index + i - iir.m, iir.out_of_range, iir.out_of_range_value) * iir.D[i];
+          a_Color := get_pixel_Y(i + k - iir.m, j, iir.out_of_range, iir.out_of_range_value);
           iir_data_R := iir_data_R + GetRValue(a_color) * iir.D[k];
           iir_data_G := iir_data_G + GetGValue(a_color) * iir.D[k];
           iir_data_B := iir_data_B + GetBValue(a_color) * iir.D[k];
@@ -712,8 +715,8 @@ Begin
         fir_data_B2 := fir_data_B2 + GetBValue(a_color) * fir.C[fir.k];
         // Die Zukünftigen
         For k := 0 To fir.L - 1 Do Begin
-          //  s := s + get_Cn(index + i - fir.l + fir.K + 1, fir.out_of_range, fir.out_of_range_value) * fir.C[i + fir.K + 1];
-          a_Color := get_pixel_X(i, j + k - fir.l + fir.k + 1, fir.out_of_range, fir.out_of_range_value);
+          //  s := s + get_Cn(index + i + 1, fir.out_of_range, fir.out_of_range_value) * fir.C[i + fir.K + 1];
+          a_Color := get_pixel_X(i, j + k + 1, fir.out_of_range, fir.out_of_range_value);
           fir_data_R2 := fir_data_R2 + GetRValue(a_color) * fir.C[k + fir.K + 1];
           fir_data_G2 := fir_data_G2 + GetGValue(a_color) * fir.C[k + fir.K + 1];
           fir_data_B2 := fir_data_B2 + GetBValue(a_color) * fir.C[k + fir.K + 1];
@@ -729,8 +732,8 @@ Begin
         iir_data_B2 := 0;
         // die Vergangenen
         For k := 0 To iir.M - 1 Do Begin
-          //  s := s + get_dn(index + i - iir.m - 1, iir.out_of_range, iir.out_of_range_value) * iir.D[i];
-          a_Color := get_pixel_Y(i, j + k - iir.m - 1, iir.out_of_range, iir.out_of_range_value);
+          //  s := s + get_dn(index + i - iir.m, iir.out_of_range, iir.out_of_range_value) * iir.D[i];
+          a_Color := get_pixel_Y(i, j + k - iir.m, iir.out_of_range, iir.out_of_range_value);
           iir_data_R2 := iir_data_R2 + GetRValue(a_color) * iir.D[k];
           iir_data_G2 := iir_data_G2 + GetGValue(a_color) * iir.D[k];
           iir_data_B2 := iir_data_B2 + GetBValue(a_color) * iir.D[k];
@@ -744,6 +747,9 @@ Begin
         fir_data_R := (fir_data_R + fir_data_R2) / 2;
         fir_data_G := (fir_data_G + fir_data_G2) / 2;
         fir_data_B := (fir_data_B + fir_data_B2) / 2;
+        iir_data_R := (iir_data_R + iir_data_R2) / 2;
+        iir_data_G := (iir_data_G + iir_data_G2) / 2;
+        iir_data_B := (iir_data_B + iir_data_B2) / 2;
 
         // Ausgabe -------------------------------------------------------------
         r := min(255, max(0, round(abs(fir_data_R + iir_data_R))));
@@ -807,8 +813,8 @@ Begin
         // Jeden Pixel Falten mit dem 2D-Filter
         For l := 0 To high(iir_2d) Do Begin
           For k := 0 To high(iir_2d) Do Begin
-            //  s := s + get_dn(index + i - iir.m - 1, iir.out_of_range, iir.out_of_range_value) * iir.D[i];
-            a_Color := get_pixel_Y(i + k - iir.m - 1, j + l - iir.m - 1, iir.out_of_range, iir.out_of_range_value);
+            //  s := s + get_dn(index + i - iir.m, iir.out_of_range, iir.out_of_range_value) * iir.D[i];
+            a_Color := get_pixel_Y(i + k - iir.m, j + l - iir.m, iir.out_of_range, iir.out_of_range_value);
             iir_data_r := iir_data_r + GetRValue(a_color) * iir_2d[k, l];
             iir_data_G := iir_data_G + GetGValue(a_color) * iir_2d[k, l];
             iir_data_B := iir_data_B + GetBValue(a_color) * iir_2d[k, l];
@@ -882,7 +888,7 @@ Begin
   button11.caption := 'enhance' + LineEnding + '  color';
   button12.caption := 'mark' + LineEnding + 'color';
 {$ENDIF}
-  Caption := 'FIR / IIR Sandbox ver. 0.04 by Corpsman, support : www.Corpsman.de';
+  Caption := 'FIR / IIR Sandbox ver. 0.05 by Corpsman, support : www.Corpsman.de';
   Tform(self).Constraints.Maxwidth := Tform(self).width;
   Tform(self).Constraints.Minwidth := Tform(self).width;
   defFormat := DefaultFormatSettings;
@@ -1128,7 +1134,7 @@ Begin
     Case RadioGroup3.ItemIndex Of
       0: Begin // Unsigned 8 Bit
           blocksize := sizeof(type_0);
-          For i := 0 To (f.Size Div blocksize) Do Begin
+          For i := 0 To (f.Size Div blocksize) - 1 Do Begin
             f.Read(type_0, sizeof(type_0));
             SaveSample(x, type_0);
             x := x + DeltaVal;
@@ -1136,7 +1142,7 @@ Begin
         End;
       1: Begin // Signed 8 Bit
           blocksize := sizeof(type_1);
-          For i := 0 To (f.Size Div blocksize) Do Begin
+          For i := 0 To (f.Size Div blocksize) - 1 Do Begin
             f.Read(type_1, sizeof(type_1));
             SaveSample(x, type_1);
             x := x + DeltaVal;
@@ -1144,7 +1150,7 @@ Begin
         End;
       2: Begin // Unsigned 16 Bit
           blocksize := sizeof(type_2);
-          For i := 0 To (f.Size Div blocksize) Do Begin
+          For i := 0 To (f.Size Div blocksize) - 1 Do Begin
             f.Read(type_2, sizeof(type_2));
             SaveSample(x, type_2);
             x := x + DeltaVal;
@@ -1152,7 +1158,7 @@ Begin
         End;
       3: Begin // Signed 16 Bit
           blocksize := sizeof(type_3);
-          For i := 0 To (f.Size Div blocksize) Do Begin
+          For i := 0 To (f.Size Div blocksize) - 1 Do Begin
             f.Read(type_3, sizeof(type_3));
             SaveSample(x, type_3);
             x := x + DeltaVal;
@@ -1160,7 +1166,7 @@ Begin
         End;
       4: Begin // Unsigned 32 Bit
           blocksize := sizeof(type_4);
-          For i := 0 To (f.Size Div blocksize) Do Begin
+          For i := 0 To (f.Size Div blocksize) - 1 Do Begin
             f.Read(type_4, sizeof(type_4));
             SaveSample(x, type_4);
             x := x + DeltaVal;
@@ -1168,7 +1174,7 @@ Begin
         End;
       5: Begin // Signed 32 Bit
           blocksize := sizeof(type_5);
-          For i := 0 To (f.Size Div blocksize) Do Begin
+          For i := 0 To (f.Size Div blocksize) - 1 Do Begin
             f.Read(type_5, sizeof(type_5));
             SaveSample(x, type_5);
             x := x + DeltaVal;
@@ -1176,7 +1182,7 @@ Begin
         End;
       6: Begin // Single
           blocksize := sizeof(type_6);
-          For i := 0 To (f.Size Div blocksize) Do Begin
+          For i := 0 To (f.Size Div blocksize) - 1 Do Begin
             f.Read(type_6, sizeof(type_6));
             SaveSample(x, type_6);
             x := x + DeltaVal;
@@ -1206,6 +1212,10 @@ Begin
                 jpg.LoadFromFile(utf8tosys(edit22.text));
                 Daten_D2.Assign(jpg);
                 jpg.free;
+              End
+              Else Begin
+                showmessage('Error, only .bmp, .png and .jpg images are supported.');
+                exit;
               End;
             End;
           End;
@@ -1260,12 +1270,15 @@ Begin
     End;
   End;
   // Alle "Daten" sind Gesammelt, nun wird verarbeitet!!
+  // Falls k, l oder m geändert wurden ohne "set" zu drücken, passen sonst die Tabellen nicht
+  Button17Click(Nil);
+  Button18Click(Nil);
   // Auslesen aller Filterdaten
   fir.K := strtoint(edit12.text);
   fir.L := strtoint(edit13.text);
   setlength(fir.C, fir.K + fir.L + 1);
   For i := 1 To StringGrid1.RowCount - 1 Do Begin
-    fir.C[i - 1] := strtofloat(StringGrid1.Cells[1, i], defFormat);
+    fir.C[i - 1] := StrToFloatDef(StringGrid1.Cells[1, i], 0, defFormat);
   End;
   fir.out_of_range := RadioGroup1.ItemIndex;
   fir.out_of_range_value := strtofloat(edit16.text, defFormat);
@@ -1273,7 +1286,7 @@ Begin
   iir.M := strtoint(edit17.text);
   setlength(iir.D, iir.m);
   For i := 1 To StringGrid2.RowCount - 1 Do Begin
-    iir.D[i - 1] := strtofloat(StringGrid2.Cells[1, i], defFormat);
+    iir.D[i - 1] := StrToFloatDef(StringGrid2.Cells[1, i], 0, defFormat);
   End;
   iir.out_of_range := RadioGroup2.ItemIndex;
   iir.out_of_range_value := strtofloat(edit18.text, defFormat);
@@ -1337,6 +1350,10 @@ Begin
       showmessage('Error, 1D data could not saved as 2D Image.' + LineEnding + 'Use right mouse button and "save image" in the show output window.');
       exit;
     End;
+    If Need_2d_Output And (pos(lowercase(ExtractFileExt(res_f_name)) + ';', '.bmp;.png;.jpg;') = 0) Then Begin
+      showmessage('Error, only .bmp, .png and .jpg images are supported.');
+      exit;
+    End;
     Try
       f := TFileStream.Create(utf8tosys(res_f_name), fmcreate Or fmopenwrite);
     Except
@@ -1347,8 +1364,8 @@ Begin
       0: Begin // Unsigned 8 Bit
           If assigned(results) And (sample_cnt > 0) Then Begin
             blocksize := sizeof(type_0);
-            For i := 0 To sample_cnt Do Begin
-              type_0 := round(results[i].y);
+            For i := 0 To sample_cnt - 1 Do Begin
+              type_0 := round(EnsureRange(results[i].y, 0, 255));
               f.write(type_0, sizeof(type_0));
             End;
           End;
@@ -1356,8 +1373,8 @@ Begin
       1: Begin // Signed 8 Bit
           If assigned(results) And (sample_cnt > 0) Then Begin
             blocksize := sizeof(type_1);
-            For i := 0 To sample_cnt Do Begin
-              type_1 := round(results[i].y);
+            For i := 0 To sample_cnt - 1 Do Begin
+              type_1 := round(EnsureRange(results[i].y, -128, 127));
               f.write(type_1, sizeof(type_1));
             End;
           End;
@@ -1365,8 +1382,8 @@ Begin
       2: Begin // Unsigned 16 Bit
           If assigned(results) And (sample_cnt > 0) Then Begin
             blocksize := sizeof(type_2);
-            For i := 0 To sample_cnt Do Begin
-              type_2 := round(results[i].y);
+            For i := 0 To sample_cnt - 1 Do Begin
+              type_2 := round(EnsureRange(results[i].y, 0, 65535));
               f.write(type_2, sizeof(type_2));
             End;
           End;
@@ -1374,8 +1391,8 @@ Begin
       3: Begin // Signed 16 Bit
           If assigned(results) And (sample_cnt > 0) Then Begin
             blocksize := sizeof(type_3);
-            For i := 0 To sample_cnt Do Begin
-              type_3 := round(results[i].y);
+            For i := 0 To sample_cnt - 1 Do Begin
+              type_3 := round(EnsureRange(results[i].y, -32768, 32767));
               f.write(type_3, sizeof(type_3));
             End;
           End;
@@ -1383,8 +1400,8 @@ Begin
       4: Begin // Unsigned 32 Bit
           If assigned(results) And (sample_cnt > 0) Then Begin
             blocksize := sizeof(type_4);
-            For i := 0 To sample_cnt Do Begin
-              type_4 := round(results[i].y);
+            For i := 0 To sample_cnt - 1 Do Begin
+              type_4 := round(EnsureRange(results[i].y, 0, 4294967295));
               f.write(type_4, sizeof(type_4));
             End;
           End;
@@ -1392,8 +1409,8 @@ Begin
       5: Begin // Signed 32 Bit
           If assigned(results) And (sample_cnt > 0) Then Begin
             blocksize := sizeof(type_5);
-            For i := 0 To sample_cnt Do Begin
-              type_5 := round(results[i].y);
+            For i := 0 To sample_cnt - 1 Do Begin
+              type_5 := round(EnsureRange(results[i].y, low(integer), high(integer)));
               f.write(type_5, sizeof(type_5));
             End;
           End;
@@ -1401,7 +1418,7 @@ Begin
       6: Begin // Single
           If assigned(results) And (sample_cnt > 0) Then Begin
             blocksize := sizeof(type_6);
-            For i := 0 To sample_cnt Do Begin
+            For i := 0 To sample_cnt - 1 Do Begin
               type_6 := results[i].y;
               f.write(type_6, sizeof(type_6));
             End;
@@ -1617,8 +1634,8 @@ Procedure TForm1.Edit3KeyPress(Sender: TObject; Var Key: char);
 Begin
   If key = ',' Then key := '.';
   If key = #13 Then Begin
-    If (Sender = Edit12) Or (Sender = Edit12) Then Button17.OnClick(Nil);
-    If (sender = Edit16) Then Button16.OnClick(Nil);
+    If (Sender = Edit12) Or (Sender = Edit13) Then Button17.OnClick(Nil);
+    If (sender = Edit15) Then Button16.OnClick(Nil);
     If (sender = Edit17) Then Button18.OnClick(Nil);
     If (sender = Edit20) Then Button19.OnClick(Nil);
   End;

@@ -118,7 +118,8 @@ Begin
     exit;
   End
   Else Begin
-    result := round((((v - vmin) * (rmax - rmin)) / (vmax - vmin)) + rmin);
+    // Begrenzen, sonst knallts beim Runden wenn das Signal "explodiert" (z.B. instabile IIR-Filter)
+    result := round(EnsureRange((((v - vmin) * (rmax - rmin)) / (vmax - vmin)) + rmin, -10000, 10000));
   End;
 End;
 
