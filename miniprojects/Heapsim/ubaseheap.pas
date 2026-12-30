@@ -53,9 +53,9 @@ Type
 
   TBaseHeap = Class
   private
-    fTotalBytesAllocated: int64; // Gesamt Anzahl an Allokierten Bytes
     fTotalBytesFreed: int64; // Gesamt Anzahl an Freigegebenen Bytes
   protected
+    fTotalBytesAllocated: int64; // Gesamt Anzahl an Allokierten Bytes
     FData: Array Of Byte; // Der Allokierte Heap
     fFreeListReorganisations: int64; // Anzahl der Speicher Neuorganisationen Brauchen nur Nachfahren von TFreeListHeap, so kann die Simulationssoftware sich einige Fallunterscheidungen sparen.
     (*

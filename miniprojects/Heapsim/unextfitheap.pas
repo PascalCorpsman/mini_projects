@@ -65,8 +65,9 @@ Begin
   If size < 8 Then size := 8; // Die Freispeicherliste erzwingt eine Mindestgröße von 8 Byte
   Result := Inherited GetMem(size);
   // 1. Regulär suchen nach einem Groß genugen Block
+  If FLastAnker = ptr_Nil Then FLastAnker := FListFirst; // War der Heap zuletzt komplett belegt, gibt es keinen Anker mehr
   p1 := FLastAnker;
-  Repeat
+  While p1 <> ptr_Nil Do Begin
     If Get_Len(p1) >= size Then Begin
       FLastAnker := Get_next(p1);
       result := AllocateBlock(p1, size);
@@ -75,12 +76,15 @@ Begin
     End;
     p1 := Get_Next(p1);
     If p1 = ptr_Nil Then p1 := FListFirst; // Damit wirds zur ner Ringliste ;)
-  Until p1 = FLastAnker;
+    If p1 = FLastAnker Then break;
+  End;
   // 2. Kein Groß genuger Block mehr vorhanden, durch ResortFreeList schaun ob nicht doch noch was geht.
   Repeat
     i := ResortFreeList();
+    FLastAnker := FListFirst; // Der Block auf den FLastAnker zeigt, kann gerade mit einem anderen verschmolzen worden sein
     If i >= size Then Begin
       // Das ist zwar ein Rekursiver Aufruf, aber einer der Gewiss Terminiert, weil wir nun wissen, dass es einen Block gibt, der Size aufnehmen kann.
+      fTotalBytesAllocated := fTotalBytesAllocated - size; // Der Rekursive Aufruf zählt Size nochmal
       result := GetMem(size);
       exit;
     End;

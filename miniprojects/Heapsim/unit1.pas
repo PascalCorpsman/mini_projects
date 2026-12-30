@@ -1,7 +1,7 @@
 (******************************************************************************)
 (* HeapSim                                                         04.09.2015 *)
 (*                                                                            *)
-(* Version     : 0.03                                                         *)
+(* Version     : 0.04                                                         *)
 (*                                                                            *)
 (* Author      : Uwe Schächterle (Corpsman)                                   *)
 (*                                                                            *)
@@ -29,6 +29,12 @@
 (*               0.02 - Verbesserungen in TBitVectorHeap                      *)
 (*               0.03 - Fix Div by 0 errors on very short simulations         *)
 (*                      ADD: commalist min/maxlivetime for commalist          *)
+(*               0.04 - Fix: endless loop in next fit heap                    *)
+(*                      Fix: FPC heap always aborted on the first freemem     *)
+(*                      Fix: max livetime of alternating allocations was      *)
+(*                           ignored                                          *)
+(*                      Fix: program was locked after invalid settings and on *)
+(*                           closing during a simulation                      *)
 (*                                                                            *)
 (******************************************************************************)
 (*
@@ -230,6 +236,8 @@ Type
     Procedure MenuItem1Click(Sender: TObject);
   private
     { private declarations }
+    fCloseAfterSimulation: Boolean; // True, wenn das Fenster während der Simulation geschlossen werden sollte
+    Procedure RunSimulation;
   public
     { public declarations }
     Procedure ExportChartAsCSV(Const Chart: TChart);
@@ -266,7 +274,7 @@ Procedure TForm1.Button1Click(Sender: TObject);
 Begin
   HeapSize := StrToInt64Def(edit1.text, -1) * _1MB;
   //  HeapSize := 128; // debug
-  If (HeapSize <= 0) Or (HeapSize > 2 Shl 31) Then Begin
+  If (HeapSize <= 0) Or (HeapSize > High(Integer)) Then Begin // Die Heaps rechnen intern mit integer Adressen
     ShowMessage('Error invalid heap size : ' + Edit1.Text);
     exit;
   End;
@@ -391,7 +399,7 @@ Begin
     Edit1.text := ini.ReadString('Heap Properties', 'Size', Edit1.text);
     edit2.text := ini.ReadString('Stress scenarios', 'Repeat', edit2.text);
     edit10.text := ini.ReadString('Stress scenarios', 'Seed', edit10.text);
-    i := ini.Readinteger('Stress scenarios', 'Methode', 0);
+    i := EnsureRange(ini.Readinteger('Stress scenarios', 'Methode', 0), 0, 2);
     (FindComponent('RadioButton' + inttostr(i + 1)) As TRadioButton).Checked := true;
 
     edit3.text := ini.ReadString('Random blocks', 'Min', edit3.text);
@@ -419,13 +427,41 @@ Begin
     CheckBox8.Checked := ini.ReadBool('Plot settings', 'Use barcolor', CheckBox8.Checked);
     ColorBox6.Selected := StringToColor(ini.ReadString('Plot settings', 'bar Color', ColorToString(ColorBox6.Selected)));
     CheckBox9.Checked := ini.ReadBool('Plot settings', 'Use sum', CheckBox9.Checked);
-    ColorBox7.Selected := StringToColor(ini.ReadString('sum settings', 'bar Color', ColorToString(ColorBox7.Selected)));
+    ColorBox7.Selected := StringToColor(ini.ReadString('Plot settings', 'sum Color', ColorToString(ColorBox7.Selected)));
 
     ini.free;
   End;
 End;
 
 Procedure TForm1.Button6Click(Sender: TObject);
+Begin
+  // Disable LCL
+  GroupBox1.Enabled := false;
+  GroupBox2.Enabled := false;
+  GroupBox7.Enabled := false;
+  Button6.Enabled := false;
+  ComboBox2.Enabled := false;
+  Button7.Enabled := true;
+  Button10.Enabled := false;
+  CheckBox10.Enabled := false;
+  fCloseAfterSimulation := false;
+  Try
+    RunSimulation;
+  Finally
+    // Enable LCL
+    CheckBox10.Enabled := true;
+    Button10.Enabled := true;
+    ComboBox2.Enabled := true;
+    GroupBox1.Enabled := true;
+    GroupBox2.Enabled := true;
+    GroupBox7.Enabled := true;
+    Button6.Enabled := true;
+    Button7.Enabled := false;
+  End;
+  If fCloseAfterSimulation Then close;
+End;
+
+Procedure TForm1.RunSimulation;
 Type
   TSelector = (sRandomBlocks, sArraySim, sAlternatings);
 
@@ -713,16 +749,6 @@ Var
   bs: TBarSeries;
   sa: TStringArray;
 Begin
-  // Disable LCL
-  GroupBox1.Enabled := false;
-  GroupBox2.Enabled := false;
-  GroupBox7.Enabled := false;
-  Button6.Enabled := false;
-  ComboBox2.Enabled := false;
-  Button7.Enabled := true;
-  Button10.Enabled := false;
-  CheckBox10.Enabled := false;
-
   Application.ProcessMessages;
   // Eigentliche Abarbeitung
   // 1. Zufall initialisieren
@@ -731,10 +757,18 @@ Begin
     chseed := Random(high(Integer) - 1) + 1;
   End
   Else Begin
-    chseed := strtoint(edit10.text);
+    chseed := strtointdef(edit10.text, 0);
+    If chseed = 0 Then Begin
+      showmessage('Error invalid random seed.');
+      exit;
+    End;
   End;
   RandSeed := chseed;
   n := strtointdef(edit2.text, 0);
+  If n <= 0 Then Begin
+    showmessage('Error invalid repeat count.');
+    exit;
+  End;
   Panik := false;
   EpikTimer1.CalibrateCallOverheads(EpikTimer1.SelectedTimebase^);
   EpikTimer1.CalibrateTickFrequency(EpikTimer1.SelectedTimebase^);
@@ -791,9 +825,9 @@ Begin
         End;
       End;
     sArraySim: Begin
-        MinSize := strtoint(edit5.text);
-        MaxSize := strtoint(edit6.text);
-        Size := strtoint(edit7.text);
+        MinSize := strtointdef(edit5.text, -1);
+        MaxSize := strtointdef(edit6.text, -1);
+        Size := strtointdef(edit7.text, -1);
         // Fehlerhandling, Range Checks
         If (MinSize <= 0) Or (MaxSize < MinSize) Then Begin
           showmessage('Error invalid length configuration.');
@@ -825,11 +859,11 @@ Begin
             exit;
           End;
           For i := 0 To high(sa) Do Begin
-            sizes[i].MinLiveTime := strtoint(trim(sa[i]));
+            sizes[i].MinLiveTime := strtointdef(trim(sa[i]), -1);
           End;
         End
         Else Begin
-          MinLiveTime := strtoint(edit11.text);
+          MinLiveTime := strtointdef(edit11.text, -1);
           For i := 0 To high(sizes) Do Begin
             sizes[i].MinLiveTime := MinLiveTime;
           End;
@@ -843,13 +877,13 @@ Begin
             exit;
           End;
           For i := 0 To high(sa) Do Begin
-            sizes[i].MaxLiveTime := strtoint(trim(sa[i]));
+            sizes[i].MaxLiveTime := strtointdef(trim(sa[i]), -1);
           End;
         End
         Else Begin
-          MaxLiveTime := strtoint(edit12.text);
+          MaxLiveTime := strtointdef(edit12.text, -1);
           For i := 0 To high(sizes) Do Begin
-            sizes[i].MaxLiveTime := MinLiveTime;
+            sizes[i].MaxLiveTime := MaxLiveTime;
           End;
         End;
         For i := 0 To high(sizes) Do Begin
@@ -1009,6 +1043,8 @@ Begin
   SortBlocks(0, high(Blocks));
   For j := 0 To high(Blocks) Do Begin
     FreeBlock(Blocks[j]);
+    // FreeBlock macht nach einem Abbruch nichts mehr, der FPC Heap wird durch ReCreate aber nicht zurückgesetzt
+    If panik And (heap Is TFPCHeap) And assigned(Blocks[j].Data) Then heap.FreeMem(Blocks[j].Data);
   End;
   // Zum Schluss noch eine Letzte Auswertung
   If Not panik Then Begin
@@ -1036,7 +1072,7 @@ Begin
   AddReportLine('Avg getmem time [µs]', format('%0.1f', [Statistics[AvgGetMemTime].StatFloat / max(1, Statistics[AvgGetMemTime].StatInt64)]));
   AddReportLine('Max getmem time [iteration, µs]', format('%d, %0.1f', [Statistics[MaxGetMemtime].Statiteration, Statistics[MaxGetMemtime].StatFloat]));
   AddReportLine('Smallest allocated block [iteration, Byte]', format('%d, %d', [Statistics[SmallestBlock].Statiteration, Statistics[SmallestBlock].StatInt64]));
-  AddReportLine('Biggest allocoted block [iteration, Byte]', format('%d, %d', [Statistics[BiggestBlock].Statiteration, Statistics[BiggestBlock].StatInt64]));
+  AddReportLine('Biggest allocated block [iteration, Byte]', format('%d, %d', [Statistics[BiggestBlock].Statiteration, Statistics[BiggestBlock].StatInt64]));
   AddReportLine('', '');
   AddReportLine('Total freemem calls', inttostr(Statistics[FreeMemCalls].StatInt64));
   If Statistics[FreeMemCalls].StatInt64 <> 0 Then Begin // If there are no "Free's" there is also no valid statistic for that !
@@ -1117,17 +1153,8 @@ Begin
     Chart4.EnableRedrawing;
   End;
 
-  form2.showmodal;
+  If Not fCloseAfterSimulation Then form2.showmodal;
   setlength(ReportLines, 0);
-  // Enable LCL
-  CheckBox10.Enabled := true;
-  Button10.Enabled := true;
-  ComboBox2.Enabled := true;
-  GroupBox1.Enabled := true;
-  GroupBox2.Enabled := true;
-  GroupBox7.Enabled := true;
-  Button6.Enabled := true;
-  Button7.Enabled := false;
 End;
 
 Procedure TForm1.Button7Click(Sender: TObject);
@@ -1201,9 +1228,13 @@ End;
 
 Procedure TForm1.FormCloseQuery(Sender: TObject; Var CanClose: boolean);
 Begin
-  button7.Click; // Panik Abbruch
-  While button7.Enabled Do // Warten bis Abbruch durchgeführt wurde
-    Application.ProcessMessages;
+  If button7.Enabled Then Begin
+    // Die Simulation läuft gerade, sie kann erst beendet werden wenn wir hier wieder raus sind.
+    button7.Click; // Panik Abbruch
+    fCloseAfterSimulation := true;
+    CanClose := false;
+    exit;
+  End;
   Button3.Click; // Heap Freigeben
 End;
 
@@ -1211,7 +1242,7 @@ Procedure TForm1.FormCreate(Sender: TObject);
 Begin
   Constraints.MinHeight := height;
   Constraints.MinWidth := Width;
-  Version := '0.03';
+  Version := '0.04';
   caption := 'HeapSim ver. ' + version + ' by Corpsman, www.Corpsman.de';
   ComboBox1.Items.Clear;
   ComboBox1.Items.Add(FirstFitH);
@@ -1257,6 +1288,7 @@ Begin
 
   ComboBox2.ItemIndex := ComboBox2.items.Count - 1;
   Button10.Click;
+  ComboBox2.ItemIndex := 0; // Nicht das ein versehentliches "Execute" alles löscht
   PageControl1.ActivePageIndex := 0;
 
   EpikTimer1.CalibrateCallOverheads(EpikTimer1.SelectedTimebase^);

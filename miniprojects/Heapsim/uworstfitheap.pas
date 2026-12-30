@@ -86,6 +86,7 @@ Begin
     i := ResortFreeList();
     If i >= size Then Begin
       // Das ist zwar ein Rekursiver Aufruf, aber einer der Gewiss Terminiert, weil wir nun wissen, dass es einen Block gibt, der Size aufnehmen kann.
+      fTotalBytesAllocated := fTotalBytesAllocated - size; // Der Rekursive Aufruf zählt Size nochmal
       result := GetMem(size);
       exit;
     End;
