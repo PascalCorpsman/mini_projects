@@ -69,7 +69,7 @@ Begin
   'by Corpsman' + LineEnding + LineEnding +
     'support : www.Corpsman.de' + LineEnding +
     'license : https://github.com/PascalCorpsman/Software_Licenses/blob/main/license.md' + LineEnding +
-    'waranty : There is no waranty !' + LineEnding + LineEnding +
+    'warranty : There is no warranty !' + LineEnding + LineEnding +
     'usage : Type in the application you want to start and' + LineEnding +
     '             press return.' + LineEnding + LineEnding +
     '             if you start with "=" you can use a simple calculator.' + LineEnding +

@@ -38,6 +38,7 @@ Type
     Label2: TLabel;
     OpenDialog1: TOpenDialog;
     OpenPictureDialog1: TOpenPictureDialog;
+    Procedure Button1Click(Sender: TObject);
     Procedure Button3Click(Sender: TObject);
     Procedure Button4Click(Sender: TObject);
     Procedure Edit1KeyDown(Sender: TObject; Var Key: Word; Shift: TShiftState);
@@ -84,6 +85,14 @@ End;
 Procedure TForm2.FormShow(Sender: TObject);
 Begin
   Edit1.SetFocus;
+End;
+
+Procedure TForm2.Button1Click(Sender: TObject);
+Begin
+  If (trim(Edit1.Text) = '') Or (trim(Edit2.Text) = '') Then Begin
+    ShowMessage('Please enter a search name and an application.');
+    ModalResult := mrNone;
+  End;
 End;
 
 Procedure TForm2.Button3Click(Sender: TObject);
