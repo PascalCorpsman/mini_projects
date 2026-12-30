@@ -855,6 +855,7 @@ Var
   data: Array Of byte;
   i: integer;
 Begin
+  Message := copy(Message, 1, 255); // Die Länge wird als Byte übertragen
   setlength(data, length(Message) + 2);
   data[0] := OpCode;
   data[1] := length(Message);
@@ -1301,7 +1302,7 @@ Begin
         End;
         OpenGL_ASCII_Font.Color := clwhite;
         OpenGL_ASCII_Font.Textout((320 - round(OpenGL_ASCII_Font.TextWidth(s)) Div 2), 60, s);
-        s := 'Please enter the Port you want to use (0..65536) : ';
+        s := 'Please enter the Port you want to use (0..65535) : ';
         (*
          * Alles zum Thema Port Eingabe
          *)
@@ -1313,7 +1314,7 @@ Begin
           If GetTickCount - fLastTime > 1000 Then fLastTime := GetTickCount;
           OpenGL_ASCII_Font.Color := clLtGray;
           OpenGL_ASCII_Font.Textout(320 - w Div 2 + w2, 100, s);
-          s := 'Please enter the Port you want to use (0..65536) : ';
+          s := 'Please enter the Port you want to use (0..65535) : ';
         End
         Else Begin
           s := 'Used Port : ' + inttostr(FNetwork.port);
@@ -1700,7 +1701,7 @@ Begin
         If Key = VK_BACK Then Begin
           delete(fSchmierString, Length(fSchmierString), 1);
         End;
-        If key = VK_OEM_PERIOD Then Begin
+        If (key = VK_OEM_PERIOD) Or (key = VK_DECIMAL) Then Begin
           fSchmierString := fSchmierString + '.';
         End;
         If (key In [VK_0..VK_9]) Or
@@ -1740,13 +1741,17 @@ Begin
           fSchmierString := fSchmierString + chr(Key);
         End;
         If Key = VK_RETURN Then Begin
-          FNetwork.port := strtointdef(fSchmierString, 9876);
+          FNetwork.port := EnsureRange(strtointdef(fSchmierString, 9876), 0, 65535);
           If FNetwork.isServer Then Begin
             If Network.Connected Then Begin
               Network.Disconnect(true);
             End;
-            Network.Listen(FNetwork.port);
-            fGorillaState := gsWaitForClient; // Warten bis der Client Verbunden hat
+            If Network.Listen(FNetwork.port) Then Begin
+              fGorillaState := gsWaitForClient; // Warten bis der Client Verbunden hat
+            End
+            Else Begin
+              fGorillaState := gsStartScreen; // z.B. Port schon belegt, die Fehlermeldung kommt via OnError
+            End;
           End
           Else Begin
             fSchmierString := FNetwork.ServerIP;
@@ -1878,9 +1883,9 @@ Begin
         If (key = VK_Q) Then Begin
           Application.Terminate;
         End;
-        If (key In [VK_0..VK_9]) Or
-          (key In [VK_NUMPAD0..VK_NUMPAD9]) Then Begin
-          If (key In [VK_NUMPAD0..VK_NUMPAD9]) Then key := key - VK_NUMPAD0 + VK_0; // Umrechnen Numpad in zahlen
+        If (key In [VK_1..VK_4]) Or // Mehr als 4 Spieler gibt es nicht
+          (key In [VK_NUMPAD1..VK_NUMPAD4]) Then Begin
+          If (key In [VK_NUMPAD1..VK_NUMPAD4]) Then key := key - VK_NUMPAD0 + VK_0; // Umrechnen Numpad in zahlen
           fPlayerCount := Key - VK_1 + 1;
           fSchmierInt := 1;
           fGorillaState := gsEnterName;
@@ -2026,7 +2031,8 @@ End;
 
 Procedure TGorillaGame.OnDisconnect(aSocket: TLSocket);
 Begin
-  If asocket = FNetwork.Socket Then Begin
+  // Der Client kennt nur eine Verbindung, da ist es egal welcher Socket getrennt wurde
+  If (asocket = FNetwork.Socket) Or (FNetwork.active And (Not FNetwork.isServer)) Then Begin
     // Der Server muss sich merken mit welchem Socket er verbunden ist und nur beim trennen von diesem alles killen
      // Abschalten der Verbindung, egal was da nun war
     fGorillaState := gsStartScreen;
