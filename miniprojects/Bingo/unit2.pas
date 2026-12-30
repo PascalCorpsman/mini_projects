@@ -107,42 +107,12 @@ End;
 Function Binomial(N, K: integer): int64;
 Var
   i: Integer;
-  numerator, denominator: Array Of integer;
-  nbool, denbool, ready: Boolean;
 Begin
-  numerator := Nil;
-  denominator := Nil;
   result := 1;
-  If (k = n) Or (k > n) Then Begin
-    exit;
-  End;
-  setlength(numerator, n - 1);
-  For i := 2 To n Do
-    numerator[i - 2] := i;
-  setlength(denominator, n - 2);
-  For i := 2 To k Do
-    denominator[i - 2] := i;
-  For i := 2 To (n - k) Do
-    denominator[k - 3 + i] := i;
-  ready := false;
-  While Not ready Do Begin
-    nbool := false;
-    denbool := false;
-    For i := 0 To High(numerator) Do
-      If numerator[i] <> 1 Then Begin
-        result := result * numerator[i];
-        numerator[i] := 1;
-        nbool := True;
-        break;
-      End;
-    For i := 0 To High(denominator) Do
-      If denominator[i] <> 1 Then
-        If result Mod denominator[i] = 0 Then Begin
-          denbool := True;
-          result := result Div denominator[i];
-          denominator[i] := 1;
-        End;
-    ready := (Not nbool) And (Not denbool);
+  For i := 1 To K Do Begin
+    result := (result * (N - K + i)) Div i;
+    // Die Anzahl wächst mit jedem Schritt, mehr Karten gehen eh nicht (und der int64 läuft nicht über)
+    If result > MaxInt Then exit;
   End;
 End;
 
@@ -321,11 +291,16 @@ Begin
   // 0. Init and Prechecks
   Clear;
   fCardTitle := edit3.text;
-  fColumsPerCard := strtoint(edit4.text);
-  fEmptyFieldPerColum := strtoint(edit6.text);
-  fRowsPerCard := strtoint(edit5.text);
-  fCardCount := strtoint(edit1.text);
-  fCardsPerPage := strtoint(edit2.text);
+  fColumsPerCard := StrToIntDef(edit4.text, 0);
+  fEmptyFieldPerColum := StrToIntDef(edit6.text, -1);
+  fRowsPerCard := StrToIntDef(edit5.text, 0);
+  fCardCount := StrToIntDef(edit1.text, 0);
+  fCardsPerPage := StrToIntDef(edit2.text, 0);
+  If (fColumsPerCard < 1) Or (fRowsPerCard < 1) Or (fCardCount < 1) Or (fCardsPerPage < 1) Or
+    (fEmptyFieldPerColum < 0) Or (fEmptyFieldPerColum >= fColumsPerCard) Then Begin
+    showmessage('Error, invalid input. All values need to be at least 1, "Empty fields per colum" needs to be smaller than "Colums per card".');
+    exit;
+  End;
   // Prechecks ob die Kartengenerierung überhaupt möglich ist.
   NumbersPerCard := fRowsPerCard * (fColumsPerCard - fEmptyFieldPerColum);
   If NumbersPerCard > MaxNumber Then Begin

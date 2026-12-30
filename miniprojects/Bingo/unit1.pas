@@ -174,6 +174,7 @@ Begin
   form3.edit1.text := inttostr(MaxNumber);
   If Form3.ShowModal = mrOK Then Begin
     MaxNumber := strtointdef(Form3.edit1.text, 75);
+    If MaxNumber < 1 Then MaxNumber := 75;
   End;
 End;
 
