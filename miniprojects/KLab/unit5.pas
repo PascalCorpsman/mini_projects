@@ -47,7 +47,10 @@ Type
     GroupBox4: TGroupBox;
     Label1: TLabel;
     Label2: TLabel;
+    Procedure Button1Click(Sender: TObject);
     Procedure Button2Click(Sender: TObject);
+    Procedure Button3Click(Sender: TObject);
+    Procedure CheckBox10Click(Sender: TObject);
     Procedure CheckBox5Click(Sender: TObject);
     Procedure CheckBox6Click(Sender: TObject);
     Procedure CheckBox7Click(Sender: TObject);
@@ -56,6 +59,7 @@ Type
     Procedure FormCreate(Sender: TObject);
   private
     { private declarations }
+    Procedure StartReplace(Onetime: Boolean);
   public
     { public declarations }
     Function Replace_text(Data: String; OneTime: Boolean; Out ltchange: integer): String;
@@ -89,20 +93,13 @@ Begin
   CursorPosToIndex := res;
 End;
 
-Function killEndSpace(Const Data: String): integer;
-Begin
-  result := length(data);
-  While ((result >= 1) And (data[result] = ' ')) Do
-    result := result - 1;
-End;
-
 Function ReversePos(Substr: String; S: String): Integer;
 Var
   i, j: Integer;
   b: Boolean;
 Begin
   result := 0;
-  For i := length(s) - Length(Substr) Downto 1 Do Begin
+  For i := length(s) - Length(Substr) Downto 0 Do Begin
     b := true;
     For j := 1 To Length(substr) Do
       If s[i + j] <> substr[j] Then Begin
@@ -133,7 +130,7 @@ Begin
         b := false;
         If ReversePos(Searchtext, lowercase(data)) <> 0 Then Begin
           b := True;
-          result := Replacetext + copy(data, ReversePos(Searchtext, lowercase(data)) + length(Searchtext), length(data));
+          result := Replacetext + copy(data, ReversePos(Searchtext, lowercase(data)) + length(Searchtext), length(data)) + result;
           delete(data, ReversePos(Searchtext, lowercase(data)), length(data));
         End;
         If onetime Then b := false; // Wenn nur ein Ergebniss gesetzt werden soll.
@@ -163,8 +160,8 @@ Begin
         b := false;
         If ReversePos(Searchtext, {lowercase}(data)) <> 0 Then Begin
           b := True;
-          result := Replacetext + copy(data, ReversePos(Searchtext, lowercase(data)) + length(Searchtext), length(data));
-          delete(data, ReversePos(Searchtext, lowercase(data)), length(data));
+          result := Replacetext + copy(data, ReversePos(Searchtext, data) + length(Searchtext), length(data)) + result;
+          delete(data, ReversePos(Searchtext, data), length(data));
         End;
         If onetime Then b := false; // Wenn nur ein Ergebniss gesetzt werden soll.
       End;
@@ -177,8 +174,8 @@ Begin
         b := false;
         If pos(Searchtext, {lowercase}(data)) <> 0 Then Begin
           b := True;
-          result := result + copy(data, 1, pos(Searchtext, lowercase(data)) - 1) + Replacetext;
-          delete(data, 1, pos(Searchtext, lowercase(data)) - 1 + length(Searchtext));
+          result := result + copy(data, 1, pos(Searchtext, data) - 1) + Replacetext;
+          delete(data, 1, pos(Searchtext, data) - 1 + length(Searchtext));
         End;
         If onetime Then b := false; // Wenn nur ein Ergebniss gesetzt werden soll.
       End;
@@ -189,59 +186,73 @@ Begin
 End;
 
 Procedure TForm5.DoReplace(Onetime: Boolean; Var P: Tpoint; Var TL: Integer);
+  // Setzt den neuen Text als einen Undo Schritt, P wird die Position hinter dem Zeichen CaretIndex
+  Procedure SetText(Const NewText: String; CaretIndex: integer);
+  Var
+    i: integer;
+  Begin
+    p := point(1, 1);
+    For i := 1 To CaretIndex Do Begin
+      Case NewText[i] Of
+        #10: p := point(1, p.y + 1);
+        #13: ;
+      Else
+        inc(p.x);
+      End;
+    End;
+    AktualSynedit.BeginUndoBlock;
+    AktualSynedit.SelectAll;
+    // .Text endet immer mit einem Zeilenumbruch, SelText würde daraus eine Leerzeile machen
+    If copy(NewText, length(NewText) - length(LineEnding) + 1, length(LineEnding)) = LineEnding Then
+      AktualSynedit.SelText := copy(NewText, 1, length(NewText) - length(LineEnding))
+    Else
+      AktualSynedit.SelText := NewText;
+    AktualSynedit.EndUndoBlock;
+  End;
+
 Var
-  sl, ltc: Integer;
-  s, t, u: String;
+  ltc, i: Integer;
+  s, t, u, old: String;
 Begin
+  old := AktualSynedit.Text;
   If checkbox8.checked Then Begin // Selektierter Text -- Suchrichtung EGAL
     (*
     Das die Richtung egal ist, da sind wir uns noch nicht so sicher ...
     *)
     If length(AktualSynedit.SelText) <> 0 Then Begin
-      sl := killEndSpace(AktualSynedit.SelText); // Muss so gemacht werden, da die Selektierung auch "Länger" als eine Zeile sein kann
-      u := copy(AktualSynedit.Text, 1, AktualSynedit.SelStart - 1);
-      s := Replace_text(AktualSynedit.SelText, Onetime, ltc);
-      t := copy(AktualSynedit.Text, AktualSynedit.SelStart + sl, length(AktualSynedit.Text));
-      AktualSynedit.Text := u + copy(s, 1, ltc);
-      p.Y := AktualSynedit.Lines.count;
-      p.x := length(AktualSynedit.Lines[AktualSynedit.Lines.count - 1]) + 1;
-      AktualSynedit.Text := u + s + t;
+      u := copy(old, 1, AktualSynedit.SelStart - 1);
+      // Nicht SelText, da die Selektierung auch "Länger" als eine Zeile sein kann
+      s := Replace_text(copy(old, AktualSynedit.SelStart, AktualSynedit.SelEnd - AktualSynedit.SelStart), Onetime, ltc);
+      t := copy(old, AktualSynedit.SelEnd, length(old));
     End
     Else Begin
       Application.MessageBox('nothing selected.', 'Error', 0);
       exit;
     End;
-  End;
-  If checkbox7.checked Then Begin // Ganzer Text
+  End
+  Else Begin // Ganzer Text
+    u := '';
+    t := '';
     If CheckBox10.Checked Then Begin // Von Anfang an
-      s := Replace_text(AktualSynedit.Text, Onetime, ltc);
-      AktualSynedit.Text := copy(s, 1, ltc);
-      p.Y := AktualSynedit.Lines.count;
-      p.x := length(AktualSynedit.Lines[AktualSynedit.Lines.count - 1]) + 1;
-      AktualSynedit.Text := s;
+      s := Replace_text(old, Onetime, ltc);
     End
     Else Begin // Vom Cursor an
+      i := CursorPosToIndex(AktualSynedit.Lines, AktualSynedit.CaretXY);
       If CheckBox6.Checked Then Begin // Rückwärts Suche
-        s := Replace_text(copy(AktualSynedit.text, 1, CursorPosToIndex(AktualSynedit.Lines, AktualSynedit.CaretXY) - 1), Onetime, ltc);
-        t := copy(AktualSynedit.Text, CursorPosToIndex(AktualSynedit.Lines, AktualSynedit.CaretXY), length(AktualSynedit.Text));
-        AktualSynedit.Text := copy(s, 1, ltc);
-        p.Y := AktualSynedit.Lines.count;
-        p.x := length(AktualSynedit.Lines[AktualSynedit.Lines.count - 1]) + 1;
-        AktualSynedit.Text := s + t;
+        s := Replace_text(copy(old, 1, i - 1), Onetime, ltc);
+        t := copy(old, i, length(old));
       End
       Else Begin // Vorwärts Suche
-        s := Replace_text(copy(AktualSynedit.Text, CursorPosToIndex(AktualSynedit.Lines, AktualSynedit.CaretXY), length(AktualSynedit.Text)), Onetime, ltc);
-        t := copy(AktualSynedit.Text, 1, CursorPosToIndex(AktualSynedit.Lines, AktualSynedit.CaretXY) - 1) + copy(s, 1, ltc);
-        AktualSynedit.Text := t;
-        p.Y := AktualSynedit.Lines.count;
-        p.x := length(AktualSynedit.Lines[AktualSynedit.Lines.count - 1]) + 1;
-        AktualSynedit.Text := t + copy(s, ltc + 1, length(s));
-        If ltc = 0 Then Begin
-          Application.MessageBox('Nothing found to replace with.', 'Info', 0);
-        End;
+        u := copy(old, 1, i - 1);
+        s := Replace_text(copy(old, i, length(old)), Onetime, ltc);
       End;
     End;
   End;
+  If u + s + t = old Then Begin
+    Application.MessageBox('Nothing found to replace with.', 'Info', 0);
+    exit;
+  End;
+  SetText(u + s + t, length(u) + ltc);
   tl := tl; // Verhindert die Warnung, evtl müssen wir auch noch an TopLine Ran ..
 End;
 
@@ -262,7 +273,12 @@ End;
 
 Procedure TForm5.CheckBox9Click(Sender: TObject);
 Begin
-  If CheckBox10.Checked Then CheckBox10.Checked := false;
+  If CheckBox9.Checked Then CheckBox10.Checked := false;
+End;
+
+Procedure TForm5.CheckBox10Click(Sender: TObject);
+Begin
+  If CheckBox10.Checked Then CheckBox9.Checked := false;
 End;
 
 Procedure TForm5.CheckBox8Click(Sender: TObject);
@@ -291,13 +307,30 @@ Begin
   If checkbox5.checked Then checkbox6.checked := false;
 End;
 
+Procedure TForm5.Button1Click(Sender: TObject);
+Begin
+  StartReplace(true); // Nur den nächsten Treffer, der Dialog bleibt offen
+End;
+
 Procedure TForm5.Button2Click(Sender: TObject);
+Begin
+  StartReplace(false);
+  close;
+End;
+
+Procedure TForm5.Button3Click(Sender: TObject);
+Begin
+  close;
+End;
+
+Procedure TForm5.StartReplace(Onetime: Boolean);
 Var
   b: Boolean;
   tl, i: Integer;
   p: Tpoint;
+  old: String;
 Begin
-  If (length(ComboBox1.text) = 0) Then exit;
+  If (length(ComboBox1.text) = 0) Or (Not assigned(AktualSynedit)) Then exit;
   // Übernehmen der Begriffe
   b := True;
   For i := 0 To ComboBox1.items.count - 1 Do
@@ -318,10 +351,12 @@ Begin
       ComboBox2.Items.add(ComboBox2.text);
   End;
   // Bakup der Daten
+  old := AktualSynedit.Text;
   tl := AktualSynedit.TopLine;
   p := AktualSynedit.CaretXY;
   // Das Eigentliche Ersetzten
-  DoReplace(false, p, tl);
+  DoReplace(Onetime, p, tl);
+  If AktualSynedit.Text = old Then exit; // Nichts ersetzt
   // setzen der Daten
   If (tl + AktualSynedit.LinesInWindow >= p.y) And (tl <= p.y) Then Begin
     AktualSynedit.TopLine := tl;
@@ -331,7 +366,6 @@ Begin
   End;
   AktualSynedit.CaretXY := p;
   form1.SynEdit1Change(Nil);
-  close;
 End;
 
 End.

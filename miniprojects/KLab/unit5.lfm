@@ -3,10 +3,11 @@ object Form5: TForm5
   Height = 307
   Top = 120
   Width = 399
-  Caption = 'Form5'
+  Caption = 'Replace'
   ClientHeight = 307
   ClientWidth = 399
   OnCreate = FormCreate
+  Position = poMainFormCenter
   LCLVersion = '1.1'
   object Label1: TLabel
     Left = 16
@@ -21,7 +22,7 @@ object Form5: TForm5
     Height = 17
     Top = 48
     Width = 103
-    Caption = 'Replace trough :'
+    Caption = 'Replace with    :'
     ParentColor = False
   end
   object ComboBox1: TComboBox
@@ -120,7 +121,8 @@ object Form5: TForm5
     Height = 25
     Top = 272
     Width = 96
-    Caption = '&OK'
+    Caption = '&Replace'
+    OnClick = Button1Click
     TabOrder = 4
   end
   object Button2: TButton
@@ -137,7 +139,9 @@ object Form5: TForm5
     Height = 25
     Top = 272
     Width = 96
-    Caption = '&Cancel'
+    Cancel = True
+    Caption = '&Close'
+    OnClick = Button3Click
     TabOrder = 6
   end
   object GroupBox3: TGroupBox
@@ -182,7 +186,7 @@ object Form5: TForm5
       Height = 21
       Top = -1
       Width = 84
-      Caption = 'ex Cursur'
+      Caption = 'from cursor'
       OnClick = CheckBox9Click
       TabOrder = 0
     end
@@ -192,6 +196,7 @@ object Form5: TForm5
       Top = 23
       Width = 119
       Caption = 'from beginning'
+      OnClick = CheckBox10Click
       TabOrder = 1
     end
   end

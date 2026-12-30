@@ -124,7 +124,7 @@ Implementation
 
 {$R *.lfm}
 
-Uses uklab, LazFileUtils;
+Uses uklab, LazFileUtils, LCLType;
 
 Var
   cp: TCPU;
@@ -327,6 +327,9 @@ Var
   i: integer;
   cb: TCheckBox;
 Begin
+  If id_yes <> Application.MessageBox(pchar(
+    'Write the shown fuse and lock bits to the ' + ComboBox1.Text + ' ?' + LineEnding + LineEnding +
+    'Wrong values can make the controller unusable, read the values from the device first.'), 'Question', MB_YESNO Or MB_ICONQUESTION) Then exit;
   // High Fuse Byte
   If cp.FuseHighEnabled <> 0 Then Begin
     res := 0;
@@ -511,7 +514,7 @@ Begin
   If key = #13 Then Begin
     res := HextoIntdef(edit3.text, 256);
     If (res >= 0) And (res < 256) Then Begin
-      If cp.FuseHighEnabled <> 0 Then Begin
+      If cp.FuseExtendedEnabled <> 0 Then Begin
         resp := 1;
         For i := 1 To 8 Do Begin
           cb := TCheckBox(FindComponent('Checkbox' + inttostr(i + 16)));

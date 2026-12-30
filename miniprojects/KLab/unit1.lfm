@@ -786,6 +786,7 @@ object Form1: TForm1
       PopupMenu = PopupMenu1
       TabOrder = 1
       OnKeyDown = SynEdit1KeyDown
+      OnEnter = SynEdit1Enter
       OnKeyUp = SynEdit1KeyUp
       OnMouseDown = SynEdit1MouseDown
       OnMouseUp = SynEdit1MouseUp
@@ -1440,6 +1441,7 @@ object Form1: TForm1
       PopupMenu = PopupMenu2
       TabOrder = 1
       OnKeyDown = SynEdit1KeyDown
+      OnEnter = SynEdit1Enter
       OnKeyUp = SynEdit2KeyUp
       OnMouseDown = SynEdit2MouseDown
       OnMouseUp = SynEdit2MouseUp
@@ -2663,6 +2665,7 @@ object Form1: TForm1
   object SaveDialog1: TSaveDialog
     DefaultExt = '.klab'
     Filter = 'KLab File|*.klab|All|*.*'
+    Options = [ofOverwritePrompt, ofEnableSizing, ofViewDetail]
     Left = 32
     Top = 280
   end
@@ -2715,6 +2718,7 @@ object Form1: TForm1
   object SaveDialog3: TSaveDialog
     DefaultExt = '.txt'
     Filter = 'Textfiles|*.txt|All|*.*'
+    Options = [ofOverwritePrompt, ofEnableSizing, ofViewDetail]
     Left = 240
     Top = 280
   end

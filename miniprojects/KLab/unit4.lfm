@@ -132,6 +132,7 @@ object Form4: TForm4
   object SaveDialog1: TSaveDialog
     DefaultExt = '.hex'
     Filter = 'Hexfile|*.hex|All|*.*'
+    Options = [ofOverwritePrompt, ofEnableSizing, ofViewDetail]
     left = 26
     top = 75
   end
