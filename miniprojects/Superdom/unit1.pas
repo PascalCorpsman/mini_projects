@@ -110,8 +110,8 @@ Type
     PopupMenu3: TPopupMenu;
     SaveDialog1: TSaveDialog;
     TrackBar1: TTrackBar;
-    Procedure FormClose(Sender: TObject; Var CloseAction: TCloseAction);
     Procedure FormCreate(Sender: TObject);
+    Procedure FormDestroy(Sender: TObject);
     Procedure MenuItem10Click(Sender: TObject);
     Procedure MenuItem11Click(Sender: TObject);
     Procedure MenuItem12Click(Sender: TObject);
@@ -148,7 +148,10 @@ Type
     MoveTank: Boolean;
     MovePlane: Boolean;
     LaunchNuke: Boolean;
+    AiTurn: Boolean; // True, während in UserUpdateEvent Ereignisse verarbeitet werden
     Procedure SetPopUpMenu(aMenu: TPopupMenu);
+    Procedure UpdatePopUpMenu;
+    Procedure UpdateTrackBarRange;
   public
     { public declarations }
     Procedure UserUpdateEvent(Sender: TObject);
@@ -173,8 +176,9 @@ Uses
 
 { TForm1 }
 
-Procedure TForm1.FormClose(Sender: TObject; Var CloseAction: TCloseAction);
+Procedure TForm1.FormDestroy(Sender: TObject);
 Begin
+  // Nicht schon in OnClose, das Fenster kann auch während des Zuges der KI geschlossen werden
   SuperDom.Free;
   SuperDom := Nil;
 End;
@@ -334,6 +338,7 @@ End;
 
 Procedure TForm1.MenuItem18Click(Sender: TObject);
 Begin
+  If AiTurn Then exit; // Die KI ist noch am Zug
   // Finish Buy
   SuperDom.FinishBuy();
   // Dem Spieler Zeigen was die KI gekauft hat.
@@ -383,8 +388,9 @@ End;
 
 Procedure TForm1.MenuItem23Click(Sender: TObject);
 Begin
-  If SuperDom.PlayerBankCash >= MovePrice Then Begin
+  If SuperDom.PlayerCash >= MovePrice Then Begin
     showmessage('You now have ' + inttostr(SuperDom.buyMove) + ' moves.');
+    PaintBox1.Invalidate;
   End
   Else Begin
     showmessage('You do not have enough money to by a aditional move.');
@@ -395,6 +401,7 @@ Procedure TForm1.MenuItem26Click(Sender: TObject);
 Var
   i: integer;
 Begin
+  If AiTurn Then exit; // Die KI ist noch am Zug
   // Ernähren der Männer
   i := Superdom.SpoilFood();
   If i > 0 Then Begin
@@ -417,6 +424,7 @@ Begin
   End;
   // War
   SuperDom.finishMove;
+  PaintBox1.Invalidate; // Aktualisiert auch die Anzeige der Phase
   // showmessage('War'+LineEnding+'Select territory to attack.');
   If SuperDom.State = gsBuyRessources Then Begin
     SetPopupMenu(PopupMenu1);
@@ -431,19 +439,19 @@ End;
 
 Procedure TForm1.MenuItem27Click(Sender: TObject);
 Begin
+  If AiTurn Then exit; // Die KI ist noch am Zug
   // Attack Territory
   If SuperDom.can_attack() Then Begin
     If SuperDom.attack_territory(fcHuman, 0, 0) Then Begin
       PaintBox1.Invalidate;
-      //      Es scheint, als sei das automatische Weiterschalten nicht nicht drin..
-            // Wir haben keine Spielzüge mehr frei
-      If Not SuperDom.Moves Then Begin
-        MenuItem28Click(Nil);
-      End;
     End
     Else Begin
       showmessage('Your troops were unable to overcome' + LineEnding +
         'the enemy troops');
+    End;
+    // Wir haben keine Spielzüge mehr frei, das gilt auch nach einem erfolglosen Angriff
+    If Not SuperDom.Moves Then Begin
+      MenuItem28Click(Nil);
     End;
   End
   Else Begin
@@ -455,6 +463,7 @@ Procedure TForm1.MenuItem28Click(Sender: TObject);
 Var
   s: String;
 Begin
+  If AiTurn Then exit; // Die KI ist noch am Zug
   // Finish turn
   If SuperDom.FinishWar() Then Begin
     // Dem Spieler ist was Passiert.
@@ -473,21 +482,13 @@ Begin
     If form5.Visible Then form5.Visible := false;
     TrackBar1.Position := 0;
   End;
-  If SuperDom.State = gsBuyRessources Then Begin
-    SetPopupMenu(PopupMenu1);
-  End;
-  If SuperDom.State = gsMoveUnits Then Begin
-    SetPopupMenu(PopupMenu2);
-  End;
-  If SuperDom.State = gswar Then Begin
-    SetPopupMenu(PopupMenu3);
-  End;
+  UpdatePopUpMenu;
 End;
 
 Procedure TForm1.MenuItem2Click(Sender: TObject);
 Begin
+  If AiTurn Then exit; // Die KI ist noch am Zug
   // New Game
-  superdom.Reset(); // -- Das Killt das Aktuelle Spiel, auch wenn der User Abbrechen drückt ...
   form2.RadioGroup1.Visible := true;
   form2.RadioGroup1.ItemIndex := 1; // Default medium
   form2.CheckBox1.Visible := true;
@@ -499,15 +500,11 @@ Begin
   form2.CheckBox1.Visible := false;
   form2.CheckBox2.Visible := false;
   If form2.ModalResult = mrOK Then Begin
-    If AiToLevel(SuperDom.Settings.compdiff) >= 3 Then Begin
-      TrackBar1.Max := HARD_SURRENDER_THRESHOLD;
-      TrackBar1.Min := -HARD_SURRENDER_THRESHOLD;
-    End
-    Else Begin
-      TrackBar1.Max := NORMAL_SURRENDER_THRESHOLD;
-      TrackBar1.Min := -NORMAL_SURRENDER_THRESHOLD;
-    End;
+    UpdateTrackBarRange;
     MoveMen := false;
+    MoveTank := false;
+    MovePlane := false;
+    LaunchNuke := false;
     SuperDom.NewGame();
     SetPopupMenu(PopupMenu1);
     PaintBox1.Invalidate;
@@ -545,6 +542,7 @@ Procedure TForm1.MenuItem37Click(Sender: TObject);
 Begin
   MenuItem37.Checked := Not MenuItem37.Checked;
   SetPopUpMenu(PaintBox1.PopupMenu);
+  If Not MenuItem37.Checked Then form5.Hide;
 End;
 
 Procedure TForm1.MenuItem38Click(Sender: TObject);
@@ -573,7 +571,7 @@ Begin
   Form2.RadioGroup1.ItemIndex := 1;
   form2.ShowModal;
   If form2.ModalResult = mrOK Then Begin
-    If SuperDom.State = gsInvalid Then Begin
+    If (SuperDom.State = gsInvalid) Or (Sender = Nil) Then Begin // Nil = Aufruf durch New Game
       s.compstartfarms := Form2.SpinEdit1.Value;
       s.compstartinds := Form2.SpinEdit2.Value;
       s.humanstartfarms := Form2.SpinEdit3.Value;
@@ -599,18 +597,22 @@ End;
 
 Procedure TForm1.MenuItem6Click(Sender: TObject);
 Begin
+  If AiTurn Then exit; // Die KI ist noch am Zug
   If OpenDialog1.Execute Then Begin
     SuperDom.LoadFromFile(OpenDialog1.FileName);
     MoveMen := false;
     MoveTank := false;
     MovePlane := false;
     LaunchNuke := false;
+    UpdateTrackBarRange;
+    UpdatePopUpMenu;
     PaintBox1.Invalidate;
   End;
 End;
 
 Procedure TForm1.MenuItem7Click(Sender: TObject);
 Begin
+  If AiTurn Then exit; // Die KI ist noch am Zug
   If MoveMen Or MoveTank Or MovePlane Or LaunchNuke Then Begin
     ShowMessage('Saving only after finishing moving.');
     exit;
@@ -660,6 +662,7 @@ Procedure TForm1.PaintBox1MouseDown(Sender: TObject; Button: TMouseButton;
 Var
   s: String;
 Begin
+  If AiTurn Then exit; // Die KI ist noch am Zug
   x := x Div (PaintBox1.Width Div 10);
   y := y Div (PaintBox1.Height Div 10);
   If (x >= 0) And (x <= 9) And (y >= 0) And (y <= 9) Then Begin
@@ -823,11 +826,40 @@ Begin
   End;
 End;
 
+Procedure TForm1.UpdatePopUpMenu;
+Begin
+  Case SuperDom.State Of
+    gsInvalid: PaintBox1.PopupMenu := Nil;
+    gsBuyRessources: SetPopupMenu(PopupMenu1);
+    gsMoveUnits: SetPopupMenu(PopupMenu2);
+    gsWar: SetPopupMenu(PopupMenu3);
+  End;
+End;
+
+Procedure TForm1.UpdateTrackBarRange;
+Begin
+  If AiToLevel(SuperDom.Settings.compdiff) >= 3 Then Begin
+    TrackBar1.Max := HARD_SURRENDER_THRESHOLD;
+    TrackBar1.Min := -HARD_SURRENDER_THRESHOLD;
+  End
+  Else Begin
+    TrackBar1.Max := NORMAL_SURRENDER_THRESHOLD;
+    TrackBar1.Min := -NORMAL_SURRENDER_THRESHOLD;
+  End;
+End;
+
 Procedure TForm1.UserUpdateEvent(Sender: TObject);
 Begin
+  If Application.Terminated Then exit;
   sleep(500);
   PaintBox1.Invalidate;
-  Application.ProcessMessages;
+  AiTurn := true; // Ein zweiter Klick auf z.B. "Finish turn" würde die Runde sonst doppelt abrechnen
+  Try
+    Application.ProcessMessages;
+  Finally
+    AiTurn := false;
+  End;
+  If Application.Terminated Then exit;
   sleep(500);
 End;
 
