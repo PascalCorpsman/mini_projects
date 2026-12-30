@@ -245,10 +245,17 @@ End;
 Procedure TForm1.Button2Click(Sender: TObject);
 Var
   b: TBitmap;
+  fn: String;
 Begin
-  If Not FileExists(ComboBox3.text) Then exit;
+  fn := ComboBox3.text;
+  // Die Beispielbilder liegen neben der Anwendung und nicht zwingend im aktuellen Verzeichnis
+  If Not FileExists(fn) Then fn := ExtractFilePath(ParamStr(0)) + fn;
+  If Not FileExists(fn) Then Begin
+    If Visible Then showmessage('Error, could not find: ' + ComboBox3.text);
+    exit;
+  End;
   b := TBitmap.Create;
-  b.LoadFromFile(ComboBox3.text);
+  b.LoadFromFile(fn);
   Image2.Picture.Assign(b);
   label10.Caption := format('%d x %d', [b.Width, b.Height]);
   b.free;
