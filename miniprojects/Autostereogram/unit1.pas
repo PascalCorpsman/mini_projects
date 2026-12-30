@@ -139,6 +139,7 @@ Var
   pattern_width, pattern_div, idx: integer;
 
   minDepth, maxDepth: byte;
+  max_shift: Single;
 Begin
   If Not initialized Then exit;
 
@@ -180,6 +181,8 @@ Begin
   SetLength(out_data, Image_Width, Image_Height);
 
   // 5. Die eigentliche "Projektion"
+  // Bei schmalen Bildern wird die Tiefe reduziert, sonst wird aus noch nicht berechneten Spalten gelesen
+  max_shift := min(255 / pattern_div, pattern_width * 0.75);
   For i := 0 To Image_Width - 1 Do Begin
     For j := 0 To Image_Height - 1 Do Begin
       // Links wird erst mal das Random Pattern widerhohlt
@@ -189,7 +192,7 @@ Begin
       Else Begin
         // Verschieben der Pixel entsprechend der Tiefeninformationen ;)
 //        shift := trunc(map(0, 255, depth_data[i, j], minDepth, maxDepth) / pattern_div);
-        shift := trunc(depth_data[i, j] / pattern_div);
+        shift := trunc(depth_data[i, j] * max_shift / 255);
         idx := i - pattern_width + shift;
         idx := max(0, min(idx, Image_Width - 1));
         out_data[i, j] := out_data[idx, j];
@@ -217,7 +220,7 @@ Begin
   Image2.Picture.Assign(tmp_bm);
 
   // 8. Die Inverse Ansicht vorbereiten und anzeigen
-  image3.Left := Image2.Left + image2.Width + 15;
+  image3.Left := max(Image2.Left + image2.Width, Button2.Left + Button2.Width) + 15;
   image3.Picture.Assign(tmp_bm);
   ScrollBar1.Left := image3.Left;
   ScrollBar1.Width := image2.Width;
@@ -272,6 +275,8 @@ Begin
    * Magic eye texture generation inspired by: https://github.com/synesthesiam/magicpy
    *)
   caption := 'Magic eye image creator ver. 0.02, by Corpsman, www.Corpsman.de';
+  label2.caption := '';
+  label3.caption := '';
   Randomize;
   Raw := Nil;
   initialized := false;
@@ -302,7 +307,7 @@ Begin
     bm.LoadFromFile(OpenDialog1.FileName);
     Image2.Picture.Assign(bm);
 
-    image3.Left := Image2.Left + image2.Width + 15;
+    image3.Left := max(Image2.Left + image2.Width, Button2.Left + Button2.Width) + 15;
     image3.Picture.Assign(bm);
     ScrollBar1.Left := image3.Left;
     ScrollBar1.Width := image2.Width;
