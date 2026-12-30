@@ -18,10 +18,10 @@ object Form2: TForm2
     ParentColor = False
   end
   object Edit1: TEdit
-    Left = 88
+    Left = 100
     Height = 23
     Top = 8
-    Width = 424
+    Width = 392
     Anchors = [akTop, akLeft, akRight]
     OnChange = Edit1Change
     TabOrder = 0
@@ -36,10 +36,10 @@ object Form2: TForm2
     ParentColor = False
   end
   object Edit2: TEdit
-    Left = 88
+    Left = 100
     Height = 23
     Top = 40
-    Width = 528
+    Width = 516
     Anchors = [akTop, akLeft, akRight]
     OnChange = Edit1Change
     TabOrder = 1
@@ -61,6 +61,7 @@ object Form2: TForm2
     Top = 288
     Width = 75
     Anchors = [akRight, akBottom]
+    Cancel = True
     Caption = 'Cancel'
     OnClick = Button2Click
     TabOrder = 3

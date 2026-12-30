@@ -71,6 +71,7 @@ Type
 
   TForm1 = Class(TForm)
     Button1: TButton;
+    Button2: TButton;
     CheckBox1: TCheckBox;
     CheckBox2: TCheckBox;
     CheckBox3: TCheckBox;
@@ -102,6 +103,7 @@ Type
     Separator3: TMenuItem;
     StatusBar1: TStatusBar;
     Procedure Button1Click(Sender: TObject);
+    Procedure Button2Click(Sender: TObject);
     Procedure Edit2KeyPress(Sender: TObject; Var Key: char);
     Procedure FormCloseQuery(Sender: TObject; Var CanClose: boolean);
     Procedure FormCreate(Sender: TObject);
@@ -467,7 +469,7 @@ Var
 Begin
   // Delete
   If ListBox1.SelCount = 0 Then exit;
-  If MessageDlg('Delete', format('Delete %d selected file(s) from disk ?', [ListBox1.SelCount]), mtConfirmation, [mbYes, mbNo], 0) <> mrYes Then exit;
+  If MessageDlg('Delete', format('Delete %d selected file(s) from disk ?', [ListBox1.SelCount]), mtConfirmation, [mbYes, mbNo], 0, mbNo) <> mrYes Then exit;
   error := '';
   For i := ListBox1.Items.Count - 1 Downto 0 Do Begin
     If ListBox1.Selected[i] Then Begin
@@ -510,6 +512,7 @@ Begin
     exit;
   End;
   form2.Edit1Change(Nil);
+  form2.ActiveControl := form2.Edit1;
   form2.ShowModal;
 End;
 
@@ -665,9 +668,19 @@ Begin
   End;
 End;
 
+Procedure TForm1.Button2Click(Sender: TObject);
+Begin
+  // Select folder
+  SelectDirectoryDialog1.FileName := Edit1.Text;
+  If SelectDirectoryDialog1.Execute Then Begin
+    Edit1.Text := SelectDirectoryDialog1.FileName;
+  End;
+End;
+
 Procedure TForm1.Edit2KeyPress(Sender: TObject; Var Key: char);
 Begin
   If key = #13 Then Button1.Click;
+  If key = #27 Then panik := true; // Suche abbrechen
 End;
 
 Procedure TForm1.FormCloseQuery(Sender: TObject; Var CanClose: boolean);

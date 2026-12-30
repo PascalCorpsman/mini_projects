@@ -11,4 +11,4 @@ Features:
 - Rename multiple files
 
 Dependencies:
-- [NativeDragDrop](https://github.com/prof7bit/NativeDragDrop) (Windows users, maybe need to add this [Pull request](https://github.com/prof7bit/NativeDragDrop/pull/1))
+- [NativeDragDrop](https://github.com/prof7bit/NativeDragDrop) (Windows users, maybe need to add this [Pull request](https://github.com/prof7bit/NativeDragDrop/pull/1)), clone it into the subfolder "NativeDragDrop" of this project
