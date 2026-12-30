@@ -206,12 +206,12 @@ Begin
   //  form2.Label1.caption := 'Time : ' + inttostr((maxtime - dt) Div 60) + ':' + ToLength('0', '', inttostr((maxtime - dt) Mod 60), 2) +
   //    ' Chars : ' + inttostr(chars) + ' Errors : ' + inttostr(Errors);
   form2.Label1.caption :=
-    'Written chars : ' + inttostr(rChars) + #13 +
-    'total amount of chars : ' + inttostr(chars) + #13 +
-    'errors in written chars : ' + inttostr(rErrors) + #13 +
-    'total amount of errors : ' + inttostr(Errors) + #13 +
-    'error rate : ' + floattostrf(rErrors / max(1, rchars) * 100, fffixed, 7, 2) + '%' + #13 +
-    'total error rate : ' + floattostrf(Errors / max(1, chars) * 100, fffixed, 7, 2) + '%' + #13 +
+    'Written chars : ' + inttostr(rChars) + LineEnding +
+    'total amount of chars : ' + inttostr(chars) + LineEnding +
+    'errors in written chars : ' + inttostr(rErrors) + LineEnding +
+    'total amount of errors : ' + inttostr(Errors) + LineEnding +
+    'error rate : ' + floattostrf(rErrors / max(1, rchars) * 100, fffixed, 7, 2) + '%' + LineEnding +
+    'total error rate : ' + floattostrf(Errors / max(1, chars) * 100, fffixed, 7, 2) + '%' + LineEnding +
     'Typing speed : ' + Floattostrf(rchars / max(1, dt), fffixed, 7, 2) + ' symbols per second.'
     ;
 End;
@@ -238,10 +238,10 @@ Begin
       UTF8delete(b, 1, 1);
     End;
   End;
-  Showmessage('Total amount of chars : ' + inttostr(chars) + #13 +
-    'Total amount of errors : ' + inttostr(Errors) + #13 + #13 +
-    'Error rate : ' + floattostrf(Errors / chars * 100, fffixed, 7, 2) + '%' + #13 +
-    'Typing speed : ' + Floattostrf(chars / dt, fffixed, 7, 2) + ' symbols per second.'
+  Showmessage('Total amount of chars : ' + inttostr(chars) + LineEnding +
+    'Total amount of errors : ' + inttostr(Errors) + LineEnding + LineEnding +
+    'Error rate : ' + floattostrf(Errors / max(1, chars) * 100, fffixed, 7, 2) + '%' + LineEnding +
+    'Typing speed : ' + Floattostrf(chars / max(1, dt), fffixed, 7, 2) + ' symbols per second.'
     );
   If Edit1.PasswordChar <> #0 Then Begin
     // Im Klassenarbeitsmodus
@@ -295,7 +295,7 @@ Begin
   Edit1.Enabled := false;
   edit1.text := '';
   Label1.caption := '';
-  Label2.caption := 'Press Start to begin.';
+  Label2.caption := 'Load a lesson (File -> Load).';
   Button1.Enabled := false;
   label1.left := 12;
   label2.left := Label1.left + label1.width;
@@ -381,19 +381,27 @@ Procedure TForm1.MenuItem2Click(Sender: TObject);
 Var
   i: Integer;
   s: String;
+  sl: TStringList;
 Begin
   If OpenDialog1.Execute Then Begin
+    // Erst prüfen, eine ungültige Datei darf die laufende Lektion nicht zerstören
+    sl := TStringList.Create;
+    Try
+      sl.LoadFromFile(OpenDialog1.FileName);
+      If sl.Count < ConfigLineCount + 1 Then Begin
+        showmessage('Error, invalid unit file, please read the readme.txt');
+        exit;
+      End;
+      Unit_data.Assign(sl);
+    Finally
+      sl.free;
+    End;
     Timer1.enabled := false; // falls man in einer Lektion neu startet
     Edit1.text := ''; // falls man in einer Lektion neu startet
-    Unit_data.Clear;
-    Unit_data.LoadFromFile(OpenDialog1.FileName);
+    Written_Data.Clear; // Die Eingaben gehören zur alten Lektion
     // Unötige Leerzeichen raus
     For i := 0 To Unit_Data.Count - 1 Do
       Unit_Data[i] := Trim(Unit_Data[i]);
-    If Unit_data.Count < ConfigLineCount + 1 Then Begin
-      showmessage('Error, invalid unit file, please read the readme.txt');
-      exit;
-    End;
     // Klassenarbeitsmodus
     If pos('true', lowercase(Unit_data[0])) <> 0 Then Begin
       Edit1.PasswordChar := '*';
@@ -449,6 +457,10 @@ Var
 Begin
   If timer1.enabled Then Begin
     showmessage('Saving only after a lection possible.');
+    exit;
+  End;
+  If Unit_Data.Count = 0 Then Begin
+    showmessage('Please load a lesson first.');
     exit;
   End;
   //  Macht eigentlich nur im KA Modus Sinn..
