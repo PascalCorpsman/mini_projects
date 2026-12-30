@@ -33,7 +33,7 @@ object Form2: TForm2
     Height = 15
     Top = 8
     Width = 62
-    Caption = 'Aktual state'
+    Caption = 'Actual state'
     ParentColor = False
   end
   object Edit1: TEdit

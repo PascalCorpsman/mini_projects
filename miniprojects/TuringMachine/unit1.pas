@@ -106,7 +106,7 @@ Type
     Procedure Button7Click(Sender: TObject);
     Procedure CheckBox2Click(Sender: TObject);
     Procedure Edit1Change(Sender: TObject);
-    Procedure Edit2KeyDown(Sender: TObject; Var Key: Word; Shift: TShiftState);
+    Procedure Edit2KeyPress(Sender: TObject; Var Key: char);
     Procedure FormCloseQuery(Sender: TObject; Var CanClose: boolean);
     Procedure FormCreate(Sender: TObject);
     Procedure GroupBox1Resize(Sender: TObject);
@@ -166,11 +166,56 @@ Var
 Begin
   i := 0; // beruhigt den Compiler
   b := 0; // beruhigt den Compiler
-  stream.read(i, sizeof(i));
+  stream.ReadBuffer(i, sizeof(i));
+  If (i < 0) Or (i > stream.Size - stream.Position) Then
+    Raise Exception.Create('Invalid string length.');
   setlength(result, i);
   For i := 1 To Length(result) Do Begin
     stream.read(b, sizeof(b));
     result[i] := chr(b);
+  End;
+End;
+
+// Liest die Datei einmal komplett durch, ohne die aktuelle Maschine zu verändern
+
+Function IsValidMachine(Const Stream: TStream): Boolean;
+Var
+  s: Single;
+  b: Byte;
+  i, j, k, p: Integer;
+  t: String;
+Begin
+  result := false;
+  s := 0;
+  b := 0;
+  i := 0;
+  p := 0;
+  Try
+    stream.ReadBuffer(s, sizeof(s)); // Version
+    If s > version Then exit(true); // Das meldet der Aufrufer
+    stream.ReadBuffer(b, sizeof(b)); // CanRun
+    stream.ReadBuffer(i, sizeof(i)); // Zustand
+    stream.ReadBuffer(i, sizeof(i)); // Schrittzähler
+    StringFromStream(stream); // Band Links
+    StringFromStream(stream); // Band Rechts
+    stream.ReadBuffer(i, sizeof(i)); // Anzahl der Regeln
+    If i < 0 Then exit;
+    For j := 1 To i Do Begin
+      For k := 1 To 6 Do Begin
+        t := StringFromStream(stream);
+        If (k In [1, 5]) And (Not TryStrToInt(t, p)) Then exit; // Zustände
+        If (k In [2, 3]) And (length(t) <> 1) Then exit; // Symbole
+      End;
+    End;
+    StringFromStream(stream); // Band Inhalt
+    For j := 1 To 3 Do // Startzustand, Endzustand, Init Position
+      stream.ReadBuffer(i, sizeof(i));
+    StringFromStream(stream); // Eingabe Alphabet
+    StringFromStream(stream); // Band Alphabet
+    stream.ReadBuffer(b, sizeof(b)); // Empty Symbol
+    result := true;
+  Except
+    // Datei ist zu kurz oder enthält ungültige Längen
   End;
 End;
 
@@ -419,7 +464,7 @@ Begin
   For i := 1 To 6 Do
     StringGrid1.ColWidths[i] := 100;
   StringGrid1.Cells[0, 0] := 'Nr.';
-  StringGrid1.Cells[1, 0] := 'Aktual state';
+  StringGrid1.Cells[1, 0] := 'Actual state';
   StringGrid1.Cells[2, 0] := 'Read symbol';
   StringGrid1.Cells[3, 0] := 'Write symbol';
   StringGrid1.Cells[4, 0] := 'Move dir';
@@ -489,7 +534,7 @@ Begin
     If Not b Then Begin
       TuringRunnning := false;
       canrun := false;
-      showmessage('Error, can not find a rule for "Aktual state = ' + inttostr(TuringState) + ' , read symbol = ' + aktsym + '"');
+      showmessage('Error, can not find a rule for "Actual state = ' + inttostr(TuringState) + ' , read symbol = ' + aktsym + '"');
     End;
     If TuringState = SpinEdit1.value Then Begin
       canrun := false;
@@ -539,17 +584,27 @@ Var
   f: Tfilestream;
   i: Integer;
   s: Single;
+  b: Boolean;
 Begin
+  If changed_ Then Begin
+    If id_yes <> Application.MessageBox('The machine has been changed, if you load an other one then all changes will be lost.'#13#10#13#10 +
+      'Do you want to continue without saving ?', 'Warning', MB_YESNO Or MB_ICONWARNING) Then exit;
+  End;
   If OpenDialog1.execute Then Begin
-    form3.ClearGraph;
     // Wenn die Maschine gerade simuliert wird, halten wir sie an
     If button2.caption = 'S&top' Then Begin
       button2.OnClick(Nil);
     End;
-    caption := caption0 + ', filename = ' + ExtractFileNameOnly(OpenDialog1.FileName);
     SaveDialog1.InitialDir := ExtractFilePath(OpenDialog1.FileName);
     i := -1; // Beruhigt den Compiler
+    b := false; // Beruhigt den Compiler
     f := TFileStream.create(OpenDialog1.FileName, fmopenread);
+    If Not IsValidMachine(f) Then Begin
+      showmessage('Error, "' + ExtractFileName(OpenDialog1.FileName) + '" is not a valid turing machine file.');
+      f.free;
+      exit;
+    End;
+    f.Position := 0;
     // Version laden
     s := -1;
     f.read(s, sizeof(s));
@@ -558,8 +613,10 @@ Begin
       f.free;
       exit;
     End;
+    form3.ClearGraph;
+    caption := caption0 + ', filename = ' + ExtractFileNameOnly(OpenDialog1.FileName);
     // Speichern ob das Ding laufen kann
-    f.read(canrun, sizeof(canrun));
+    f.read(b, sizeof(b));
     // der Altuelle Zustand
     f.read(TuringState, sizeof(TuringState));
     // Der Schrittzähler
@@ -599,7 +656,11 @@ Begin
     // Das Empty Symbol
     f.read(EmptySymbol, sizeof(EmptySymbol));
     f.free;
+    Edit4.text := EmptySymbol;
     ShowTuringState;
+    canrun := b; // Erst hier, da die Zuweisungen oben Edit1Change auslösen
+    NTuringCommand := 0;
+    TuringCommand := 0;
     changed_ := false;
   End;
 End;
@@ -671,6 +732,7 @@ Begin
     button2.OnClick(Nil);
   End;
   CanRun := true;
+  If length(edit4.text) = 1 Then EmptySymbol := edit4.text[1];
   TuringState := SpinEdit2.Value;
   BandLeft := copy(edit1.text, 1, SpinEdit3.value);
   BandRight := copy(edit1.text, SpinEdit3.value + 1, length(edit1.text));
@@ -727,6 +789,10 @@ Begin
     End;
   End;
   // Check Empty Symbol mus teil des Bandalphabetes sein
+  If utf8length(edit4.text) > 1 Then Begin
+    canRun := false;
+    Showmessage('Error, empty symbol has to be a single character.');
+  End;
   If pos(edit4.text, edit3.text) = 0 Then Begin
     canRun := false;
     Showmessage('Error, empty symbol has to be part of the band alphabet.');
@@ -820,11 +886,15 @@ Begin
   changed_ := True;
 End;
 
-Procedure TForm1.Edit2KeyDown(Sender: TObject; Var Key: Word; Shift: TShiftState
-  );
+Procedure TForm1.Edit2KeyPress(Sender: TObject; Var Key: char);
+Var
+  s: String;
 Begin
-  If pos(lowercase(chr(key)), lowercase(Tedit(sender).text)) <> 0 Then Begin
-    key := 0;
+  If key < #32 Then exit; // Steuerzeichen
+  s := Tedit(sender).text;
+  utf8delete(s, Tedit(sender).SelStart + 1, Tedit(sender).SelLength); // Die Markierung wird durch die Eingabe ersetzt
+  If pos(lowercase(key), lowercase(s)) <> 0 Then Begin
+    key := #0;
     showmessage('Value is already used.');
   End;
 End;
@@ -839,6 +909,7 @@ Begin
     Else
       canclose := false;
   End;
+  If canclose Then TuringRunnning := false; // Sonst läuft das Programm bis zum Ende der Simulation weiter
 End;
 
 End.

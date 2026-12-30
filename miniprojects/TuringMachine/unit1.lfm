@@ -190,7 +190,7 @@ object Form1: TForm1
         Width = 499
         Anchors = [akTop, akLeft, akRight]
         OnChange = Edit1Change
-        OnKeyDown = Edit2KeyDown
+        OnKeyPress = Edit2KeyPress
         TabOrder = 2
         Text = 'Edit2'
       end
@@ -199,7 +199,7 @@ object Form1: TForm1
         Height = 15
         Top = 102
         Width = 69
-        Caption = 'Band alpahet'
+        Caption = 'Band alphabet'
         ParentColor = False
       end
       object Edit3: TEdit
@@ -209,7 +209,7 @@ object Form1: TForm1
         Width = 371
         Anchors = [akTop, akLeft, akRight]
         OnChange = Edit1Change
-        OnKeyDown = Edit2KeyDown
+        OnKeyPress = Edit2KeyPress
         TabOrder = 3
         Text = 'Edit3'
       end
@@ -417,6 +417,7 @@ object Form1: TForm1
   object SaveDialog1: TSaveDialog
     DefaultExt = '.trn'
     Filter = 'Turing File|*.trn|All|*.*'
+    Options = [ofOverwritePrompt, ofEnableSizing, ofViewDetail]
     Left = 576
     Top = 464
   end

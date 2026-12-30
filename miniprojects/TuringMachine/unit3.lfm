@@ -55,6 +55,7 @@ object Form3: TForm3
   object SaveDialog1: TSaveDialog
     DefaultExt = '.bmp'
     Filter = 'Bitmap|*.bmp|All|*.*'
+    Options = [ofOverwritePrompt, ofEnableSizing, ofViewDetail]
     Left = 48
     Top = 80
   end
