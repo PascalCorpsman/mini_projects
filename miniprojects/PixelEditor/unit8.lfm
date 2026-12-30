@@ -49,6 +49,7 @@ object Form8: TForm8
     Height = 25
     Top = 288
     Width = 89
+    Cancel = True
     Caption = 'Cancel'
     Color = clGray
     Font.Color = clSilver
@@ -113,6 +114,7 @@ object Form8: TForm8
   object SaveDialog1: TSaveDialog
     DefaultExt = '.curve'
     Filter = 'Colorcurve|*.curve|All|*'
+    Options = [ofOverwritePrompt, ofEnableSizing, ofViewDetail]
     Left = 96
     Top = 144
   end

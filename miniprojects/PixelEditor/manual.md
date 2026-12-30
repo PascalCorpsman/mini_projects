@@ -15,6 +15,7 @@ Run the executable and enjoy ;).
 | --- | ---
 | wheel (up/down)| zoom (in/out)
 | CTRL + Left | Copies selection to image before drag
+| ALT + Left | Pick the color below the cursor (without changing the tool)
 | Right | when clicked inside a selected area gives access to additional features (see below)
 | double Right | access to background image dialog 
 

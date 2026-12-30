@@ -296,6 +296,10 @@ Type
     Procedure PasteSubimageFromSelectionToImage;
     Procedure Change;
     Procedure RescaleImageTo(aWidth, aHeight: integer; sm: TScaleMode);
+    Procedure ImageSizeChanged;
+    Procedure RecordImage;
+    Function ValidImageSize(aWidth, aHeight: integer): Boolean;
+    Procedure DropSelection;
     Procedure LoadBackgroundImage(aFilename: String);
   public
 
@@ -309,7 +313,7 @@ Type
     Procedure Render();
 
     Procedure CheckScrollBorders;
-    Procedure LoadImage(Const aFilename: String);
+    Procedure LoadImage(Const aFilename: String; AskOnChanges: Boolean = true);
     Procedure Spritify();
     Procedure InvertSelection;
     Procedure ExportSelection;
@@ -347,16 +351,27 @@ Uses
 Procedure TPixelEditor.OnNewButtonClick(Sender: TObject);
 Var
   s: String;
+  w, h: integer;
 Begin
   form3.Edit1.Text := inttostr(fImage.Width);
   form3.Edit2.Text := inttostr(fImage.Height);
   s := NewButton.hint;
   NewButton.hint := '';
+  If fImage.Changed Then Begin
+    If id_yes <> Application.MessageBox('There are unsaved changes which will get lost. Do you really want to create a new image without saving?', 'Question', MB_YESNO Or MB_ICONQUESTION) Then Begin
+      NewButton.hint := s;
+      exit;
+    End;
+  End;
   If form3.ShowModal = mrOK Then Begin
-    NewImage(strtointdef(form3.Edit1.Text, fImage.Width), strtointdef(form3.Edit2.Text, fImage.Height));
-    form1.caption := defcaption;
-    Form1CaptionChanged := false;
-    OnClearBackGroundImage();
+    w := strtointdef(form3.Edit1.Text, 0);
+    h := strtointdef(form3.Edit2.Text, 0);
+    If ValidImageSize(w, h) Then Begin
+      NewImage(w, h);
+      form1.caption := defcaption;
+      Form1CaptionChanged := false;
+      OnClearBackGroundImage();
+    End;
   End;
   NewButton.hint := s;
 End;
@@ -373,7 +388,7 @@ Begin
   s := OpenButton.Hint;
   OpenButton.Hint := '';
   If fImage.Changed Then Begin
-    If ID_NO = Application.MessageBox('There are unsaved changes which will get lost. Do you really want to load without saving?', 'Question', MB_YESNO Or MB_ICONQUESTION) Then Begin
+    If id_yes <> Application.MessageBox('There are unsaved changes which will get lost. Do you really want to load without saving?', 'Question', MB_YESNO Or MB_ICONQUESTION) Then Begin
       OpenButton.Hint := s;
       exit
     End;
@@ -382,8 +397,7 @@ Begin
     form1.OpenDialog1.InitialDir := ExtractFileDir(fImage.Filename);
   End;
   If Form1.OpenDialog1.Execute Then Begin
-    fImage.Clear(); // Sicherstellen dass das Changed Flag zurück gesetzt ist.
-    LoadImage(Form1.OpenDialog1.FileName);
+    LoadImage(Form1.OpenDialog1.FileName, false); // Gefragt wurde oben schon
   End;
   OpenButton.Hint := s;
 End;
@@ -392,6 +406,7 @@ Procedure TPixelEditor.OnSaveButtonClick(Sender: TObject);
 Var
   s: String;
 Begin
+  DropSelection;
   s := SaveButton.Hint;
   SaveButton.Hint := '';
   If fImage.Filename = '' Then Begin
@@ -406,13 +421,8 @@ End;
 Procedure TPixelEditor.OnSaveAsButtonClick(Sender: TObject);
 Var
   s: String;
-  KEY: Word;
 Begin
-  // Abwahl der Aktuellen Selection, sonst geht das in die Hose ...
-  If fCursor.Select.aSet And (fCursor.Tool = tSelect) Then Begin
-    key := VK_ESCAPE;
-    OpenGLControlKeyDown(FOwner, KEY, []);
-  End;
+  DropSelection;
   s := SaveAsButton.Hint;
   SaveAsButton.Hint := '';
   If fImage.Filename <> '' Then Begin
@@ -506,6 +516,8 @@ End;
 Procedure TPixelEditor.OnUndoButtonClick(Sender: TObject);
 Begin
   fUndo.PopRecording(fImage);
+  ImageSizeChanged;
+  If fImage.Changed Then Change;
   UpdateInfoLabel;
 End;
 
@@ -520,7 +532,10 @@ Begin
     TPixelImage(fCursor.Select.Data).UpsideDown;
   End
   Else Begin
+    RecordImage;
+    fUndo.PushRecording;
     fImage.UpsideDown;
+    If fImage.Changed Then Change;
   End;
 End;
 
@@ -533,7 +548,11 @@ Begin
     fCursor.Select.br.Y := fCursor.Select.tl.Y + TPixelImage(fCursor.Select.Data).Height - 1;
   End
   Else Begin
+    RecordImage;
+    fUndo.PushRecording;
     fImage.RotateCounterClockwise90;
+    ImageSizeChanged;
+    If fImage.Changed Then Change;
   End;
 End;
 
@@ -543,7 +562,10 @@ Begin
     TPixelImage(fCursor.Select.Data).LeftRight;
   End
   Else Begin
+    RecordImage;
+    fUndo.PushRecording;
     fImage.LeftRight;
+    If fImage.Changed Then Change;
   End;
 End;
 
@@ -574,13 +596,17 @@ Begin
       If ((W > fImage.Width) Or (H > fImage.Height)) And fSettings.AutoIncSize Then Begin
         RescaleImageTo(max(fImage.Width, W), max(fImage.Height, H), smResize);
         fCursor.Select.tl := point(0, 0);
-        fCursor.Select.br := point(fImage.Width - 1, fImage.Height - 1);
+        fCursor.Select.br := point(w - 1, h - 1);
         // Dadurch, das das Bild ja nur Größer geworden ist, muss die Undo Engine nicht gelöscht werden :-)
         // fUndo.Clear;
       End;
     End
     Else Begin
+      RecordImage;
+      fUndo.PushRecording;
       fImage.Rotate(Form7.FloatSpinEdit1.Value, Form7.GetScaleMode);
+      ImageSizeChanged;
+      If fImage.Changed Then Change;
     End;
   End;
   SelectRotateAngle.Hint := s;
@@ -680,8 +706,8 @@ Begin
   // If (key = VK_A) And (ssCtrl In Shift) Then SaveAsButton.Click; -- Das geht nicht ist mit Select All bereits belegt ..
   // ALT + F4 -> Global benötigt kein Extra Key handler
   If (key = VK_G) And (ssCtrl In Shift) Then GridButton.Click;
-  If (key = VK_SUBTRACT) And (shift = []) Then ZoomOutButton.Click;
-  If (key = VK_ADD) And (shift = []) Then ZoomInButton.Click;
+  If (key In [VK_SUBTRACT, VK_OEM_MINUS]) And (shift = []) Then ZoomOutButton.Click;
+  If (key In [VK_ADD, VK_OEM_PLUS]) And (shift - [ssShift] = []) Then ZoomInButton.Click; // Auf US-Tastaturen liegt das + auf Shift
   If (key = VK_X) And (Shift = []) Then ColorMonochronButton.click;
   If (key = VK_O) And (ssCtrl In Shift) Then OptionsButton.Click;
   If (key = VK_Z) And (ssCtrl In shift) Then UndoButton.Click;
@@ -826,6 +852,7 @@ Begin
   fCursor.LeftMouseButton := ssleft In Shift;
   fCursor.RightMouseButton := ssRight In Shift;
   FCursor.Scrolling := false;
+  fCursor.ColorPicking := (ssLeft In Shift) And (ssAlt In Shift);
   If ssLeft In shift Then Begin
     If (CursorIsInImageWindow()) And (Not ColorPicDialog.Visible) Then Begin
       If (DarkenButton.Style = bsRaised) Or
@@ -926,7 +953,7 @@ Begin
   fCursor.Compact.PixelPos := CursorToPixel(x, y, true);
   fCursor.UnClampedMousePos := CursorToPixel(x, y, false);
   fCursor.Pos := point(x, y);
-  If ssLeft In shift Then Begin
+  If (ssLeft In shift) And (Not fCursor.ColorPicking) Then Begin
     If (CursorIsInImageWindow()) And (Not ColorPicDialog.Visible) Then Begin
       If PencilButton.Style = bsRaised Then Begin
         // Der Pen wird als Linie gemalt, sonst "verliert" man pixel bei zu schnellen
@@ -979,7 +1006,7 @@ Begin
   End;
   fCursor.Compact.PixelPos := CursorToPixel(x, y, true);
   fCursor.Pos := Point(x, y);
-  If (button = mbLeft) Then Begin
+  If (button = mbLeft) And (Not fCursor.ColorPicking) Then Begin
     Case fCursor.Tool Of
       tEraser, tPen, tMirror,
         tLine, tEllipse, tBucket,
@@ -988,8 +1015,9 @@ Begin
             fImage.BeginUpdate;
             CursorToPixelOperation(@SetImagePixelByCursor);
             fImage.EndUpdate;
-            fundo.PushRecording;
           End;
+          // Auch wenn die Maus außerhalb des Bildes losgelassen wurde, sonst kann der Strich nicht Rückgängig gemacht werden
+          fundo.PushRecording;
         End;
       tPipette: If (CursorIsInImageWindow()) Then UnselectPipette;
       TSelect: Begin
@@ -1031,6 +1059,7 @@ Begin
   fCursor.PixelDownPos := point(-1, -1);
   fCursor.LeftMouseButton := false;
   fCursor.RightMouseButton := false;
+  fCursor.ColorPicking := false;
 End;
 
 Procedure TPixelEditor.OpenGLControlMouseWheelDown(Sender: TObject;
@@ -1075,10 +1104,9 @@ End;
 Procedure TPixelEditor.RenderGrid;
 Var
   zf: Single;
-  i, j: Integer;
+  i{$IFDEF LEGACYMODE}, j{$ENDIF}: Integer;
 {$IFNDEF LEGACYMODE}
   m, m2: TMatrix4x4;
-  vp, vs, vc: TVector4;
   gridZ: Single;
 {$ENDIF}
 Begin
@@ -1179,21 +1207,9 @@ Begin
   m := ScaleMatrix4x4(m, ScreenWidth / FOwner.Width, ScreenHeight / FOwner.Height, 1);
   SetShaderTransform(m);
   If fsettings.BackGroundTransparentPattern And (fBackGroundImageFilename = '') Then Begin
-    // Äquivalent zu: glScalef(patternScale, patternScale, 1) im Legacy-Mode.
-    // uTransform (= m) bleibt gesetzt; die Kachelkoordinaten werden vorab durch
-    // m2 transformiert, bevor sie an RenderClampedTransparentQuad übergeben werden.
-    m2 := IdentityMatrix4x4;
-    m2 := ScaleMatrix4x4(m2, fsettings.BackGroundTransparentPatternScale, fsettings.BackGroundTransparentPatternScale, 1);
-    vs := m2 * v4(zf, zf, 0, 0); // Kachelbröße als Richtungsvektor (w=0, keine Translation)
-    vc := m2 * v4(// Klammergrenzen sind loop-invariant — vorab berechnen
-      fImage.Width * zf / fsettings.BackGroundTransparentPatternScale,
-      fImage.Height * zf / fsettings.BackGroundTransparentPatternScale, 0, 1);
-    For i := 0 To (fImage.Width - 1) Div fsettings.BackGroundTransparentPatternScale Do Begin
-      For j := 0 To (fImage.Height - 1) Div fsettings.BackGroundTransparentPatternScale Do Begin
-        vp := m2 * v4(i * zf, j * zf, 0, 1); // Kachelposition (w=1, wird transliert)
-        RenderClampedTransparentQuad(vp.x, vp.y, vs.x, vs.y, vc.x, vc.y, LayerBackGroundColor + 0.01);
-      End;
-    End;
+    // Alle Kacheln auf einmal, einzeln wird das ab ca. 200x200 Pixeln unbenutzbar langsam
+    RenderTransparentPattern(0, 0, fImage.Width * zf, fImage.Height * zf,
+      fImage.Width, fImage.Height, fsettings.BackGroundTransparentPatternScale, LayerBackGroundColor + 0.01);
   End;
   If fBackGroundImageFilename <> '' Then Begin
     // glTranslatef(0, 0, LayerBackGroundColor + 0.01);
@@ -1392,11 +1408,14 @@ End;
 Procedure TPixelEditor.OnColorCurveButton(Sender: TObject);
 Var
   s: String;
+  OldChanged: Boolean;
 Begin
+  OldChanged := fImage.Changed;
   If (fCursor.Tool = tSelect) And (fCursor.Select.aSet) Then Begin
     form8.Init(TPixelImage(fCursor.Select.Data));
   End
   Else Begin
+    RecordImage;
     form8.Init(fImage);
   End;
   s := ColorCurveButton.Hint;
@@ -1406,6 +1425,13 @@ Begin
   // If Cancel, restore image from before..
   If form8.ModalResult <> mrOK Then Begin
     form8.faImage.CloneFrom(form8.fBackupImage);
+    fImage.Changed := OldChanged;
+    fUndo.StartNewRecording; // Verwirft was RecordImage aufgezeichnet hat
+  End
+  Else Begin
+    form8.ApplyCurve; // Bei Großen Bildern läßt OnLineEdit1PointChange Änderungen aus
+    fUndo.PushRecording;
+    If fImage.Changed Then Change;
   End;
   ColorCurveButton.Hint := s;
 End;
@@ -1413,12 +1439,18 @@ End;
 Procedure TPixelEditor.OnConvoluteButton(Sender: TObject);
 Var
   s: String;
+  OldChanged: Boolean;
 Begin
+  OldChanged := fImage.Changed;
   If (fCursor.Tool = tSelect) And (fCursor.Select.aSet) Then Begin
     If Not form9.Init(TPixelImage(fCursor.Select.Data)) Then exit;
   End
   Else Begin
-    If Not form9.Init(fImage) Then exit;
+    RecordImage;
+    If Not form9.Init(fImage) Then Begin
+      fUndo.StartNewRecording; // Verwirft was RecordImage aufgezeichnet hat
+      exit;
+    End;
   End;
   s := ConvoluteButton.Hint;
   ConvoluteButton.Hint := '';
@@ -1427,6 +1459,12 @@ Begin
   // If Cancel, restore image from before..
   If form9.ModalResult <> mrOK Then Begin
     form9.faImage.CloneFrom(form9.fBackupImage);
+    fImage.Changed := OldChanged;
+    fUndo.StartNewRecording; // Verwirft was RecordImage aufgezeichnet hat
+  End
+  Else Begin
+    fUndo.PushRecording;
+    If fImage.Changed Then Change;
   End;
   ConvoluteButton.Hint := s;
 End;
@@ -1773,7 +1811,7 @@ Begin
       fCursor.Select.br.x - fCursor.Select.tl.X + 1,
       fCursor.Select.br.Y - fCursor.Select.tl.Y + 1,
       false);
-    If Form6.ShowModal = mrOK Then Begin
+    If (Form6.ShowModal = mrOK) And ValidImageSize(form6.SpinEdit3.Value, form6.SpinEdit4.Value) Then Begin
       TPixelImage(fCursor.Select.Data).Rescale(form6.SpinEdit3.Value, form6.SpinEdit4.Value, Form6.GetScaleMode);
       w := form6.SpinEdit3.Value;
       h := form6.SpinEdit4.Value;
@@ -1782,7 +1820,7 @@ Begin
       If ((W > fImage.Width) Or (H > fImage.Height)) And fSettings.AutoIncSize Then Begin
         RescaleImageTo(max(fImage.Width, W), max(fImage.Height, H), smResize);
         fCursor.Select.tl := point(0, 0);
-        fCursor.Select.br := point(fImage.Width - 1, fImage.Height - 1);
+        fCursor.Select.br := point(w - 1, h - 1);
         // Dadurch, das das Bild ja nur Größer geworden ist, muss die Undo Engine nicht gelöscht werden :-)
         // fUndo.Clear;
       End;
@@ -1790,8 +1828,9 @@ Begin
   End
   Else Begin
     form6.InitWith(fImage.Width, fImage.Height, true);
-    If Form6.ShowModal = mrOK Then Begin
+    If (Form6.ShowModal = mrOK) And ValidImageSize(form6.SpinEdit3.Value, form6.SpinEdit4.Value) Then Begin
       RescaleImageTo(form6.SpinEdit3.Value, form6.SpinEdit4.Value, Form6.GetScaleMode);
+      If fImage.Changed Then Change;
     End;
   End;
 End;
@@ -1881,6 +1920,43 @@ Begin
   setlength(fDarkBrightMask, aWidth, aHeight);
 End;
 
+Procedure TPixelEditor.ImageSizeChanged;
+Begin
+  // Alles was von der Größe des Bildes abhängt
+  If (length(fDarkBrightMask) = fImage.Width) And (length(fDarkBrightMask[0]) = fImage.Height) Then exit;
+  setlength(fDarkBrightMask, fImage.Width, fImage.Height);
+  fCursor.Origin := Point(fImage.Width Div 2, fImage.Height Div 2);
+  CheckScrollBorders;
+End;
+
+Procedure TPixelEditor.RecordImage;
+Begin
+  // Zeichnet das ganze Bild auf, für Operationen die alle Pixel ändern (danach fehlt noch das PushRecording)
+  fUndo.StartNewRecording(fImage.Width * fImage.Height + 1);
+  fUndo.RecordSizeChange(fImage.Width, fImage.Height, smScale, fImage);
+End;
+
+Function TPixelEditor.ValidImageSize(aWidth, aHeight: integer): Boolean;
+Var
+  MaxSize: GLint;
+Begin
+  MaxSize := 0;
+  glGetIntegerv(GL_MAX_TEXTURE_SIZE, @MaxSize);
+  result := (aWidth >= 1) And (aHeight >= 1) And (aWidth <= MaxSize) And (aHeight <= MaxSize);
+  If Not result Then Begin
+    showmessage(format('Error, invalid image size, width and height have to be in [1 .. %d].', [MaxSize]));
+  End;
+End;
+
+Procedure TPixelEditor.DropSelection;
+Begin
+  // Die Selection ist aus dem Bild ausgeschnitten, ohne Abwahl würde das Bild mit einem Loch gespeichert
+  If (fCursor.Tool = tSelect) And fCursor.Select.aSet Then Begin
+    SelectTool(tPen);
+    SelectTool(tSelect);
+  End;
+End;
+
 Procedure TPixelEditor.LoadBackgroundImage(aFilename: String);
 Var
   gc: TGraphicClass;
@@ -1929,7 +2005,9 @@ Var
   off: Single;
   c: TRGBA;
   tl, br: TPoint;
+{$IFDEF LEGACYMODE}
   i, j: Integer;
+{$ENDIF}
   valid: Boolean;
   img: TPixelImage;
 {$IFNDEF LEGACYMODE}
@@ -2109,15 +2187,10 @@ Begin
       If SelectModeButton.Style = bsLowered Then Begin
         // Wenn der SelectMode so ist das die Transparenz nicht ignoriert wird,
         // muss hier auch das "optische" Feedback gezeigt werden
-        // TODO: Das ist natürlich mega ineffizient für "Große" Graphiken, ggf macht es Sinn hier eine  Maske vor zu halten und dann diese zu rendern ..
+        // Das Muster liegt eine Ebene tiefer und ist damit nur bei den Transparenten Pixeln zu sehen.
         img := TPixelImage(fCursor.Select.Data);
-        For i := 0 To img.Width - 1 Do Begin
-          For j := 0 To img.Height - 1 Do Begin
-            If img.GetColorAt(i, j) = upixeleditor_types.ColorTransparent Then Begin
-              RenderTransparentQuad(fCursor.Select.tl.X - 0.5 + i, fCursor.Select.tl.y - 0.5 + j, 1, 1, LayerCursor);
-            End;
-          End;
-        End;
+        RenderTransparentPattern(fCursor.Select.tl.X - 0.5, fCursor.Select.tl.y - 0.5, img.Width, img.Height,
+          img.Width, img.Height, 1, LayerCursor - 0.01);
       End;
       TPixelImage(fCursor.Select.Data).Render(fCursor.Select.tl.X - 0.5, fCursor.Select.tl.y - 0.5, LayerCursor, ColorMonochronButton.Style = bsRaised);
     End;
@@ -2441,7 +2514,7 @@ Begin
       If ((b.Width > fImage.Width) Or (b.Height > fImage.Height)) And fSettings.AutoIncSize Then Begin
         RescaleImageTo(max(fImage.Width, b.Width), max(fImage.Height, b.Height), smResize);
         fCursor.Select.tl := point(0, 0);
-        fCursor.Select.br := point(fImage.Width - 1, fImage.Height - 1);
+        fCursor.Select.br := point(b.Width - 1, b.Height - 1);
         // Dadurch, das das Bild ja nur Größer geworden ist, muss die Undo Engine nicht gelöscht werden :-)
         // fUndo.Clear;
       End;
@@ -2532,7 +2605,13 @@ Begin
         m.Write(Color7.Color, sizeof(Color7.Color));
         m.Write(Color8.Color, sizeof(Color8.Color));
         Image.AppendToPEStream(m, aFilename);
-        m.SaveToFile(aFilename);
+        Try
+          m.SaveToFile(aFilename);
+        Except
+          Image.Changed := true; // Es wurde nichts gespeichert
+          m.free;
+          Raise;
+        End;
         m.free;
         result := true;
       End;
@@ -2542,7 +2621,7 @@ Begin
   End;
 End;
 
-Procedure TPixelEditor.LoadImage(Const aFilename: String);
+Procedure TPixelEditor.LoadImage(Const aFilename: String; AskOnChanges: Boolean);
 Var
   m: TMemoryStream;
   LoadedFileVersion, i: Integer;
@@ -2551,8 +2630,9 @@ Var
   g: TGraphic;
   b: Tbitmap;
 Begin
-  If fImage.Changed Then Begin
-    If ID_NO = Application.MessageBox('There are unsaved changes which will get lost. Do you really want to load without saving?', 'Question', MB_YESNO Or MB_ICONQUESTION) Then Begin
+  If fCriticalError <> '' Then exit;
+  If AskOnChanges And fImage.Changed Then Begin
+    If id_yes <> Application.MessageBox('There are unsaved changes which will get lost. Do you really want to load without saving?', 'Question', MB_YESNO Or MB_ICONQUESTION) Then Begin
       exit
     End;
   End;
@@ -2607,17 +2687,21 @@ Begin
         Else Begin
           showmessage('Skip, nothing loaded.');
           b.free;
+          g.free;
           exit;
         End;
         b.free;
       Except
         On av: exception Do Begin
           showmessage('Error unable to load: ' + av.Message);
+          g.free;
+          exit;
         End;
       End;
       g.free;
     End;
   End;
+  fCursor.Select.aSet := false; // Die Auswahl gehörte noch zum alten Bild
   form1.caption := defcaption + ', ' + ExtractFileName(aFilename);
   Form1CaptionChanged := false;
   Application.Title := ExtractFileName(aFilename);
@@ -2829,7 +2913,7 @@ Begin
   m.LoadFromFile(FileName);
   FileVersion := -1;
   m.Read(FileVersion, SizeOf(FileVersion));
-  If FileVersion > ColorPaletteFileversion Then Begin
+  If (FileVersion < 1) Or (FileVersion > ColorPaletteFileversion) Then Begin
     showmessage('Error, invalid file version.');
     m.free;
     exit;

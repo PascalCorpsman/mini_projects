@@ -37,7 +37,7 @@ Uses upixeleditor_types;
 
 Procedure TForm5.ScrollBar1Change(Sender: TObject);
 Begin
-  edit1.text := IfThen(ScrollBar1.Position = 0, 'Exakt match', format('%d%%', [ScrollBar1.Position]));
+  edit1.text := IfThen(ScrollBar1.Position = 0, 'Exact match', format('%d%%', [ScrollBar1.Position]));
 End;
 
 Procedure TForm5.FormCreate(Sender: TObject);

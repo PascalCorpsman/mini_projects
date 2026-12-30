@@ -50,7 +50,7 @@ Type
 
     Property PixelData: TPixelArea read fPixels;
 
-    Property Changed: Boolean read fChanged;
+    Property Changed: Boolean read fChanged write fChanged;
 
     Property Height: integer read getHeight;
     Property Width: integer read getWidth;
@@ -371,7 +371,7 @@ Begin
           End;
         smScale, // Entpsricht einer Neares Neighbour Interpolation
         smSmoothScale: Begin // Entspricht einer Billinearen Interpolation
-            data[i, j] := getpixel(tmp, i * w / (NewWidth - 1), j * h / (NewHeight - 1), ScaleMode);
+            data[i, j] := getpixel(tmp, i * w / max(1, NewWidth - 1), j * h / max(1, NewHeight - 1), ScaleMode);
           End;
       End;
     End;
@@ -545,8 +545,9 @@ Procedure TPixelImage.CloneFrom(Const aSource: TPixelImage);
 Var
   i, j: Integer;
 Begin
+  // SetSize würde sonst auch den Dateinamen löschen
+  If (Width <> aSource.Width) Or (Height <> aSource.Height) Then SetSize(aSource.Width, aSource.Height);
   BeginUpdate;
-  SetSize(aSource.Width, aSource.Height);
   For i := 0 To Width - 1 Do Begin
     For j := 0 To Height - 1 Do Begin
       SetColorAt(i, j, aSource.GetColorAt(i, j));
@@ -1000,6 +1001,7 @@ Begin
     For i := 0 To Width - 1 Do Begin
       c := FPColorToRGBA(TempIntfImg.Colors[i, j]);
       c.a := 255 - c.a;
+      If c.a = AlphaTranslucent Then c := ColorTransparent; // Unsichtbare Pixel können in einer .png eine Farbe haben
       SetColorAt(i, j, c);
     End;
   End;

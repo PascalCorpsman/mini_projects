@@ -93,6 +93,8 @@ Type
   private
     { private declarations }
     Editor: TPixelEditor;
+    StartFile: String; // Die beim Programmstart übergebene Datei
+    Procedure LoadStartFile(Data: PtrInt);
     Procedure FormCloseEvent(Sender: TObject);
     Procedure SetupFrame;
   public
@@ -205,6 +207,7 @@ Begin
     ReActivateKHRDebug; // Reenable KHRDebug
 {$ENDIF}
     OpenGLControl1Resize(Nil);
+    If StartFile <> '' Then Application.QueueAsyncCall(@LoadStartFile, 0);
   End;
   Form1.Invalidate;
 End;
@@ -243,8 +246,18 @@ Begin
   End;
 End;
 
+Procedure TForm1.LoadStartFile(Data: PtrInt);
+Begin
+  Editor.LoadImage(StartFile);
+End;
+
 Procedure TForm1.FormCreate(Sender: TObject);
 Begin
+  // Die als Parameter übergebene Datei wird geöffnet, sobald OpenGL initialisiert ist
+  StartFile := '';
+  If ParamCount > 0 Then StartFile := ExpandFileName(ParamStr(1));
+  // Beim Start aus einem anderen Verzeichnis werden GFX und convmatr.def sonst nicht gefunden
+  If Not DirectoryExists('GFX') Then SetCurrentDir(ExtractFilePath(ParamStr(0)));
   (*
    * Recherche:
    * Aseprite: https://github.com/aseprite/aseprite/tree/main
@@ -278,7 +291,7 @@ End;
 Procedure TForm1.FormCloseQuery(Sender: TObject; Var CanClose: Boolean);
 Begin
   If Editor.Changed Then Begin
-    If id_no = Application.MessageBox('There are unsaved changes which will get lost. Do you really want to close without saving?', 'Question', MB_YESNO Or MB_iconQuestion) Then Begin
+    If id_yes <> Application.MessageBox('There are unsaved changes which will get lost. Do you really want to close without saving?', 'Question', MB_YESNO Or MB_iconQuestion) Then Begin
       canclose := false;
       exit;
     End;

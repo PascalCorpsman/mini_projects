@@ -62,7 +62,7 @@ Type
     Procedure StartNewRecording(aRecordChunkSize: integer = 1024);
 
     Procedure RecordPixelChange(x, y: integer; from: TRGBA); // Zeichnet eine Pixeländerung auf
-    Procedure RecordSizeChange(NewHeight, NewWidth: Integer; ScaleMode: TScaleMode; Const Image: TPixelImage);
+    Procedure RecordSizeChange(NewWidth, NewHeight: Integer; ScaleMode: TScaleMode; Const Image: TPixelImage);
 
     (*
      * Beendet eine Aufzeichnung und legt diese auf dem Stack ab
@@ -137,7 +137,7 @@ Begin
   End;
 End;
 
-Procedure TUndoEngine.RecordSizeChange(NewHeight, NewWidth: Integer;
+Procedure TUndoEngine.RecordSizeChange(NewWidth, NewHeight: Integer;
   ScaleMode: TScaleMode; Const Image: TPixelImage);
 Var
   i, j: Integer;
