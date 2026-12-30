@@ -200,6 +200,7 @@ Begin
   game.OnLeaveEditor := @LeaveEditor;
   game.OnLoadButton := @LoadLevel;
   LeaveEditor(Nil);
+  OpenDialog1.InitialDir := IncludeTrailingPathDelimiter(ExtractFilePath(ParamStr(0))) + 'Levels';
   Form1.ClientWidth := ScreenWidth;
   form1.ClientHeight := ScreenHeight;
   OpenGLControl1.Align := alClient;
@@ -239,7 +240,7 @@ End;
 Procedure TForm1.MenuItem3Click(Sender: TObject);
 Begin
   // New Level
-  game.Map.Clear;
+  game.NewLevel;
 End;
 
 Procedure TForm1.MenuItem4Click(Sender: TObject);
@@ -254,7 +255,8 @@ Procedure TForm1.MenuItem5Click(Sender: TObject);
 Begin
   // Load Level
   If OpenDialog1.Execute Then Begin
-    game.LoadFromFile(OpenDialog1.FileName);
+    If Not game.LoadFromFile(OpenDialog1.FileName) Then
+      ShowMessage('Error: "' + OpenDialog1.FileName + '" is not a valid level.');
   End;
 End;
 
@@ -310,8 +312,10 @@ End;
 Procedure TForm1.LoadLevel(Sender: TObject);
 Begin
   If OpenDialog1.Execute Then Begin
-    game.LoadFromFile(OpenDialog1.FileName);
-    game.SwitchToGame;
+    If game.LoadFromFile(OpenDialog1.FileName) Then
+      game.SwitchToGame
+    Else
+      ShowMessage('Error: "' + OpenDialog1.FileName + '" is not a valid level.');
   End;
 End;
 

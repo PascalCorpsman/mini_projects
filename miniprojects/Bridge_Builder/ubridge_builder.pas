@@ -33,7 +33,7 @@ Const
   MaxEdgeLen = 100;
 
   // TODO: Dieser Switch spart das ständige Öffnen der Load Dialoge, beim Release muss der natürlich aus sein !
-{$DEFINE IDE_DEBUG_MODE}
+{.$DEFINE IDE_DEBUG_MODE}
 
 Type
 
@@ -95,6 +95,8 @@ Type
 
     Procedure OnSelectEditCollider(Sender: TObject);
     Procedure OnSelectEditDeadzone(Sender: TObject);
+
+    Procedure AbortEdit(); // Bricht alle angefangenen Eingaben ab
   public
     Map: TMap;
     OnSwitchToEditor: TNotifyEvent;
@@ -110,7 +112,8 @@ Type
     Procedure SwitchToMainMenu;
     Procedure SwitchToGame;
     Procedure SwitchToGameSim;
-    Procedure LoadFromFile(Const aFilename: String);
+    Procedure NewLevel;
+    Function LoadFromFile(Const aFilename: String): Boolean; // False, wenn die Datei kein Level ist
   End;
 
 Implementation
@@ -159,6 +162,7 @@ End;
 Procedure TBridgeBuilder.OnResetButtonClick(Sender: TObject);
 Begin
   If assigned(Map) Then map.Reset();
+  AbortEdit; // Den Startpunkt einer angefangenen Kante gibt es nun nicht mehr
 End;
 
 Procedure TBridgeBuilder.OnExitButtonClick(Sender: TObject);
@@ -170,11 +174,10 @@ End;
 Procedure TBridgeBuilder.OnEditorButtonClick(Sender: TObject);
 Begin
   OnSwitchToEditor(self);
-  map.Clear;
+  NewLevel;
   map.EditMode := true;
   EditorScreen.setStartPoint.Checked := true;
   GameState := gsEditor;
-  StartNode := -1;
 {$IFDEF IDE_DEBUG_MODE}
   LoadFromFile(IncludeTrailingPathDelimiter(ExtractFilePath(ParamStr(0))) + 'Levels' + PathDelim + 'Level_01.lvl'); // TODO: Debug remove !
   // LoadFromFile(IncludeTrailingPathDelimiter(ExtractFilePath(ParamStr(0))) + 'Levels' + PathDelim + 'Level_02.lvl'); // TODO: Debug remove !
@@ -239,7 +242,7 @@ Begin
                 End;
                 map.ToggleUserEdge(StartNode, EndNode);
                 If (ssShift In Shift) Then Begin
-                  StartNode := EndNode;
+                  StartNode := map.FindPointIndex(gx, gy); // Beim Löschen einer Kante können sich die Indexe ändern
                 End
                 Else Begin
                   StartNode := -1;
@@ -615,11 +618,27 @@ Begin
   map.StartSim;
 End;
 
-Procedure TBridgeBuilder.LoadFromFile(Const aFilename: String);
+Procedure TBridgeBuilder.AbortEdit;
+Begin
+  StartNode := -1;
+  FinalZoneIndex := -1;
+  ColliderEdit.PointCount := 0;
+  DeadzoneEdit.PointCount := 0;
+End;
+
+Procedure TBridgeBuilder.NewLevel;
+Begin
+  AbortEdit;
+  map.Clear;
+End;
+
+Function TBridgeBuilder.LoadFromFile(Const aFilename: String): Boolean;
 Var
   dx, dy: single;
 Begin
-  map.LoadFromFile(aFilename);
+  AbortEdit;
+  result := map.LoadFromFile(aFilename);
+  If Not result Then exit;
   map.Reset();
   // Immer auf "Fullscreen" scrollen
   dx := ScreenWidth / map.Dim.X;
