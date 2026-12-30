@@ -382,7 +382,7 @@ Begin
     If sinnlos Then Begin
       OpenGLControl1.Cursor := crdefault;
       Image1.Visible := false;
-      Image1.Visible := false;
+      Image2.Visible := false;
       Label1.Visible := false;
       Label2.Visible := false;
       Label3.Visible := false;
@@ -398,13 +398,13 @@ Begin
       If Windowscursor Then Begin
         OpenGLControl1.Cursor := crdefault;
         Image1.Visible := mousedir;
-        Image1.Visible := Not mousedir;
+        Image2.Visible := Not mousedir;
       End
       Else Begin
         OpenGLControl1.Cursor := crnone;
         OpenGLControl1.SetFocus;
         Image1.Visible := false;
-        Image1.Visible := false;
+        Image2.Visible := false;
       End;
     End;
   End;

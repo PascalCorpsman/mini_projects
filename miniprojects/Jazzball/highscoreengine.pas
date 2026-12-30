@@ -33,6 +33,39 @@ Type
 
 Implementation
 
+Const
+  HexPrefix = 'HEX:';
+
+  (*
+   * Beim Verschlüsseln können Zeilenumbrüche entstehen, die beim Laden die Zeile zerteilen würden.
+   * Nur solche Zeilen werden Hexadezimal gespeichert, alle anderen wie bisher.
+   *)
+
+Function LineToHex(Const s: String): String;
+Var
+  i: Integer;
+Begin
+  result := s;
+  If (pos(#10, s) = 0) And (pos(#13, s) = 0) And (pos(#26, s) = 0) Then exit;
+  result := HexPrefix;
+  For i := 1 To length(s) Do
+    result := result + inttohex(ord(s[i]), 2);
+End;
+
+Function HexToLine(Const s: String): String;
+Var
+  i: Integer;
+Begin
+  result := s;
+  If pos(HexPrefix, s) <> 1 Then exit;
+  result := '';
+  i := length(HexPrefix) + 1;
+  While i < length(s) Do Begin
+    result := result + chr(StrToIntDef('$' + copy(s, i, 2), 0));
+    inc(i, 2);
+  End;
+End;
+
 Constructor Thighscore.create(source: String; Maxitems: integer);
 Var
   f: Textfile;
@@ -48,7 +81,8 @@ Begin
     x := 0;
     While Not eof(f) Do Begin
       readln(f, bet);
-      data.Add(deshifre(decode(bet, 12 + (X + 3))));
+      bet := deshifre(decode(HexToLine(bet), 12 + (X + 3)));
+      If checkdata(bet) Then data.Add(bet); // Beschädigte Zeilen führten sonst beim Sortieren zu einer Exception
       inc(x);
     End;
     closefile(f);
@@ -105,7 +139,7 @@ Begin
   assignfile(f, sourcepath);
   rewrite(f);
   For x := 0 To data.count - 1 Do
-    writeln(f, shifre(encode(data[x], 12 + (x + 3))));
+    writeln(f, LineToHex(shifre(encode(data[x], 12 + (x + 3)))));
   closefile(f);
 End;
 
@@ -167,6 +201,7 @@ Var
   i: integer;
 Begin
   result := true;
+  bet := '';
   For i := length(item) Downto 1 Do
     If item[i] = ' ' Then Begin
       bet := copy(item, i + 1, length(item));

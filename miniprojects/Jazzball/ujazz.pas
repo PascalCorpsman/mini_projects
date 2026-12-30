@@ -135,16 +135,9 @@ Begin
 End;
 
 Function extractstring(s: String): String;
-Var
-  x: integer;
 Begin
-  For x := length(s) Downto 1 Do
-    If (s[x] = ' ') Or (s[x] = '=') Then Begin
-      s := copy(s, x + 1, length(s));
-      s := trim(s);
-      break;
-    End;
-  result := s;
+  // Alles nach dem "=", der Spielername darf Leerzeichen enthalten
+  result := trim(copy(s, pos('=', s) + 1, length(s)));
 End;
 
 Function extractinteger(s: String): integer;
@@ -163,14 +156,17 @@ End;
 Procedure Writeini; // Schreiben der Konfigurationsdatei
 Var
   f: Textfile;
+  fs: TFormatSettings;
 Begin
-  If Fileexists(IncludeTrailingPathDelimiter(extractfilepath(paramstr(0))) + 'config.ini') Then Begin
+  fs := DefaultFormatSettings;
+  fs.DecimalSeparator := '.'; // Readini erwartet den Punkt
+  Try // Ein schreibgeschützter Ordner darf das Beenden nicht verhindern
     assignfile(f, IncludeTrailingPathDelimiter(extractfilepath(paramstr(0))) + 'config.ini');
     rewrite(f);
     writeln(f, 'WindowWidth = ' + inttostr(screenwidth));
     writeln(f, 'WindowHeight = ' + inttostr(screenheight));
     writeln(f, 'BallRotateSpeed = ' + inttostr(BallRotatespeed));
-    writeln(f, 'BallSpeed = ' + floattostr(Ballspeed));
+    writeln(f, 'BallSpeed = ' + floattostr(Ballspeed, fs));
     writeln(f, 'Divider = ' + inttostr(Teiler));
     writeln(f, 'MinBall = ' + inttostr(minBall));
     writeln(f, 'WindowsCursor = ' + inttostr(ord(Windowscursor)));
@@ -181,8 +177,9 @@ Begin
     writeln(f, 'BarSpeed = ' + inttostr(barspeed));
     writeln(f, 'AutoJump = ' + inttostr(autosprung));
     writeln(f, 'PlayerName = ' + Bezeichnung);
-    writeln(f, 'BallSpeedInc = ' + floattostr(ballspeedinc2));
+    writeln(f, 'BallSpeedInc = ' + floattostr(ballspeedinc2, fs));
     closefile(f);
+  Except
   End;
 End;
 
@@ -701,7 +698,6 @@ Begin
       If level.data[x, y] = 1 Then inc(c);
   level.flaeche := round((c / z) * 100);
   form1.label3.caption := 'Area : ' + inttostr(level.flaeche);
-  If level.flaeche >= autosprung Then spielende;
 End;
 
 Procedure barprogress;
@@ -757,6 +753,7 @@ Begin
           End;
       End;
   flaecheberechnen;
+  If level.flaeche >= autosprung Then spielende;
   baronprogress := false;
   For x := 1 To high(level.data) - 1 Do
     For y := 1 To high(level.data[1]) - 1 Do
