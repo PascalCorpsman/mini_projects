@@ -218,9 +218,11 @@ Begin
           x := Mouse.CursorPos.x;
           y := Mouse.CursorPos.Y;
           b := CaptureScreen();
-          c := b.canvas.Pixels[X, y];
+          // Der Screenshot beginnt links oben im Desktop, das ist bei mehreren Monitoren nicht zwingend 0, 0
+          c := b.canvas.Pixels[X - Screen.DesktopLeft, y - Screen.DesktopTop];
           b.free;
           Form1.LoadColor(c);
+          Form1.Cursor := crDefault;
           form1.Timer1.Enabled := true;
           result := 0;
           exit;
@@ -304,6 +306,7 @@ Begin
   c := b.canvas.Pixels[p.x, p.y];
   LoadColor(c);
   b.free;
+  Cursor := crDefault;
 {$ENDIF}
 End;
 
@@ -392,7 +395,7 @@ Begin
     inttostr(b * 256 * 256 + g * 256 + r) + LineEnding +
     format('$00%0.2x%0.2x%0.2x', [b, g, r]) + LineEnding +
     format('0x00%0.2x%0.2x%0.2x', [b, g, r]) + LineEnding +
-    format('0x%0.2x%0.2x%0.2x', [b, g, r])
+    format('0x%0.2x%0.2x%0.2x', [r, g, b]) // java.awt.Color erwartet Rot im höchsten Byte
     ;
   // -- Ab Hier Komplementärfarbe --
   r := 255 - r;
@@ -422,7 +425,7 @@ Begin
     inttostr(b * 256 * 256 + g * 256 + r) + LineEnding +
     format('$00%0.2x%0.2x%0.2x', [b, g, r]) + LineEnding +
     format('0x00%0.2x%0.2x%0.2x', [b, g, r]) + LineEnding +
-    format('0x%0.2x%0.2x%0.2x', [b, g, r])
+    format('0x%0.2x%0.2x%0.2x', [r, g, b]) // java.awt.Color erwartet Rot im höchsten Byte
     ;
   // -- Ab hier die Max Distance Farbe
   r := SpinEdit1.Value;
@@ -453,7 +456,7 @@ Begin
     inttostr(b * 256 * 256 + g * 256 + r) + LineEnding +
     format('$00%0.2x%0.2x%0.2x', [b, g, r]) + LineEnding +
     format('0x00%0.2x%0.2x%0.2x', [b, g, r]) + LineEnding +
-    format('0x%0.2x%0.2x%0.2x', [b, g, r])
+    format('0x%0.2x%0.2x%0.2x', [r, g, b]) // java.awt.Color erwartet Rot im höchsten Byte
     ;
 End;
 
@@ -516,6 +519,10 @@ Begin
   form1.SpinEdit1.Value := c And $FF;
   form1.SpinEdit2.Value := (c And $FF00) Shr 8;
   form1.SpinEdit3.Value := (c And $FF0000) Shr 16;
+  // Nicht jedes Widgetset meldet das Setzen der Werte via OnChange
+  form1.ScrollBar1.Position := form1.SpinEdit1.Value;
+  form1.ScrollBar2.Position := form1.SpinEdit2.Value;
+  form1.ScrollBar3.Position := form1.SpinEdit3.Value;
   Form1.Invalidate;
 End;
 
