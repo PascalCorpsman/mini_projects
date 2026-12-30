@@ -165,6 +165,13 @@ Begin
     result := true;
 End;
 
+Procedure InitQuicksort;
+Begin
+  // Reste einer abgebrochenen Sortierung entfernen
+  If assigned(QuickStack) Then QuickStack.Clear;
+  push(0, cnt - 1, 0, cnt - 1, QuickArr[(cnt - 1) Div 2]);
+End;
+
 { TForm1 }
 
 Procedure PaintArr(Const Canvas: TCanvas; Const Arr: TArr);
@@ -526,6 +533,7 @@ Var
   i: Integer;
 Begin
   run := false;
+  Button1.Caption := '&Start';
   Application.ProcessMessages;
   For i := 0 To cnt - 1 Do Begin
     BubbleArr[i] := Random(PaintBox1.Width) + 1;
@@ -552,7 +560,7 @@ Begin
   QuickFin := false;
   label3.caption := 'Quicksort';
   Quicksteps := 0;
-  push(0, cnt - 1, 0, cnt - 1, QuickArr[(cnt - 1) Div 2]);
+  InitQuicksort;
 
   // Buttom Up Heap Sort
   HeapFin := false;
@@ -585,6 +593,7 @@ Begin
     QuickArr[i] := BubbleArr[i];
     HeapArr[i] := BubbleArr[i];
   End;
+  InitQuicksort;
   // Repaint
   PaintBox1.Refresh;
   PaintBox2.Refresh;
