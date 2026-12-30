@@ -144,7 +144,7 @@ Var
   t: tfpoint;
 Begin
   If Key = 27 Then Close;
-  If Key = VK_add Then Begin
+  If (Key = VK_add) Or (Key = VK_OEM_PLUS) Then Begin
     For i := 0 To high(Things) Do
       If assigned(Things[i]) Then Begin
         t := Things[i].SpeedVektor;
@@ -153,7 +153,7 @@ Begin
         Things[i].SpeedVektor := t;
       End;
   End;
-  If Key = VK_SUBTRACT Then Begin
+  If (Key = VK_SUBTRACT) Or (Key = VK_OEM_MINUS) Then Begin
     For i := 0 To high(Things) Do
       If assigned(Things[i]) Then Begin
         t := Things[i].SpeedVektor;
