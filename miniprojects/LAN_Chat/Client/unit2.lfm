@@ -2,10 +2,10 @@ object Form2: TForm2
   Left = 351
   Height = 461
   Top = 111
-  Width = 208
+  Width = 248
   Caption = 'Form2'
   ClientHeight = 461
-  ClientWidth = 208
+  ClientWidth = 248
   Position = poScreenCenter
   LCLVersion = '3.99.0.0'
   OnCreate = FormCreate
@@ -14,10 +14,10 @@ object Form2: TForm2
     Left = 8
     Height = 89
     Top = 328
-    Width = 185
+    Width = 225
     Caption = ' Server settings '
     ClientHeight = 72
-    ClientWidth = 183
+    ClientWidth = 223
     TabOrder = 2
     object Label1: TLabel
       Left = 8
@@ -30,7 +30,7 @@ object Form2: TForm2
       Left = 48
       Height = 26
       Top = 6
-      Width = 128
+      Width = 168
       TabOrder = 0
       Text = 'Edit1'
     end
@@ -45,7 +45,7 @@ object Form2: TForm2
       Left = 48
       Height = 26
       Top = 38
-      Width = 128
+      Width = 168
       TabOrder = 1
       Text = 'Edit2'
     end
@@ -58,10 +58,10 @@ object Form2: TForm2
     Caption = 'Username:'
   end
   object Edit3: TEdit
-    Left = 88
+    Left = 112
     Height = 26
     Top = 8
-    Width = 105
+    Width = 121
     TabOrder = 0
     Text = 'Edit3'
   end
@@ -73,16 +73,16 @@ object Form2: TForm2
     Caption = 'Own Color: '
   end
   object Shape1: TShape
-    Left = 88
+    Left = 112
     Height = 26
     Top = 72
-    Width = 105
+    Width = 121
   end
   object Button1: TButton
     Left = 8
     Height = 25
     Top = 424
-    Width = 185
+    Width = 225
     Caption = 'OK'
     ModalResult = 1
     TabOrder = 3
@@ -95,10 +95,10 @@ object Form2: TForm2
     Caption = 'Password'
   end
   object Edit4: TEdit
-    Left = 88
+    Left = 112
     Height = 26
     Top = 39
-    Width = 105
+    Width = 121
     EchoMode = emPassword
     PasswordChar = '*'
     TabOrder = 1
@@ -136,10 +136,10 @@ object Form2: TForm2
     Caption = 'Background'
   end
   object Shape2: TShape
-    Left = 88
+    Left = 112
     Height = 26
     Top = 168
-    Width = 105
+    Width = 121
   end
   object Label7: TLabel
     Left = 8
@@ -149,10 +149,10 @@ object Form2: TForm2
     Caption = 'Other Color: '
   end
   object Shape3: TShape
-    Left = 88
+    Left = 112
     Height = 26
     Top = 104
-    Width = 105
+    Width = 121
   end
   object Label8: TLabel
     Left = 8
@@ -162,16 +162,16 @@ object Form2: TForm2
     Caption = 'Time Color: '
   end
   object Shape4: TShape
-    Left = 88
+    Left = 112
     Height = 26
     Top = 136
-    Width = 105
+    Width = 121
   end
   object ScrollBar1: TScrollBar
     Left = 8
     Height = 14
     Top = 304
-    Width = 185
+    Width = 225
     Max = 10000
     PageSize = 0
     TabOrder = 7
