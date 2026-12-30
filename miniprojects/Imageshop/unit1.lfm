@@ -24,6 +24,7 @@ object Form1: TForm1
     Style = lbOwnerDrawFixed
     TabOrder = 0
     TopIndex = -1
+    OnClick = ListBox1Click
     OnDrawItem = ListBox1DrawItem
   end
   object Panel1: TPanel
@@ -86,6 +87,7 @@ object Form1: TForm1
       end
       object MenuItem5: TMenuItem
         Caption = 'Save scene as'
+        ShortCut = 24659
         OnClick = MenuItem5Click
       end
       object MenuItem3: TMenuItem
@@ -129,6 +131,7 @@ object Form1: TForm1
   object SaveDialog1: TSaveDialog
     DefaultExt = '.scene'
     Filter = 'Scenefile|*.scene|All|*.*'
+    Options = [ofOverwritePrompt, ofEnableSizing, ofViewDetail]
     Left = 296
     Top = 288
   end

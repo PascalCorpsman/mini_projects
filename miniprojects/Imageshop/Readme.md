@@ -6,6 +6,7 @@ Inspired by [Imageshop](https://github.com/sysrpl/Codebot.ImageShop/tree/master)
 
 Features:
 - Load/ save scenes
+- Load images (bmp, png, jpg) and save the result (bmp, png with transparency, jpg)
 - Operands are boxes which can be connected, using a graphical editor
 - Integrated FPC interpreter to define new operands without the need of recompiling
 

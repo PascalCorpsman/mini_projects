@@ -64,6 +64,7 @@ Type
     SynEdit1: TSynEdit;
     SynPasSyn1: TSynPasSyn;
     Procedure Button1Click(Sender: TObject);
+    Procedure Button2Click(Sender: TObject);
     Procedure Button3Click(Sender: TObject);
     Procedure Button4Click(Sender: TObject);
     Procedure Button5Click(Sender: TObject);
@@ -84,13 +85,13 @@ Implementation
 
 {$R *.lfm}
 
-Uses unit4;
+Uses math, unit4;
 
 { TForm3 }
 
 Procedure TForm3.Button5Click(Sender: TObject);
 Begin
-  form4.left := Form3.Left + Form3.Width;
+  form4.left := min(Form3.Left + Form3.Width, Screen.Width - Form4.Width); // Nicht aus dem Bildschirm heraus schieben
   form4.Top := Form3.Top;
   If Not form4.Visible Then form4.Show;
 End;
@@ -106,6 +107,31 @@ Begin
     Memo1.Text := comp.Errormessage;
     If Panel2.Height <= 1 Then
       Panel2.Height := 100;
+  End;
+End;
+
+Procedure TForm3.Button2Click(Sender: TObject);
+Var
+  Params: TStringArray;
+Begin
+  // Führt die Funktion mit den Werten aus dem Testbereich aus
+  button1.Click;
+  If memo1.Text <> 'well done.' Then exit;
+  Params := Nil;
+  setlength(Params, 1);
+  Params[0] := edit1.text + ';' + edit2.text + ';' + edit3.text + ';' + edit4.text;
+  If GroupBox3.Visible Then Begin
+    setlength(Params, 2);
+    Params[1] := edit5.text + ';' + edit6.text + ';' + edit7.text + ';' + edit8.text;
+  End;
+  setlength(Params, high(Params) + 4);
+  Params[high(Params) - 2] := edit9.text;
+  Params[high(Params) - 1] := edit10.text;
+  Params[high(Params)] := edit11.text;
+  Try
+    memo1.Text := 'Result (Red;Green;Blue;Alpha): ' + comp.CallFunction('DoTheSliderPixelOperation', Params);
+  Except
+    On E: Exception Do memo1.Text := E.Message;
   End;
 End;
 

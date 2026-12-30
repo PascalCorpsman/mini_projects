@@ -94,6 +94,7 @@ Type
     Procedure FormCloseQuery(Sender: TObject; Var CanClose: boolean);
     Procedure FormCreate(Sender: TObject);
     Procedure FormDestroy(Sender: TObject);
+    Procedure ListBox1Click(Sender: TObject);
     Procedure ListBox1DrawItem(Control: TWinControl; Index: Integer;
       ARect: TRect; State: TOwnerDrawState);
     Procedure MenuItem2Click(Sender: TObject);
@@ -129,6 +130,9 @@ Type
     fdefcaption: String;
     fchanged: Boolean;
     fZoom: Single;
+    fHint: String;
+    fResultChanged: Boolean; // True, wenn das Ausgabebild neu berechnet werden muss
+    fResultTex: TGraphikItem;
     Function GetSelectedElement(x, y: integer): TNode;
     Procedure OnNodeCloseButtonClick(Sender: TObject);
     Procedure OnOutConnectorClick(Sender: TObject);
@@ -144,6 +148,10 @@ Type
     Procedure Clear;
     Procedure SetEvents(Var Element: TNode);
     Procedure SetupFrame;
+    Function DiscardChanges: Boolean; // False, wenn der User seine ungespeicherte Szene behalten will
+    Procedure FirstRepaint(Data: PtrInt);
+    Function PendingElement: String; // Name des in der Listbox gewählten und noch nicht eingefügten Elementes, sonst ''
+    Procedure UpdateResultTex(Const dim: TPoint);
   public
     Procedure CreateListBoxMenu; // Erzeugt das Menü für die Listbox
   End;
@@ -209,6 +217,7 @@ Begin
       End;
       setlength(fNodes, high(fNodes));
       OnNodeChange(Nil);
+      exit;
     End;
   End;
 End;
@@ -233,7 +242,7 @@ Begin
         Else Begin
           fConnector.Element.InNode := sender As TNode;
           If Not fResultingImage.CheckEndlesRecursion(length(fNodes)) Then Begin
-            ShowMessage('Inserting this connection would give a endless recursion. Please remove the circel in your design first.');
+            ShowMessage('Inserting this connection would give an endless recursion. Please remove the circle in your design first.');
             fConnector.Element.InNode := Nil;
           End;
         End;
@@ -245,7 +254,7 @@ Begin
         Else Begin
           fConnector.Element.In2Node := sender As TNode;
           If Not fResultingImage.CheckEndlesRecursion(length(fNodes)) Then Begin
-            ShowMessage('Inserting this connection would give a endless recursion. Please remove the circel in your design first.');
+            ShowMessage('Inserting this connection would give an endless recursion. Please remove the circle in your design first.');
             fConnector.Element.In2Node := Nil;
           End;
         End;
@@ -283,7 +292,7 @@ Begin
       Else Begin
         (sender As TNode).InNode := fConnector.Element;
         If Not fResultingImage.CheckEndlesRecursion(length(fNodes)) Then Begin
-          ShowMessage('Inserting this connection would give a endless recursion. Please remove the circel in your design first.');
+          ShowMessage('Inserting this connection would give an endless recursion. Please remove the circle in your design first.');
           (sender As TNode).InNode := Nil;
         End;
       End;
@@ -312,7 +321,7 @@ Begin
       Else Begin
         (sender As TNode).In2Node := fConnector.Element;
         If Not fResultingImage.CheckEndlesRecursion(length(fNodes)) Then Begin
-          ShowMessage('Inserting this connection would give a endless recursion. Please remove the circel in your design first.');
+          ShowMessage('Inserting this connection would give an endless recursion. Please remove the circle in your design first.');
           (sender As TNode).In2Node := Nil;
         End;
       End;
@@ -331,33 +340,17 @@ Begin
 End;
 
 Procedure TForm1.OnHint(Sender: TObject; aHint: String);
-Var
-  w, h: integer;
 Begin
-  If aHint <> '' Then Begin
-    PaintBox1.Canvas.Pen.Color := clblack;
-    PaintBox1.Canvas.Brush.Color := clSilver;
-    PaintBox1.Canvas.Brush.Style := bsSolid;
-    w := PaintBox1.Canvas.TextWidth(aHint);
-    h := PaintBox1.Canvas.TextHeight(aHint);
-    PaintBox1.Canvas.Rectangle(
-      PaintBox1.Width - w - 4,
-      PaintBox1.Height - h - 4,
-      PaintBox1.Width,
-      PaintBox1.Height
-      );
-    PaintBox1.Canvas.TextOut(
-      PaintBox1.Width - w - 2,
-      PaintBox1.Height - h - 2,
-      aHint
-      );
-  End;
+  fHint := aHint;
+  PaintBox1.Invalidate;
 End;
 
 Procedure TForm1.OnNodeChange(Sender: TObject);
 Begin
   // Keep rendering inside regular paint cycle. Direct GL drawing from
   // arbitrary callbacks may overdraw outside control bounds on GTK backends.
+  fResultChanged := true;
+  If assigned(Sender) Then SetChanged; // Ein Slider wurde bewegt, oder ein Bild geladen
   PaintBox1.Invalidate;
   OpenGLControl1.Invalidate;
 End;
@@ -390,10 +383,7 @@ Var
   x, y, i, j: integer;
   s: Single;
 Begin
-  fFilename := Filename;
-  fchanged := false;
-  SetCaption;
-  f := TFileStream.Create(fFilename, fmCreate Or fmOpenWrite);
+  f := TFileStream.Create(Filename, fmCreate Or fmOpenWrite);
   // Anwendungsversion
   i := Version;
   f.Write(i, SizeOf(i));
@@ -458,95 +448,142 @@ Begin
   End;
   f.Write(y, SizeOf(y));
   f.free;
+  fFilename := Filename;
+  fchanged := false;
+  SetCaption;
 End;
 
 Procedure TForm1.LoadScene(Const Filename: String);
 Var
-  j, ver, i, x, y: integer;
   f: TFileStream;
+  Missing: String;
+
+  Function ReadNodeIndex: integer;
+  Begin
+    result := -1;
+    f.ReadBuffer(result, SizeOf(result));
+    If (result < -1) Or (result > high(fNodes)) Then Raise Exception.Create('invalid connection.');
+  End;
+
+  Function ReadSourceFilename: String;
+  Begin
+    result := SetDirSeparators(f.ReadAnsiString);
+    // Der Pfad ist absolut, wurde die Anwendung verschoben, liegt die Datei trotzdem im Ordner operations
+    If Not FileExists(result) Then
+      result := IncludeTrailingPathDelimiter(ExtractFilePath(ParamStr(0))) + 'operations' + PathDelim + ExtractFileName(result);
+  End;
+
+Var
+  j, ver, i, x, y, cnt: integer;
   s: String;
   si: Single;
+  n: TNode;
 Begin
   Clear;
   fZoom := 1;
-  fFilename := Filename;
-  f := TFileStream.Create(Filename, fmOpenRead);
-  // Versionsnummer
-  ver := 0;
-  f.Read(ver, SizeOf(ver));
-  If ver >= 5 Then Begin
-    si := 1;
-    f.Read(si, SizeOf(si));
-    fZoom := si;
-  End;
-  // Anzahl
-  i := 0;
-  f.Read(i, SizeOf(i));
-  setlength(fNodes, i);
-  // Alle Elemente
-  For i := 0 To high(fNodes) Do Begin
-    s := f.ReadAnsiString;
-    x := 0;
-    f.Read(x, SizeOf(x));
-    y := 0;
-    f.Read(y, SizeOf(y));
-    For j := 0 To high(fOperators) Do Begin
-      If fOperators[j].Element.ClassName = s Then Begin
-        fNodes[i] := fOperators[j].Element.Create(PaintBox1, x, y);
+  Missing := '';
+  Try
+    f := TFileStream.Create(Filename, fmOpenRead Or fmShareDenyWrite);
+    Try
+      // Versionsnummer
+      ver := 0;
+      f.ReadBuffer(ver, SizeOf(ver));
+      If ver >= 5 Then Begin
+        si := 1;
+        f.ReadBuffer(si, SizeOf(si));
+        If (si > 0.0001) And (si < 10000) Then fZoom := si;
+      End;
+      // Anzahl
+      cnt := 0;
+      f.ReadBuffer(cnt, SizeOf(cnt));
+      // Alle Elemente
+      For i := 0 To cnt - 1 Do Begin
+        s := f.ReadAnsiString;
+        x := 0;
+        f.ReadBuffer(x, SizeOf(x));
+        y := 0;
+        f.ReadBuffer(y, SizeOf(y));
+        n := Nil;
+        // Die beiden stehen nur dann in fOperators, wenn es im Ordner operations auch eine passende Datei gibt
+        If s = TCustomOperator.ClassName Then n := TCustomOperator.Create(PaintBox1, x, y);
+        If s = TCustomBlender.ClassName Then n := TCustomBlender.Create(PaintBox1, x, y);
+        For j := 0 To high(fOperators) Do Begin
+          If assigned(n) Then break;
+          If fOperators[j].Element.ClassName = s Then Begin
+            n := fOperators[j].Element.Create(PaintBox1, x, y);
+          End;
+        End;
+        If Not assigned(n) Then Raise Exception.Create('unknown element.');
+        setlength(fNodes, high(fNodes) + 2);
+        fNodes[high(fNodes)] := n;
         SetEvents(fNodes[i]);
-        break;
+        If ver >= 3 Then Begin // Ab Version 3 können die Sliderpositionen und Bilder mit gespeichert
+          // Den Relativen Pfad eines Bildes Speichern
+          If (fNodes[i] Is TImageSource) Then Begin
+            s := f.ReadAnsiString();
+            Try
+              (fNodes[i] As TImageSource).Filename := s;
+            Except
+              // Defektes Bild, wird unten gemeldet
+            End;
+            If (s <> '') And (fNodes[i].GetImageDimension().x = 0) Then Missing := Missing + LineEnding + s;
+          End;
+          If (fNodes[i] Is TOneInputSliderNode) Then Begin
+            si := 0;
+            f.ReadBuffer(si, sizeof(si));
+            (fNodes[i] As TOneInputSliderNode).SliderPosition := si;
+          End;
+          If (fNodes[i] Is TTwoInputSliderNode) Then Begin
+            si := 0;
+            f.ReadBuffer(si, sizeof(si));
+            (fNodes[i] As TTwoInputSliderNode).SliderPosition := si;
+          End;
+        End;
+        If ver >= 4 Then Begin
+          If (fNodes[i] Is TCustomOperator) Then Begin
+            s := ReadSourceFilename;
+            If Not TCustomOperator(fNodes[i]).LoadSourceCode(s) Then Missing := Missing + LineEnding + s;
+          End;
+          If (fNodes[i] Is TCustomBlender) Then Begin
+            s := ReadSourceFilename;
+            If Not TCustomBlender(fNodes[i]).LoadSourceCode(s) Then Missing := Missing + LineEnding + s;
+          End;
+        End;
       End;
+      // Die Kanten
+      For i := 0 To high(fNodes) Do Begin
+        j := ReadNodeIndex;
+        If j <> -1 Then Begin
+          fNodes[i].InNode := fNodes[j];
+        End;
+        j := ReadNodeIndex;
+        If j <> -1 Then Begin
+          fNodes[i].In2Node := fNodes[j];
+        End;
+      End;
+      // Die Verbindung zum Finalbild
+      j := ReadNodeIndex;
+      If j <> -1 Then Begin
+        fResultingImage.InNode := fNodes[j];
+        If Not fResultingImage.CheckEndlesRecursion(length(fNodes)) Then Raise Exception.Create('invalid connection.');
+      End;
+    Finally
+      f.free;
     End;
-    If ver >= 3 Then Begin // Ab Version 3 können die Sliderpositionen und Bilder mit gespeichert
-      // Den Relativen Pfad eines Bildes Speichern
-      If (fNodes[i] Is TImageSource) Then Begin
-        (fNodes[i] As TImageSource).Filename := f.ReadAnsiString();
-      End;
-      If (fNodes[i] Is TOneInputSliderNode) Then Begin
-        si := 0;
-        f.Read(si, sizeof(si));
-        (fNodes[i] As TOneInputSliderNode).SliderPosition := si;
-      End;
-      If (fNodes[i] Is TTwoInputSliderNode) Then Begin
-        si := 0;
-        f.Read(si, sizeof(si));
-        (fNodes[i] As TTwoInputSliderNode).SliderPosition := si;
-      End;
-    End;
-    If ver >= 4 Then Begin
-      If (fNodes[i] Is TCustomOperator) Then Begin
-        s := f.ReadAnsiString;
-        TCustomOperator(fNodes[i]).LoadSourceCode(s);
-      End;
-      If (fNodes[i] Is TCustomBlender) Then Begin
-        s := f.ReadAnsiString;
-        TCustomBlender(fNodes[i]).LoadSourceCode(s);
-      End;
+    fFilename := Filename;
+  Except
+    On E: Exception Do Begin
+      Clear;
+      ShowMessage('Could not load scene: ' + Filename + LineEnding + E.Message);
     End;
   End;
-  // Die Kanten
-  For i := 0 To high(fNodes) Do Begin
-    j := -1;
-    f.Read(j, SizeOf(j));
-    If j <> -1 Then Begin
-      fNodes[i].InNode := fNodes[j];
-    End;
-    j := -1;
-    f.Read(j, SizeOf(j));
-    If j <> -1 Then Begin
-      fNodes[i].In2Node := fNodes[j];
-    End;
-  End;
-  // Die Verbindung zum Finalbild
-  j := -1;
-  f.Read(j, SizeOf(j));
-  If j <> -1 Then Begin
-    fResultingImage.InNode := fNodes[j];
-  End;
-  f.free;
   fchanged := false;
+  fHint := '';
   SetCaption;
   OnNodeChange(Nil);
+  If Missing <> '' Then Begin
+    ShowMessage('The scene uses files that are missing or not readable:' + Missing);
+  End;
 End;
 
 Procedure TForm1.Clear;
@@ -554,6 +591,8 @@ Var
   i: Integer;
 Begin
   fConnector.Connector := ctnone;
+  fSelectedElement := Nil;
+  fHint := '';
   For i := 0 To high(fNodes) Do Begin
     fNodes[i].Free;
   End;
@@ -583,6 +622,55 @@ Procedure TForm1.SetupFrame;
 Begin
   glEnable(GL_DEPTH_TEST); // Tiefentest
   glDepthFunc(gl_less);
+End;
+
+Function TForm1.DiscardChanges: Boolean;
+Begin
+  result := true;
+  If fchanged Then Begin
+    result := ID_YES = Application.MessageBox('You did not save yet, do you want to discard your changes?', 'Warning', MB_YESNO Or MB_ICONQUESTION);
+  End;
+End;
+
+Procedure TForm1.FirstRepaint(Data: PtrInt);
+Begin
+  OpenGLControl1.Invalidate;
+End;
+
+Function TForm1.PendingElement: String;
+Begin
+  result := '';
+  If ListBox1.ItemIndex < 0 Then exit;
+  result := ListBox1.Items[ListBox1.ItemIndex];
+  If result[1] = 'c' Then
+    result := '' // Überschriften können nicht eingefügt werden
+  Else
+    delete(result, 1, 1);
+End;
+
+Procedure TForm1.UpdateResultTex(Const dim: TPoint);
+Var
+  Data: Array Of Byte;
+  k, i, j: Integer;
+  v: TPixel;
+Begin
+  If fResultTex.Image <> 0 Then OpenGL_GraphikEngine.RemoveGraphik(fResultTex);
+  fResultTex.Image := 0;
+  fResultChanged := false;
+  If (dim.x = 0) Or (dim.y = 0) Then exit;
+  Data := Nil;
+  setlength(Data, dim.x * dim.y * 4);
+  For i := 0 To dim.x - 1 Do Begin
+    For j := 0 To dim.y - 1 Do Begin
+      v := fResultingImage.GetPixelValue(i / max(1, dim.x - 1), j / max(1, dim.y - 1));
+      k := (j * dim.x + i) * 4;
+      Data[k] := round(EnsureRange(v.r, 0, 1) * 255);
+      Data[k + 1] := round(EnsureRange(v.g, 0, 1) * 255);
+      Data[k + 2] := round(EnsureRange(v.b, 0, 1) * 255);
+      Data[k + 3] := round(EnsureRange(v.a, 0, 1) * 255);
+    End;
+  End;
+  fResultTex := OpenGL_GraphikEngine.LoadRGBAGraphikItem(@Data[0], dim.x, dim.y, dim.x, dim.y, 'ResultingImage', true);
 End;
 
 Procedure TForm1.CreateListBoxMenu;
@@ -672,6 +760,7 @@ Begin
   If (f <> '') And FileExists(f) Then Begin
     LoadScene(f);
   End;
+  Application.QueueAsyncCall(@FirstRepaint, 0); // Unter GTK2 bleibt das Bild sonst bis zur ersten Änderung leer
 End;
 
 Procedure TForm1.FormDestroy(Sender: TObject);
@@ -686,11 +775,7 @@ End;
 
 Procedure TForm1.FormCloseQuery(Sender: TObject; Var CanClose: boolean);
 Begin
-  If fchanged Then Begin
-    If ID_NO = Application.MessageBox('You did not save yet, are you shure you want to close?', 'Warning', MB_YESNO Or MB_ICONQUESTION) Then Begin
-      CanClose := false;
-    End;
-  End;
+  CanClose := DiscardChanges;
 End;
 
 Procedure TForm1.FormClose(Sender: TObject; Var CloseAction: TCloseAction);
@@ -699,6 +784,11 @@ Begin
   Clear;
   fResultingImage.free;
   ini.free;
+End;
+
+Procedure TForm1.ListBox1Click(Sender: TObject);
+Begin
+  PaintBox1.Invalidate; // Der Hinweis hängt vom gewählten Eintrag ab
 End;
 
 Procedure TForm1.ListBox1DrawItem(Control: TWinControl; Index: Integer;
@@ -725,6 +815,7 @@ End;
 Procedure TForm1.MenuItem2Click(Sender: TObject);
 Begin
   // Clear All
+  If Not DiscardChanges Then exit;
   clear;
   OnNodeChange(Nil);
 End;
@@ -755,15 +846,23 @@ End;
 
 Procedure TForm1.MenuItem6Click(Sender: TObject);
 Begin
+  If Not DiscardChanges Then exit;
   If OpenDialog1.Execute Then Begin
     LoadScene(OpenDialog1.FileName);
   End;
 End;
 
 Procedure TForm1.MenuItem8Click(Sender: TObject);
+Var
+  i: Integer;
 Begin
   form2.RefreshOPList();
   form2.showmodal;
+  // Bereits eingefügte Elemente sollen den geänderten Quellcode nutzen
+  For i := 0 To high(fNodes) Do Begin
+    If fNodes[i] Is TCustomOperator Then TCustomOperator(fNodes[i]).LoadSourceCode(TCustomOperator(fNodes[i]).Filename);
+    If fNodes[i] Is TCustomBlender Then TCustomBlender(fNodes[i]).LoadSourceCode(TCustomBlender(fNodes[i]).Filename);
+  End;
   CreateListBoxMenu;
 End;
 
@@ -805,6 +904,8 @@ Begin
     Bei Nutzung der TOpenGLGraphikengine, bedeutet dies, das hier ein clear durchgeführt werden mus !!
     *)
     OpenGL_GraphikEngine.clear;
+    fResultTex.Image := 0;
+    fResultChanged := true;
 {$IFDEF LEGACYMODE}
     glenable(GL_TEXTURE_2D); // Texturen
 {$ENDIF}
@@ -867,8 +968,11 @@ Procedure TForm1.OpenGLControl1Paint(Sender: TObject);
 Var
   dim: TPoint;
   i, j: Integer;
+{$IFDEF LEGACYMODE}
   v: TPixel;
+{$ELSE}
   t, l: Single;
+{$ENDIF}
 Begin
   If Not Initialized Then Exit;
   If Not OpenGLControl1.MakeCurrent Then Exit;
@@ -903,7 +1007,7 @@ Begin
     glbegin(GL_POINTS);
     For i := 0 To dim.x - 1 Do Begin
       For j := 0 To dim.y - 1 Do Begin
-        v := fResultingImage.GetPixelValue(i / (dim.x - 1), j / (dim.y - 1));
+        v := fResultingImage.GetPixelValue(i / max(1, dim.x - 1), j / max(1, dim.y - 1));
         glColor4fv(@v);
         glVertex2f(i, j);
       End;
@@ -921,25 +1025,11 @@ Begin
     End;
   End;
   // Wenn es Ein Ausgabebild gibt wird das gemalt
-  If dim.x <> 0 Then Begin
-    glenable(gl_Blend);
-    glBlendFunc(GL_ONE_MINUS_SRC_ALPHA, GL_SRC_ALPHA);
+  If fResultChanged Then UpdateResultTex(dim);
+  If fResultTex.Image <> 0 Then Begin
     l := (OpenGLControl1.Width - dim.x * fZoom) / 2;
     t := (OpenGLControl1.Height - dim.y * fZoom) / 2;
-    UseColorShader;
-    // TODO: das geht zwar ist aber sehr "langsam", der alte legacycode war hier deutlich schneller ..
-    glShaderPointSize(fZoom * 1.45); // Die Pixelsize ein Ticken Größer, damit es weniger störungen gibt
-    For i := 0 To dim.x - 1 Do Begin
-      For j := 0 To dim.y - 1 Do Begin
-        v := fResultingImage.GetPixelValue(i / (dim.x - 1), j / (dim.y - 1));
-        SetShaderColor(v.r, v.g, v.b, v.a);
-        glShaderBegin(GL_POINTS);
-        glShaderVertex(l + i * fZoom, t + j * fZoom, 0);
-        glShaderEnd();
-      End;
-    End;
-    UseTextureShader();
-    gldisable(gl_blend);
+    RenderAlphaQuad(l, t, 0, dim.x * fZoom, dim.y * fZoom, fResultTex);
   End;
 {$ENDIF}
   Exit2d();
@@ -970,7 +1060,9 @@ Var
   elem: String;
 Begin
   fSelectedElement := Nil;
-  If (ListBox1.ItemIndex > 0) Then Begin
+  fHint := '';
+  If Button <> mbLeft Then exit; // Rechts öffnet nur das Popup Menü
+  If PendingElement <> '' Then Begin
     // Als Quellcode vorliegende Klassen
     If (ListBox1.Items[ListBox1.ItemIndex][1] = 'e') Then Begin
       elem := copy(ListBox1.Items[ListBox1.ItemIndex], 2, length(ListBox1.Items[ListBox1.ItemIndex]));
@@ -991,7 +1083,7 @@ Begin
     If (ListBox1.Items[ListBox1.ItemIndex][1] = 'o') Then Begin
       elem := copy(ListBox1.Items[ListBox1.ItemIndex], 2, length(ListBox1.Items[ListBox1.ItemIndex]));
       For i := 0 To high(fOperators) Do Begin
-        If pos(elem + ';', fOperators[i].Name) = 1 Then Begin
+        If (fOperators[i].Element = TCustomOperator) And (pos(elem + ';', fOperators[i].Name) = 1) Then Begin
           elem := copy(fOperators[i].Name, pos(';', fOperators[i].Name) + 1, length(fOperators[i].Name));
           SetChanged;
           setlength(fNodes, high(fNodes) + 2);
@@ -1012,7 +1104,7 @@ Begin
     If (ListBox1.Items[ListBox1.ItemIndex][1] = 'b') Then Begin
       elem := copy(ListBox1.Items[ListBox1.ItemIndex], 2, length(ListBox1.Items[ListBox1.ItemIndex]));
       For i := 0 To high(fOperators) Do Begin
-        If pos(elem + ';', fOperators[i].Name) = 1 Then Begin
+        If (fOperators[i].Element = TCustomBlender) And (pos(elem + ';', fOperators[i].Name) = 1) Then Begin
           elem := copy(fOperators[i].Name, pos(';', fOperators[i].Name) + 1, length(fOperators[i].Name));
           SetChanged;
           setlength(fNodes, high(fNodes) + 2);
@@ -1042,8 +1134,15 @@ End;
 Procedure TForm1.PaintBox1MouseMove(Sender: TObject; Shift: TShiftState; X,
   Y: Integer);
 Begin
+  If PendingElement <> '' Then
+    PaintBox1.Cursor := crCross
+  Else
+    PaintBox1.Cursor := crDefault;
   If assigned(fSelectedElement) Then Begin
     SetChanged;
+    // Die Elemente müssen im sichtbaren Bereich bleiben, sonst bekommt man sie nicht mehr zu fassen
+    x := EnsureRange(x, 0, PaintBox1.Width);
+    y := EnsureRange(y, 0, PaintBox1.Height);
     fSelectedElement.Left := x - fMouseDownDelta.x;
     fSelectedElement.Left := fSelectedElement.Left - fSelectedElement.Left Mod GridSize;
     fSelectedElement.Top := y - fMouseDownDelta.y;
@@ -1058,8 +1157,18 @@ End;
 
 Procedure TForm1.PaintBox1MouseUp(Sender: TObject; Button: TMouseButton;
   Shift: TShiftState; X, Y: Integer);
+Var
+  i: Integer;
 Begin
   fSelectedElement := Nil;
+  // Der Eventer meldet das Loslassen nur dem Element auf dem auch gedrückt wurde, das Ziel eines Drag and Drop muss hier gesucht werden
+  If fConnector.Connector <> ctnone Then Begin
+    If Not fResultingImage.ClickConnectorAt(x, y) Then Begin
+      For i := 0 To high(fNodes) Do Begin
+        If fNodes[i].ClickConnectorAt(x, y) Then break;
+      End;
+    End;
+  End;
   // Alles Wieder Löschen
   fConnector.Connector := ctnone;
   PaintBox1.Invalidate;
@@ -1068,6 +1177,7 @@ End;
 Procedure TForm1.PaintBox1Paint(Sender: TObject);
 Var
   i: integer;
+  s: String;
 Begin
   // Clear
   PaintBox1.Canvas.Brush.Color := clsilver;
@@ -1078,6 +1188,31 @@ Begin
   fResultingImage.Render;
   For i := 0 To high(fnodes) Do Begin
     fnodes[i].render;
+  End;
+  // Hinweise unten rechts
+  s := fHint;
+  If PendingElement <> '' Then Begin
+    s := 'Click into this area to insert: ' + PendingElement;
+  End
+  Else Begin
+    If Not assigned(fResultingImage.InNode) Then s := 'Drag from connector to connector to connect the elements';
+    If length(fNodes) = 0 Then s := 'Select an element on the left, then click here to insert it';
+  End;
+  If s <> '' Then Begin
+    PaintBox1.Canvas.Pen.Color := clblack;
+    PaintBox1.Canvas.Brush.Color := clSilver;
+    PaintBox1.Canvas.Brush.Style := bsSolid;
+    PaintBox1.Canvas.Rectangle(
+      PaintBox1.Width - PaintBox1.Canvas.TextWidth(s) - 4,
+      PaintBox1.Height - PaintBox1.Canvas.TextHeight(s) - 4,
+      PaintBox1.Width,
+      PaintBox1.Height
+      );
+    PaintBox1.Canvas.TextOut(
+      PaintBox1.Width - PaintBox1.Canvas.TextWidth(s) - 2,
+      PaintBox1.Height - PaintBox1.Canvas.TextHeight(s) - 2,
+      s
+      );
   End;
 End;
 

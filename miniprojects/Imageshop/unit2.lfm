@@ -14,7 +14,7 @@ object Form2: TForm2
     Height = 208
     Top = 8
     Width = 536
-    Anchors = [akTop, akLeft, akBottom]
+    Anchors = [akTop, akLeft, akRight, akBottom]
     ItemHeight = 0
     OnDblClick = ListBox1DblClick
     ScrollWidth = 534
@@ -44,17 +44,17 @@ object Form2: TForm2
     Height = 25
     Top = 264
     Width = 536
-    Anchors = [akLeft, akBottom]
+    Anchors = [akLeft, akRight, akBottom]
     Caption = 'Create new blend operation'
     OnClick = Button2Click
-    TabOrder = 2
+    TabOrder = 4
   end
   object Button3: TButton
     Left = 80
     Height = 25
     Top = 224
     Width = 536
-    Anchors = [akLeft, akBottom]
+    Anchors = [akLeft, akRight, akBottom]
     Caption = 'Create new pixel operation'
     OnClick = Button3Click
     TabOrder = 3
@@ -64,9 +64,20 @@ object Form2: TForm2
     Height = 25
     Top = 312
     Width = 536
-    Anchors = [akLeft, akBottom]
+    Anchors = [akLeft, akRight, akBottom]
+    Cancel = True
     Caption = 'Close'
     OnClick = Button4Click
-    TabOrder = 4
+    TabOrder = 5
+  end
+  object Button5: TButton
+    Left = 624
+    Height = 80
+    Top = 96
+    Width = 75
+    Anchors = [akTop, akRight]
+    Caption = 'Edit'
+    OnClick = ListBox1DblClick
+    TabOrder = 2
   end
 end

@@ -54,8 +54,15 @@ End;
 
 Procedure TForm4.FormCreate(Sender: TObject);
 Begin
+  caption := 'Help';
   SynEdit1.text :=
     '// This is a list of all inbuild functions, that you can use.' + LineEnding +
+    '// Types     : Integer, Boolean, Single, TPixel' + LineEnding +
+    '// Statements: :=, If Then Else, For To / Downto Do, While Do, own functions' + LineEnding +
+    '// Operators : + - * / div mod, trunc round, not and or xor, = <> < > <= >=' + LineEnding +
+    '//' + LineEnding +
+    '// r, g, b, x, y and SliderValue are in the range [0 .. 1]' + LineEnding +
+    '// a is the transparency (0 = opaque, 1 = invisible)' + LineEnding +
     '';
 End;
 
