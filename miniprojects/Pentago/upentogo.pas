@@ -49,6 +49,7 @@ Type
     psRotiereFeldGegenUhrzeigersinn,
     psWeissHatGewonnen,
     psSchwarzHatGewonnen,
+    psUnentschieden,
     psShowFin // Zeigt nochmal das Spielfeld, aber ohne dass jemand was editieren kann
     );
 
@@ -168,10 +169,11 @@ End;
 Procedure TPentago.fGetWinner;
 Var
   i, j: Integer;
-  b: Boolean;
-  res: Integer;
+  b, Voll: Boolean;
+  Reihen: Array[-1..1] Of Integer; // Anzahl der 5er Reihen: -1 = Schwarz, 1 = Weiß
 Begin
-  res := 0;
+  Reihen[-1] := 0;
+  Reihen[1] := 0;
   // Die Diagonalen sind so wenige das ist HardCoded
   // 2. Winkelhalbierende
   If (ffield[0, 0] <> 0) And
@@ -179,28 +181,28 @@ Begin
     (ffield[0, 0] = ffield[2, 2]) And
     (ffield[0, 0] = ffield[3, 3]) And
     (ffield[0, 0] = ffield[4, 4]) Then Begin
-    res := res + ffield[0, 0];
+    inc(Reihen[ffield[0, 0]]);
   End;
   If (ffield[1, 1] <> 0) And
     (ffield[1, 1] = ffield[2, 2]) And
     (ffield[1, 1] = ffield[3, 3]) And
     (ffield[1, 1] = ffield[4, 4]) And
     (ffield[1, 1] = ffield[5, 5]) Then Begin
-    res := res + ffield[1, 1];
+    inc(Reihen[ffield[1, 1]]);
   End;
   If (ffield[1, 0] <> 0) And
     (ffield[1, 0] = ffield[2, 1]) And
     (ffield[1, 0] = ffield[3, 2]) And
     (ffield[1, 0] = ffield[4, 3]) And
     (ffield[1, 0] = ffield[5, 4]) Then Begin
-    res := res + ffield[1, 0];
+    inc(Reihen[ffield[1, 0]]);
   End;
   If (ffield[0, 1] <> 0) And
     (ffield[0, 1] = ffield[1, 2]) And
     (ffield[0, 1] = ffield[2, 3]) And
     (ffield[0, 1] = ffield[3, 4]) And
     (ffield[0, 1] = ffield[4, 5]) Then Begin
-    res := res + ffield[0, 1];
+    inc(Reihen[ffield[0, 1]]);
   End;
   // 1. Winkelhalbierende
   If (ffield[0, 5] <> 0) And
@@ -208,28 +210,28 @@ Begin
     (ffield[0, 5] = ffield[2, 3]) And
     (ffield[0, 5] = ffield[3, 2]) And
     (ffield[0, 5] = ffield[4, 1]) Then Begin
-    res := res + ffield[0, 5];
+    inc(Reihen[ffield[0, 5]]);
   End;
   If (ffield[1, 4] <> 0) And
     (ffield[1, 4] = ffield[2, 3]) And
     (ffield[1, 4] = ffield[3, 2]) And
     (ffield[1, 4] = ffield[4, 1]) And
     (ffield[1, 4] = ffield[5, 0]) Then Begin
-    res := res + ffield[1, 4];
+    inc(Reihen[ffield[1, 4]]);
   End;
   If (ffield[0, 4] <> 0) And
     (ffield[0, 4] = ffield[1, 3]) And
     (ffield[0, 4] = ffield[2, 2]) And
     (ffield[0, 4] = ffield[3, 1]) And
     (ffield[0, 4] = ffield[4, 0]) Then Begin
-    res := res + ffield[0, 4];
+    inc(Reihen[ffield[0, 4]]);
   End;
   If (ffield[1, 5] <> 0) And
     (ffield[1, 5] = ffield[2, 4]) And
     (ffield[1, 5] = ffield[3, 3]) And
     (ffield[1, 5] = ffield[4, 2]) And
     (ffield[1, 5] = ffield[5, 1]) Then Begin
-    res := res + ffield[1, 5];
+    inc(Reihen[ffield[1, 5]]);
   End;
   // Die Waagrechten
   For j := 0 To 5 Do Begin
@@ -241,7 +243,7 @@ Begin
     Else
       b := False;
     If b Then Begin
-      Res := res + ffield[0, j];
+      inc(Reihen[ffield[0, j]]);
     End;
     b := True;
     If ffield[1, j] <> 0 Then Begin
@@ -251,7 +253,7 @@ Begin
     Else
       b := False;
     If b Then Begin
-      Res := res + ffield[1, j];
+      inc(Reihen[ffield[1, j]]);
     End;
   End;
   // Die Senkrechten
@@ -264,7 +266,7 @@ Begin
     Else
       b := False;
     If b Then Begin
-      Res := res + ffield[j, 0];
+      inc(Reihen[ffield[j, 0]]);
     End;
     b := True;
     If ffield[j, 1] <> 0 Then Begin
@@ -274,16 +276,24 @@ Begin
     Else
       b := False;
     If b Then Begin
-      Res := res + ffield[j, 1];
+      inc(Reihen[ffield[j, 1]]);
     End;
   End;
-  If res > 0 Then Begin
+  Voll := True;
+  For i := 0 To 5 Do
+    For j := 0 To 5 Do
+      If ffield[i, j] = 0 Then Voll := False;
+  If (Reihen[1] > 0) And (Reihen[-1] = 0) Then Begin
     // Der Weiße Spieler hat gewonnen
     FPentagostate := psWeissHatGewonnen;
-  End;
-  If res < 0 Then Begin
-    // Der Weiße Spieler hat gewonnen
+  End
+  Else If (Reihen[-1] > 0) And (Reihen[1] = 0) Then Begin
+    // Der Schwarze Spieler hat gewonnen
     FPentagostate := psSchwarzHatGewonnen;
+  End
+  Else If Voll Or (Reihen[1] > 0) Then Begin
+    // Beide haben eine Reihe, oder das Feld ist voll
+    FPentagostate := psUnentschieden;
   End;
 End;
 
@@ -514,6 +524,9 @@ Begin
     psSchwarzHatGewonnen: Begin
         fCenterText('Black player wins.', 240);
       End;
+    psUnentschieden: Begin
+        fCenterText('Draw.', 240);
+      End;
     psShowFin,
       psPlayer_Schwarz_Zug,
       psPlayer_Schwarz_Rotieren,
@@ -521,6 +534,9 @@ Begin
       psPlayer_Weiss_Zug: Begin
         // Rendern Des Spielfeldes !!
         fRenderRotField(0, 0, 0, True);
+        If FPentagostate = psShowFin Then Begin
+          OpenGL_ASCII_Font.Textout(10, 50, 'n = New game');
+        End;
         If FPentagostate = psPlayer_Schwarz_Zug Then Begin
           OpenGL_ASCII_Font.Textout(10, 50, 'black turn');
         End;
@@ -551,7 +567,8 @@ Begin
         End;
       End;
     psWeissHatGewonnen,
-      psSchwarzHatGewonnen: Begin
+      psSchwarzHatGewonnen,
+      psUnentschieden: Begin
         FPentagostate := psShowFin;
       End;
   End;
@@ -566,7 +583,8 @@ Var
 Begin
   Case FPentagostate Of
     psWeissHatGewonnen,
-      psSchwarzHatGewonnen: Begin
+      psSchwarzHatGewonnen,
+      psUnentschieden: Begin
         FPentagostate := psShowFin;
       End;
     psPlayer_Schwarz_Zug,
