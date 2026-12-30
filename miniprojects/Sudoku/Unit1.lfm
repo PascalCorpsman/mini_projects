@@ -921,7 +921,7 @@ object Form1: TForm1
   object SaveDialog1: TSaveDialog
     DefaultExt = '.sd3'
     Filter = 'Sudoku|*.sd3|All|*.*'
-    Options = [ofHideReadOnly]
+    Options = [ofOverwritePrompt, ofHideReadOnly]
     Left = 520
     Top = 312
   end
