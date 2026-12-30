@@ -52,7 +52,7 @@ Following is a short description of all listed projects
 | [Jazzball](miniprojects/Jazzball) | Reimplementation of a Jezzball game |
 | [KLab](miniprojects/KLab/) | IDE for Atmel(r) AVR(c) microcontrollers projects inspired by [KontrollerLab](https://sourceforge.net/projects/kontrollerlab/)|
 | [Kollision](miniprojects/Kollision) | game that tests your reaction and multitasking skills |
-| [LAN Chat](miniprojects/LAN_Chat) | Simple chat program for LAN (and WAN if ports are forwarded) |
+| [LAN Chat](miniprojects/LAN_Chat) | **Deprecated, please do not use it anymore.** Simple chat program for LAN (and WAN if ports are forwarded) |
 | [MAW](miniprojects/MAW) | Demo that shows picking in OpenGL on a little puppet example |
 | [Network](miniprojects/Network) | Develop tools to simulate network properties (limit and delay) |
 | [Parken](miniprojects/Parken) | Demo for tractrix curves |

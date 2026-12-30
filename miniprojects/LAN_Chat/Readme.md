@@ -1,4 +1,7 @@
-# LAN Chat
+# LAN Chat (deprecated)
+
+! Attention !<br>
+**LAN Chat is deprecated and should not be used anymore.** It is no longer developed, the source code only stays here for reference.
 
 LAN Chat is a simple chat programm that can be used within a LAN (or WAN if port forwarding to server is enabled)
 
@@ -6,9 +9,6 @@ Its main features are:
 * chat with others (store chats if they are offline)
 * rudimentary file transfer (only one file per client and time)
 * some coloring features
-
-! Attention !
-This is a work in Progress project
 
 ![](preview.png)
 
