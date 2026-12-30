@@ -144,6 +144,8 @@ End;
 Function CoordIsDeleteable(i, j: Integer): Boolean;
 Begin
   result := false;
+  // Dieser Stein kann nur durch andere Spezialsteine gelöscht werden, auch wenn 2 nebeneinander liegen
+  If Field[i, j] = SpezialStoneStone Then exit;
   If i > 0 Then
     If Field[i, j] = field[i - 1, j] Then
       result := true;
@@ -576,6 +578,7 @@ Begin
     bsDefault: Form2.RadioButton3.checked := true;
     bsFromPicture: Form2.RadioButton1.checked := true;
     bsFromDirectory: Form2.RadioButton2.checked := true;
+    bsgray: Form2.RadioButton6.checked := true;
   End;
   If length(DirectPicture) = 0 Then Begin
     form2.label15.caption := '[none selected]';
@@ -745,7 +748,17 @@ Begin
     f.read(i, sizeof(i));
     //    j := High(field[0]) + 1;
     f.read(j, sizeof(j));
+    If (i < 1) Or (j < 1) Or (f.Size - f.Position < int64(i) * j * sizeof(field[0, 0])) Then Begin
+      Application.MessageBox('Invalid level file', 'Error', MB_ICONWarning Or MB_OK);
+      f.free;
+      exit;
+    End;
+    // Das geladene Spiel kann eine andere Größe haben als das Aktuelle
+    ClearUndo;
+    FieldColumns := i;
+    FieldRows := j;
     setlength(field, i, j);
+    setlength(cntField, i, j);
     For j := 0 To High(field[0]) Do
       For i := 0 To High(field) Do
         f.read(field[i, j], sizeof(field[i, j]));
@@ -759,6 +772,8 @@ Begin
     // Speichern der Orginal Anzahl an Farben
     f.read(UsedColorNumbers, sizeof(UsedColorNumbers));
     f.free;
+    GameState := gsWaitForPlayerInput;
+    SetFormSize;
     UpdateVLCInfo(false);
   End;
 End;
