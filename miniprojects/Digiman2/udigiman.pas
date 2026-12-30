@@ -47,9 +47,10 @@ Type
     fBridges: TPointArray;
     fBridgeImage: TBitmap;
     Procedure initElementsIndexWithElement(Const aElement: TDigimanElement; aIndex: integer);
-    Procedure initLinesIndexWithElement(Const aElement: Tline; aIndex: integer);
+    Procedure AppendLine(Const aLine: Tline);
+    Procedure LoadFromStream(Const m: TStream; aLCLOwner: TControl);
   protected
-    Procedure RemoveConnection(aFrom: TDigimanElement; aFromIndex: integer; aTo: TDigimanElement);
+    Procedure RemoveConnection(aFrom, aTo: TDigimanElement; aToIndex: integer);
     Procedure RemoveAllConnectionsTo(aElement: TDigimanElement);
     Function ElementToElementIndex(Const aElement: TDigimanElement): integer;
     Procedure CalculateAndAddIntersectionPoints(Const aLine1, aLine2: Tline);
@@ -126,6 +127,7 @@ Type
 
     Function GetState(aOutindex: integer): Tstate; virtual; // Abstract
     Procedure ResetEvalState;
+    Procedure BeginEval(aOutindex: integer; aState: TState);
 
     Procedure SetInElement(
       aInIndex: integer; // Der Eingang an dem aOutElement angeschlossen ist
@@ -1047,12 +1049,16 @@ Begin
 End;
 
 Procedure TDigimanElement.setPosition(aX, aY: Integer);
+Var
+  OldLeft, OldTop: Integer;
 Begin
+  OldLeft := Left;
+  OldTop := Top;
   Left := (aX - Width Div 2);
   Top := (aY - Height Div 2);
   Left := Left - Left Mod Grid;
   Top := Top - Top Mod Grid;
-  If assigned(fOwner) Then
+  If assigned(fOwner) And ((Left <> OldLeft) Or (Top <> OldTop)) Then
     fOwner.RemoveAllConnectionsTo(Self);
 End;
 
@@ -1079,15 +1085,20 @@ Begin
     fEvaluated[i].Flag := False;
 End;
 
+Procedure TDigimanElement.BeginEval(aOutindex: integer; aState: TState);
+Begin
+  // Ist der Ausgang auf einen eigenen Eingang zurückgeführt, wird er während der
+  // Berechnung nochmal abgefragt. Dann gilt der bisherige Zustand (sonst Endlos Rekursion).
+  fEvaluated[aOutindex].Flag := true;
+  fEvaluated[aOutindex].State := aState;
+End;
+
 Procedure TDigimanElement.SetInElement(aInIndex: integer;
   aOutElement: TDigimanElement; aOutIndex: integer);
 Begin
   // Eine Bestehende eingehende Verbindung muss "vernichtet" werden
   If assigned(InElements[aInIndex].Element) Then Begin
-    fowner.RemoveConnection(
-      InElements[aInIndex].Element, aInIndex,
-      Self
-      );
+    fowner.RemoveConnection(InElements[aInIndex].Element, Self, aInIndex);
   End;
   InElements[aInIndex].Element := aOutElement;
   InElements[aInIndex].Index := aOutIndex;
@@ -1276,10 +1287,8 @@ Procedure TUserText.RenderTo(Const aCanvas: TCanvas; aOffset: TPoint);
 Begin
   aCanvas.Brush.Color := clWhite;
   aCanvas.TextOut(Left - aOffset.x, Top - aOffset.Y, Text);
-  If fWidth = 0 Then Begin
-    fWidth := aCanvas.TextWidth(text);
-    fHeight := aCanvas.TextHeight(text);
-  End;
+  fWidth := aCanvas.TextWidth(text);
+  fHeight := aCanvas.TextHeight(text);
 End;
 
 Function TUserText.Clone: TDigimanElement;
@@ -1299,29 +1308,28 @@ Begin
   fElements[aIndex] := aElement;
 End;
 
-Procedure TDigiman.initLinesIndexWithElement(Const aElement: Tline;
-  aIndex: integer);
+Procedure TDigiman.AppendLine(Const aLine: Tline);
 Begin
-  aElement.fOwner := self;
-  fLines[aIndex] := aElement;
-
-  // Die "Elemente" müssen nun auch verbunden werden
-  fLines[aIndex].fOutElement.SetInElement(
-    fLines[aIndex].fOutIndex,
-    fLines[aIndex].fInElement,
-    fLines[aIndex].finIndex
+  aLine.fOwner := self;
+  // Die "Elemente" müssen nun auch verbunden werden, das löscht ggf. die alte Linie
+  aLine.fOutElement.SetInElement(
+    aLine.fOutIndex,
+    aLine.fInElement,
+    aLine.finIndex
     );
+  setlength(fLines, high(fLines) + 2);
+  fLines[high(fLines)] := aLine;
 End;
 
-Procedure TDigiman.RemoveConnection(aFrom: TDigimanElement; aFromIndex: integer;
-  aTo: TDigimanElement);
+Procedure TDigiman.RemoveConnection(aFrom, aTo: TDigimanElement;
+  aToIndex: integer);
 Var
   i, j: Integer;
 Begin
   For i := high(fLines) Downto 0 Do Begin
     If (fLines[i].fInElement = aFrom) And
-      (fLines[i].fInIndex = aFromIndex) And
-      (fLines[i].fOutElement = aTo) Then Begin
+      (fLines[i].fOutElement = aTo) And
+      (fLines[i].fOutIndex = aToIndex) Then Begin
       fLines[i].Free;
       For j := i To high(fLines) - 1 Do Begin
         fLines[j] := fLines[j + 1];
@@ -1336,7 +1344,6 @@ End;
 Procedure TDigiman.RemoveAllConnectionsTo(aElement: TDigimanElement);
 Var
   i, j: Integer;
-  elem: TDigimanElement;
 Begin
   If Not assigned(aElement) Then exit;
   For i := 0 To high(fElements) Do Begin
@@ -1344,19 +1351,16 @@ Begin
   End;
   // ggf. Löschen von Linien..
   For i := high(fLines) Downto 0 Do Begin
-    // da siche RemoveAllConnectionsTo rekursiv aufruft, muss zusätzlich
-    // Noch geprüft werden, ob es das i-te elemen noch gibt, sonst knallts ;)
-    If (i <= high(fLines)) And ((fLines[i].fOutElement = aElement) Or
-      (fLines[i].fInElement = aElement)) Then Begin
-      elem := fLines[i].fInElement;
+    If (fLines[i].fOutElement = aElement) Or
+      (fLines[i].fInElement = aElement) Then Begin
+      // Der Eingang an dem die Linie endet ist nun wieder frei
+      fLines[i].fOutElement.InElements[fLines[i].fOutIndex].Element := Nil;
+      fLines[i].fOutElement.InElements[fLines[i].fOutIndex].Index := -1;
       fLines[i].Free;
       For j := i To high(fLines) - 1 Do Begin
         fLines[j] := fLines[j + 1];
       End;
       setlength(fLines, high(fLines));
-      // Das In Element muss wieder getrennt werden, aber nach dem löschen der
-      // Linie sonst haben wir eine Endlos Rekursion..
-      RemoveAllConnectionsTo(elem);
     End;
   End;
   CalculateLineBridges;
@@ -1456,8 +1460,7 @@ Begin
   result := true;
   If aElement Is TLine Then Begin
     aLine := aElement As TLine;
-    setlength(fLines, high(fLines) + 2);
-    initLinesIndexWithElement(aLine, high(fLines));
+    AppendLine(aLine);
     CalculateLineBridges;
   End
   Else Begin
@@ -1616,16 +1619,38 @@ End;
 Procedure TDigiman.LoadFromFile(Const aFilename: String; aLCLOwner: TControl);
 Var
   m: TMemoryStream;
-  j, i, FV: integer;
-  e: TDigimanElement;
-  l: TLine;
 Begin
   Clear();
   m := TMemoryStream.Create;
-  m.LoadFromFile(aFilename);
+  Try
+    m.LoadFromFile(aFilename);
+    LoadFromStream(m, aLCLOwner);
+  Finally
+    m.free;
+  End;
+End;
+
+Procedure TDigiman.LoadFromStream(Const m: TStream; aLCLOwner: TControl);
+
+  Function ReadElement: TDigimanElement;
+  Var
+    j: integer;
+  Begin
+    j := -1;
+    m.Read(j, SizeOf(j));
+    If (j < 0) Or (j > high(fElements)) Then Raise exception.create('Invalid line.');
+    result := fElements[j];
+  End;
+
+Var
+  j, i, cnt, FV: integer;
+  e: TDigimanElement;
+  l: TLine;
+Begin
   FV := 0;
   m.Read(FV, sizeof(FileVersion));
   // TODO: differ by Fileversion
+  If FV <> FileVersion Then Raise exception.create('Unknown file version.');
 
   i := 0;
   m.Read(i, SizeOf(i));
@@ -1639,27 +1664,23 @@ Begin
     End;
   End;
 
-  i := 0;
+  cnt := 0;
   j := 0;
-  m.Read(i, SizeOf(i));
-  setlength(fLines, i);
-  For i := 0 To high(fLines) Do Begin
+  m.Read(cnt, SizeOf(cnt));
+  For i := 1 To cnt Do Begin
     l := TLine.Create();
     l.LoadFromStream(m);
-    m.Read(j, SizeOf(j));
-    l.fInElement := fElements[j];
+    l.fInElement := ReadElement;
     m.Read(j, SizeOf(j));
     l.fInIndex := j;
-    m.Read(j, SizeOf(j));
-    l.fOutElement := fElements[j];
+    l.fOutElement := ReadElement;
     m.Read(j, SizeOf(j));
     l.fOutIndex := j;
-    initLinesIndexWithElement(l, i);
+    AppendLine(l);
   End;
 
   // Todo: Implementieren
 
-  m.free;
   CalculateLineBridges;
 End;
 
@@ -2520,6 +2541,10 @@ Begin
     result := fEvaluated[aOutindex].State;
   End
   Else Begin
+    Case aOutindex Of
+      0: BeginEval(0, fState);
+      1: BeginEval(1, _Not(fState));
+    End;
     If _In(1) = sOn Then Begin
       If _In(0) = sOn Then Begin
         fState := sUndefined;
@@ -2538,6 +2563,7 @@ Begin
       1: result := _Not(fState);
     End;
     fEvaluated[aOutindex].State := result;
+    fEvaluated[aOutindex].Flag := false;
   End;
 End;
 
@@ -2563,6 +2589,10 @@ Begin
     result := fEvaluated[aOutindex].State;
   End
   Else Begin
+    Case aOutindex Of
+      0: BeginEval(0, fState);
+      1: BeginEval(1, _Not(fState));
+    End;
     newClock := _In(1);
     If (newClock = sOn) And (fLastClockState <> sOn) Then Begin
       fNegClockState := _In(0);
@@ -2576,6 +2606,7 @@ Begin
       1: result := _Not(fState);
     End;
     fEvaluated[aOutindex].State := result;
+    fEvaluated[aOutindex].Flag := false;
   End;
 End;
 
@@ -2619,6 +2650,7 @@ Begin
     result := fEvaluated[aOutindex].State;
   End
   Else Begin
+    BeginEval(aOutindex, fStates[aOutindex]);
     newClock := _In(1);
     If (newClock = sOn) And (fLastClockState <> sOn) Then Begin
       fNegClockState := _In(0);
@@ -2636,6 +2668,7 @@ Begin
     End;
     result := fStates[aOutindex];
     fEvaluated[aOutindex].State := result;
+    fEvaluated[aOutindex].Flag := false;
   End;
 End;
 
@@ -2686,11 +2719,18 @@ End;
 
 Function TRelais.GetState(aOutindex: integer): Tstate;
 Begin
-  If _in(2) In [sOn] Then Begin
-    result := _in(0);
+  If fEvaluated[aOutindex].Flag Then Begin
+    result := fEvaluated[aOutindex].State;
   End
   Else Begin
-    result := _in(1);
+    fEvaluated[aOutindex].Flag := true;
+    If _in(2) In [sOn] Then Begin
+      result := _in(0);
+    End
+    Else Begin
+      result := _in(1);
+    End;
+    fEvaluated[aOutindex].State := result;
   End;
 End;
 
@@ -2743,19 +2783,26 @@ End;
 
 Function TRelais2.GetState(aOutindex: integer): Tstate;
 Begin
-  Case aOutindex Of
-    0: Begin
-        If _in(1) = sOn Then
-          result := _In(0)
-        Else
-          result := sUndefined;
-      End;
-    1: Begin
-        If _in(1) In [sOff, sUndefined] Then
-          result := _In(0)
-        Else
-          result := sUndefined;
-      End;
+  If fEvaluated[aOutindex].Flag Then Begin
+    result := fEvaluated[aOutindex].State;
+  End
+  Else Begin
+    fEvaluated[aOutindex].Flag := true;
+    Case aOutindex Of
+      0: Begin
+          If _in(1) = sOn Then
+            result := _In(0)
+          Else
+            result := sUndefined;
+        End;
+      1: Begin
+          If _in(1) In [sOff, sUndefined] Then
+            result := _In(0)
+          Else
+            result := sUndefined;
+        End;
+    End;
+    fEvaluated[aOutindex].State := result;
   End;
 End;
 
@@ -2818,6 +2865,10 @@ Begin
     result := fEvaluated[aOutindex].State;
   End
   Else Begin
+    Case aOutindex Of
+      0: BeginEval(0, fState);
+      1: BeginEval(1, _Not(fState));
+    End;
     newClock := _In(1);
     // Die Positive Flanke
     If (newClock = sOn) And (fLastClockState <> sOn) Then Begin
@@ -2855,6 +2906,7 @@ Begin
       1: result := _Not(fState);
     End;
     fEvaluated[aOutindex].State := result;
+    fEvaluated[aOutindex].Flag := false;
   End;
 End;
 

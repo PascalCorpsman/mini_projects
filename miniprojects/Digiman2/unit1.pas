@@ -79,6 +79,7 @@ Type
     fMouseIsIn: Boolean;
     fMouseDownPos, fMouseMovePos: TPoint;
     fSelectedElement: TDigimanElement;
+    fElementMoved: Boolean; // True, wenn fSelectedElement seit dem MouseDown verschoben wurde
     fAdderElement: TDigimanElement;
     fLineCreateHelper: TLineCreateHelper;
   public
@@ -110,9 +111,6 @@ Begin
    * Additional Feature:
    *    - Tastpunkt und Oszi für Logik ;)
    *    - "Zoom"
-   *
-   * Known Bugs:
-   *    - Wenn Ein Element verschoben wird, werden häufig alle Leitungen gelöscht und nicht nur die welche mit dem bewegten Element verbunden sind.
    *)
   defcaption := 'Digiman2 ver. 0.01, by Corpsman, www.Corpsman.de';
   caption := defcaption;
@@ -197,6 +195,7 @@ Begin
   fMouseDownPos := Point(x, y);
   fMouseMovePos := Point(x, y);
   fSelectedElement := Nil;
+  fElementMoved := false;
   If ssleft In shift Then Begin
     fSelectedElement := fEngine.GetElementAtPos(x + ScrollBar1.Position, y + ScrollBar2.Position);
     If assigned(fAdderElement) And (fAdderElement Is TTool) Then Begin
@@ -284,9 +283,13 @@ Procedure TForm1.PaintBox1MouseMove(Sender: TObject; Shift: TShiftState; X,
   Y: Integer);
 Begin
   If ssleft In shift Then Begin
-    If assigned(fSelectedElement) Then Begin
-      fSelectedElement.setPosition(x, y);
-      PaintBox1.Invalidate;
+    If assigned(fSelectedElement) And (Not (fSelectedElement Is TLine)) Then Begin
+      // Verschieben löst alle Verbindungen, das soll nicht durch einen ungenauen Klick passieren
+      If (abs(x - fMouseDownPos.x) > Grid) Or (abs(y - fMouseDownPos.y) > Grid) Then fElementMoved := true;
+      If fElementMoved Then Begin
+        fSelectedElement.setPosition(x + ScrollBar1.Position, y + ScrollBar2.Position);
+        PaintBox1.Invalidate;
+      End;
     End;
   End;
   fMouseMovePos := Point(x, y);
@@ -303,7 +306,7 @@ Procedure TForm1.PaintBox1MouseUp(Sender: TObject; Button: TMouseButton;
   Shift: TShiftState; X, Y: Integer);
 Begin
   If Assigned(fSelectedElement) Then Begin
-    If fMouseMovePos = fMouseDownPos Then Begin
+    If Not fElementMoved Then Begin
       fSelectedElement.Click;
     End
     Else Begin
@@ -353,6 +356,9 @@ End;
 Procedure TForm1.PaintBox2MouseDown(Sender: TObject; Button: TMouseButton;
   Shift: TShiftState; X, Y: Integer);
 Begin
+  // Eine angefangene Linie abbrechen, deren Startelement könnte mit dem nächsten Tool gelöscht werden
+  While fLineCreateHelper.Mode <> lcmIdle Do
+    fLineCreateHelper.DelLastCorner;
   fAdderElement := fSelector.GetElementAtPos(x, y + ScrollBar3.Position * PaintBox2.Height);
   If assigned(fAdderElement) Then Begin
     PaintBox1.Cursor := crNone;
@@ -422,8 +428,15 @@ Procedure TForm1.Button1Click(Sender: TObject);
 Begin
   If OpenDialog1.Execute Then Begin
     Button3.Click; // Clear
-    caption := ExtractFileName(OpenDialog1.FileName);
-    fEngine.LoadFromFile(OpenDialog1.FileName, PaintBox1);
+    Try
+      fEngine.LoadFromFile(OpenDialog1.FileName, PaintBox1);
+      caption := ExtractFileName(OpenDialog1.FileName);
+    Except
+      On e: Exception Do Begin
+        fEngine.Clear;
+        showmessage('Error, could not load "' + OpenDialog1.FileName + '": ' + e.Message);
+      End;
+    End;
     PaintBox1.Invalidate;
   End;
 End;
