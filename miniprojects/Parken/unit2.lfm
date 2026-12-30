@@ -186,6 +186,7 @@ object Form2: TForm2
   object SaveDialog1: TSaveDialog
     DefaultExt = '.car'
     Filter = 'Car|*.car|All|*.*'
+    Options = [ofOverwritePrompt, ofEnableSizing, ofViewDetail]
     left = 152
     top = 184
   end

@@ -90,6 +90,7 @@ object Form4: TForm4
   object SaveDialog1: TSaveDialog
     DefaultExt = '.map'
     Filter = 'Map|*.map|All|*.*'
+    Options = [ofOverwritePrompt, ofEnableSizing, ofViewDetail]
     left = 188
     top = 172
   end

@@ -207,6 +207,7 @@ object Form3: TForm3
   object SaveDialog1: TSaveDialog
     DefaultExt = '.trl'
     Filter = 'Trailer|*.trl|All|*.*'
+    Options = [ofOverwritePrompt, ofEnableSizing, ofViewDetail]
     left = 160
     top = 216
   end

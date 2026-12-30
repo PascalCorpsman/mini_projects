@@ -150,6 +150,7 @@ object Form5: TForm5
   object SaveDialog1: TSaveDialog
     DefaultExt = '.qst'
     Filter = 'Quest|*.qst|All|*.*'
+    Options = [ofOverwritePrompt, ofEnableSizing, ofViewDetail]
     left = 232
     top = 192
   end
