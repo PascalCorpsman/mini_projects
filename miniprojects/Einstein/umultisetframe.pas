@@ -201,7 +201,6 @@ Var
   i, j: Integer;
 Begin
   Section := 'Rule' + inttostr(Index);
-  ini.WriteString(Section, 'Name', RuleSelectorToString(Rule));
   For i := 0 To EinsteinHeight - 1 Do Begin
     For j := 0 To EinsteinWidth - 1 Do Begin
       Set1Checkboxes[i, j].checked := ini.ReadBool(Section, format('Set0_%d_%d', [i, j]), false);

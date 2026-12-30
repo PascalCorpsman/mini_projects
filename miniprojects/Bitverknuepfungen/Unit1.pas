@@ -483,6 +483,7 @@ End;
 Function Checkformel(Formel: String): boolean;
 Var
   c, x: Integer;
+  Operand: Boolean; // True, wenn direkt links von x ein Operand steht
 Begin
   result := true;
   // Überprüfen der Klammerung
@@ -505,14 +506,26 @@ Begin
   // Überprüfen der Klammerung
   // Überprüfen ob überhaupt was eingegeben wurde !!
   If Length(Formel) = 0 Then result := false;
-  // Überprüfen ob Terme wie AndAnd vorkommen
+  // Überprüfen ob jeder Operator seine Operanden hat (AndAnd, "a and", "()", "a (b)", ..)
   Formel := Clearformel(Formel);
-  For x := 1 To length(Formel) - 1 Do
-    If Formel[x] In ['/', '}', '\', '{', '['] Then
-      If Formel[x + 1] In ['/', '}', '\', '{', '['] Then Begin
-        Result := false;
-        break;
-      End;
+  Operand := false;
+  For x := 1 To length(Formel) Do Begin
+    If Formel[x] In ['/', '}', '\', '{', '['] Then Begin
+      If Not Operand Then Result := false;
+      Operand := false;
+    End
+    Else If Formel[x] In ['!', '('] Then Begin
+      If Operand Then Result := false;
+    End
+    Else If Formel[x] = ')' Then Begin
+      If Not Operand Then Result := false;
+    End
+    Else Begin
+      If (x > 1) And (Formel[x - 1] = ')') Then Result := false;
+      Operand := true;
+    End;
+  End;
+  If Not Operand Then Result := false;
 End;
 
 Procedure DrawVariablen;
@@ -747,7 +760,7 @@ Begin
   tmp.FixedCols := 0;
   tmp.FixedRows := 0;
   tmp.ColCount := stringgrid1.ColCount;
-  tmp.rowcount := 0;
+  tmp.rowcount := 1; // Die Kopfzeile, sonst geht der erste Treffer verloren
   StringGrid1.visible := false;
   For x := 0 To Stringgrid1.rowcount - 1 Do Begin
     If Abbrechen Then Break;
@@ -781,7 +794,7 @@ Begin
   tmp.FixedCols := 0;
   tmp.FixedRows := 0;
   tmp.ColCount := stringgrid1.ColCount;
-  tmp.rowcount := 0;
+  tmp.rowcount := 1; // Die Kopfzeile, sonst geht der erste Treffer verloren
   StringGrid1.visible := false;
   For x := 0 To Stringgrid1.rowcount - 1 Do Begin
     If Abbrechen Then Break;

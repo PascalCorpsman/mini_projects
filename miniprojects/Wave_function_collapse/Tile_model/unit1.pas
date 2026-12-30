@@ -119,9 +119,11 @@ Type
   private
     wfc: Twfc;
     SelectedIndex: integer;
+    Running: Boolean; // True, while wfc.run is active
     Images: TWVCImageArray;
     Procedure AppendImageToLCL(index: integer);
     Procedure Clear;
+    Function FindImageFile(Const Filename, SystemPath: String): String;
     Procedure AddImage(Const Filename: String);
     Procedure SetSelectedImage(Index: Integer);
 
@@ -166,7 +168,7 @@ Begin
   wfc.OnUpdate := @OnCollapseCell;
   wfc.OnRenderTooLong := @OnRenderTooLong;
   // Load a default tileset if one exists ;)
-  If Loadsystem('paths.sys') Then Begin
+  If Loadsystem(ExtractFilePath(ParamStr(0)) + 'paths.sys') Then Begin
     Button6.Click;
   End;
 End;
@@ -193,11 +195,15 @@ Var
 Begin
   If SelectedIndex = -1 Then exit;
   If SelectedIndex > high(Images) Then exit;
-  Button7.Click;
+  If Running Then exit;
   w := Images[SelectedIndex].Bitmap.Width;
   h := Images[SelectedIndex].Bitmap.Height;
+  If (x < 0) Or (y < 0) Then exit;
   x := x Div w;
   y := y Div h;
+  If (x > high(wfc.Grid)) Then exit;
+  If (y > high(wfc.Grid[x])) Then exit;
+  Button7.Click;
   If ssleft In shift Then Begin
     wfc.Grid[x, y].Forced := true;
     wfc.Grid[x, y].Index := SelectedIndex;
@@ -212,9 +218,10 @@ End;
 
 Procedure TForm1.PaintBox1Paint(Sender: TObject);
 Begin
+  If (Not assigned(wfc.Grid)) Or (Not assigned(Images)) Then exit;
   // Clear Back
   paintbox1.Canvas.Brush.Color := clRed;
-  paintbox1.Canvas.Rectangle(-1, -1, PaintBox1.Width + 1, PaintBox1.Height + 1);
+  paintbox1.Canvas.FillRect(0, 0, length(wfc.Grid) * Images[0].Bitmap.Width, length(wfc.Grid[0]) * Images[0].Bitmap.Height);
   RenderWFCToCanvas(PaintBox1.Canvas);
 End;
 
@@ -225,6 +232,7 @@ Var
   sl: TStringList;
 Begin
   // Import Images
+  If Running Then exit;
   If OpenPictureDialog1.Execute Then Begin
     Clear;
     sl := TStringList.Create;
@@ -277,21 +285,42 @@ Var
   sl: TStringList;
   i: Integer;
   sa: TStringArray;
-  x, y, z: LongInt;
+  x, y, z, skipped: LongInt;
 Begin
+  If Running Then exit;
   If OpenDialog1.Execute Then Begin
     sl := TStringList.Create;
     sl.LoadFromFile(OpenDialog1.FileName);
+    If (sl.Count < 2) Or (strtointdef(sl[0], 0) < 1) Or (strtointdef(sl[1], 0) < 1) Then Begin
+      showmessage('Error, "' + ExtractFileName(OpenDialog1.FileName) + '" is not a valid grid file.');
+      sl.free;
+      exit;
+    End;
     edit6.Text := sl[0];
     edit7.Text := sl[1];
     Button3.Click;
+    skipped := 0;
     For i := 2 To sl.count - 1 Do Begin
       sa := sl[i].Split(' ');
-      x := strtoint(sa[0]);
-      y := strtoint(sa[1]);
-      z := strtoint(sa[2]);
+      x := -1;
+      y := -1;
+      z := -1;
+      If length(sa) >= 3 Then Begin
+        x := strtointdef(sa[0], -1);
+        y := strtointdef(sa[1], -1);
+        z := strtointdef(sa[2], -1);
+      End;
+      // The grid could be made with an other system
+      If (x < 0) Or (x > high(wfc.Grid)) Or (y < 0) Or (y > high(wfc.Grid[0])) Or
+        (z < 0) Or (z > high(Images)) Then Begin
+        inc(skipped);
+        Continue;
+      End;
       wfc.Grid[x, y].Forced := true;
       wfc.Grid[x, y].Index := z;
+    End;
+    If skipped > 0 Then Begin
+      showmessage(format('%d entries do not fit to the loaded system and are skipped.', [skipped]));
     End;
     PaintBox1.Invalidate;
     sl.free;
@@ -301,6 +330,7 @@ End;
 Procedure TForm1.Button2Click(Sender: TObject);
 Begin
   // Load System
+  If Running Then exit;
   If OpenDialog2.Execute Then Begin
     Loadsystem(OpenDialog2.FileName);
   End;
@@ -312,8 +342,13 @@ Var
 Begin
   // Set Dimension
   If Not assigned(Images) Then exit;
+  If Running Then exit;
   w := StrToIntdef(Edit6.Text, 0);
   h := StrToIntdef(Edit7.Text, 0);
+  If (w < 1) Or (h < 1) Then Begin
+    showmessage('Error, invalid dimension.');
+    exit;
+  End;
   PaintBox1.Width := w * Images[0].Bitmap.Width;
   PaintBox1.Height := h * Images[0].Bitmap.Height;
   setlength(wfc.Grid, w, h);
@@ -353,7 +388,12 @@ Begin
 
   wfc.LoadImages(Images);
   wfc.StopOnMis := CheckBox3.Checked;
-  wfc.Run();
+  Running := true;
+  Try
+    wfc.Run();
+  Finally
+    Running := false;
+  End;
 
   PaintBox1.Invalidate;
   button6.caption := 'Create';
@@ -363,6 +403,7 @@ End;
 Procedure TForm1.Button7Click(Sender: TObject);
 Begin
   // Reset Grid
+  If Running Then exit;
   wfc.ResetGrid;
   PaintBox1.Invalidate;
 End;
@@ -387,10 +428,14 @@ Var
   f: Boolean;
 Begin
   // Export Image
+  If (Not assigned(wfc.Grid)) Or (Not assigned(Images)) Then Begin
+    showmessage('Error, nothing to export.');
+    exit;
+  End;
   If SaveDialog2.Execute Then Begin
     bm := TBitmap.Create;
-    bm.Width := PaintBox1.Width;
-    bm.Height := PaintBox1.Height;
+    bm.Width := length(wfc.Grid) * Images[0].Bitmap.Width;
+    bm.Height := length(wfc.Grid[0]) * Images[0].Bitmap.Height;
     f := CheckBox2.Checked;
     If f Then Begin
       CheckBox2.Checked := false;
@@ -494,6 +539,31 @@ Begin
     Images[i].Bitmap.Free;
   End;
   setlength(Images, 0);
+  SelectedIndex := -1;
+  If assigned(wfc) Then Begin // The grid holds indexes of the deleted images
+    wfc.Grid := Nil;
+    Image2.Picture.Clear;
+    PaintBox1.Invalidate;
+  End;
+End;
+
+(*
+ * The filenames are stored relative to the application (see Button1Click), therefore they need to be searched there
+ * and not in the actual working directory, result = '' if the file does not exist.
+ *)
+
+Function TForm1.FindImageFile(Const Filename, SystemPath: String): String;
+Var
+  fn: String;
+Begin
+  // The system could have been created on an other operating system
+  fn := StringReplace(Filename, '\', PathDelim, [rfReplaceAll]);
+  result := ExtractFilePath(ParamStr(0)) + fn;
+  If FileExists(result) Then exit;
+  result := SystemPath + fn;
+  If FileExists(result) Then exit;
+  result := fn;
+  If Not FileExists(result) Then result := '';
 End;
 
 Procedure TForm1.AppendImageToLCL(index: integer);
@@ -590,7 +660,14 @@ Begin
   setlength(Images, high(Images) + 2);
   Images[high(Images)].Filename := Filename;
   Images[high(Images)].Bitmap := TBitmap.Create;
-  Images[high(Images)].Bitmap.LoadFromFile(Filename);
+  Try
+    Images[high(Images)].Bitmap.LoadFromFile(FindImageFile(Filename, ''));
+  Except
+    showmessage('Error, could not load, skipping: ' + Filename);
+    Images[high(Images)].Bitmap.free;
+    setlength(Images, high(Images));
+    exit;
+  End;
   Images[high(Images)].Prop := 100;
   For i := 0 To 3 Do Begin
     Images[high(Images)].Connectors[i] := '';
@@ -641,18 +718,34 @@ End;
 Function TForm1.LoadSystem(Const Filename: String): Boolean;
 Var
   ini: TIniFile;
-  i: Integer;
+  i, cnt: Integer;
+  fn: String;
 Begin
   result := false;
-  Clear;
   If Not FileExists(Filename) Then exit;
-  result := true;
   ini := TIniFile.Create(Filename);
-  setlength(Images, ini.ReadInteger('Images', 'Count', 0));
+  // Check everything before the actual system gets lost
+  cnt := ini.ReadInteger('Images', 'Count', 0);
+  If cnt < 1 Then Begin
+    ini.free;
+    showmessage('Error, "' + ExtractFileName(Filename) + '" is not a valid system file.');
+    exit;
+  End;
+  For i := 0 To cnt - 1 Do Begin
+    fn := ini.ReadString('Images', 'Image' + IntToStr(i), '');
+    If FindImageFile(fn, ExtractFilePath(Filename)) = '' Then Begin
+      ini.free;
+      showmessage('Error, could not find image: ' + fn);
+      exit;
+    End;
+  End;
+  Clear;
+  result := true;
+  setlength(Images, cnt);
   For i := 0 To high(Images) Do Begin
     images[i].Filename := ini.ReadString('Images', 'Image' + IntToStr(i), '');
     images[i].Bitmap := TBitmap.Create;
-    images[i].Bitmap.LoadFromFile(images[i].Filename);
+    images[i].Bitmap.LoadFromFile(FindImageFile(images[i].Filename, ExtractFilePath(Filename)));
     images[i].Prop := ini.ReadInteger('Images', 'ImageP' + IntToStr(i), 100);
     images[i].Connectors[ConLeft] := ini.ReadString('Images', 'ImageL' + IntToStr(i), '');
     images[i].Connectors[ConRight] := ini.ReadString('Images', 'ImageR' + IntToStr(i), '');

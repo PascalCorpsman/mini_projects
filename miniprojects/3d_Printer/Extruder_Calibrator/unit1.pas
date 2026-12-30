@@ -1,7 +1,7 @@
 (******************************************************************************)
 (* Extruder calibrator                                             ??.??.???? *)
 (*                                                                            *)
-(* Version     : 0.03                                                         *)
+(* Version     : 0.04                                                         *)
 (*                                                                            *)
 (* Author      : Uwe Schächterle (Corpsman)                                   *)
 (*                                                                            *)
@@ -25,6 +25,8 @@
 (* History     : 0.01 - Initial version                                       *)
 (*               0.02 - Integrieren Wizard                                    *)
 (*               0.03 - FIX, did not work with marlin Firmware                *)
+(*               0.04 - FIX, wizard reported an error if storing was          *)
+(*                       successful, and hung if the printer did not answer   *)
 (*                                                                            *)
 (******************************************************************************)
 Unit Unit1;
@@ -62,6 +64,7 @@ Type
     Procedure FormCreate(Sender: TObject);
   private
     Procedure OnTrace(Sender: TObject; Message: String);
+    Procedure RunWizard;
 
   public
 
@@ -83,6 +86,16 @@ Alte E-Steps = 95.00 ohne 3:1 Aufsatz
 *)
 
 // Quelle : https://mattshub.com/2017/04/19/extruder-calibration/
+
+Const
+  ConnectTimeout = 30000; // Zeit in ms bis zur ersten Antwort des Druckers
+
+  // Punkt und Komma sind erlaubt, 0 = ungültig
+
+Function ParseValue(s: String): Double;
+Begin
+  result := StrToFloatDef(StringReplace(trim(s), ',', '.', []), 0, fformatsettings);
+End;
 
 Function CalcNewESteps(old_esteps, measured_len: Double): Double;
 Var
@@ -139,14 +152,29 @@ Procedure TForm1.Button1Click(Sender: TObject);
 Var
   NewSteps, measured_len, old_esteps: Double;
 Begin
-  measured_len := strtofloat(edit1.text);
-  old_esteps := strtofloat(edit2.text);
+  measured_len := ParseValue(edit1.text);
+  old_esteps := ParseValue(edit2.text);
+  If (measured_len <= 0) Or (measured_len >= 120) Or (old_esteps <= 0) Then Begin
+    showmessage('Error, the distance needs to be between 0 and 120mm, the e-steps larger than 0.');
+    exit;
+  End;
   newsteps := CalcNewESteps(old_esteps, measured_len);
   label3.caption := 'New e-steps: ' + format('%.1f', [newsteps], fformatsettings);
   edit3.text := 'M92 E' + format('%.1f', [newsteps], fformatsettings);
 End;
 
 Procedure TForm1.Button2Click(Sender: TObject);
+Begin
+  // OnTrace ruft ProcessMessages, ein 2. Wizard würde den selben Port öffnen
+  Button2.Enabled := false;
+  Try
+    RunWizard;
+  Finally
+    Button2.Enabled := true;
+  End;
+End;
+
+Procedure TForm1.RunWizard;
   Function ResultOK(aValue: String): Boolean;
   Var
     sl: TStringList;
@@ -166,6 +194,7 @@ Var
   p: T3D_Printer;
   measuredlength, newsteps, oldsteps: Double;
   s: String;
+  t: QWord;
 Begin
   showmessage('This wizard automates as much as possible, for your extruder calibration.' + LineEnding + LineEnding +
     '1. draw a mark on your filament 120mm away from a fixpoint' + LineEnding + LineEnding +
@@ -179,9 +208,15 @@ Begin
     exit;
   End;
   // Warten bis erfolgreich verbunden
+  t := GetTickCount64;
   While Not p.IsConnected Do Begin
     CheckSynchronize(1);
     sleep(1);
+    If GetTickCount64 - t > ConnectTimeout Then Begin
+      showmessage('The printer does not answer, please check the port.');
+      p.free;
+      exit;
+    End;
   End;
   sleep(5000); // Dem Drucker Zeit geben "online" zu kommen
   // Auslesen der alten E-Steps
@@ -222,9 +257,9 @@ Begin
     p.free;
     exit;
   End;
-  measuredlength := StrToFloatDef(trim(form2.Edit1.Text), 0);
-  If measuredlength <= 0 Then Begin
-    showmessage('Invalid measured lengt: ' + form2.Edit1.Text);
+  measuredlength := ParseValue(form2.Edit1.Text);
+  If (measuredlength <= 0) Or (measuredlength >= 120) Then Begin
+    showmessage('Invalid measured length: ' + form2.Edit1.Text);
     p.free;
     exit;
   End;
@@ -243,7 +278,7 @@ Begin
     p.free;
     exit;
   End;
-  If pos('ECHO:SETTINGS STORED', trim(uppercase(p.ExecGCode('M500')))) <> 0 Then Begin
+  If pos('SETTINGS STORED', uppercase(p.ExecGCode('M500'))) = 0 Then Begin
     showmessage('Could not store values to printer memory');
     p.free;
     exit;
@@ -255,7 +290,7 @@ End;
 
 Procedure TForm1.FormCreate(Sender: TObject);
 Begin
-  caption := 'Extruder calibrator v. 0.03';
+  caption := 'Extruder calibrator v. 0.04';
   Constraints.MinHeight := Height;
   Constraints.MinWidth := Width;
   fformatsettings := DefaultFormatSettings;

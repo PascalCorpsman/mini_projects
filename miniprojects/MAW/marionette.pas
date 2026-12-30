@@ -658,8 +658,12 @@ Var
   f: Tfilestream;
 Begin
   If Fileexists(Filename) Then Begin
+    f := TFileStream.create(Filename, fmopenread Or fmShareDenyNone);
+    If f.Size <> 16 * sizeof(Bauch.rotateMatrix) Then Begin
+      f.free;
+      Raise Exception.Create('Error, "' + ExtractFileName(Filename) + '" is not a valid file.');
+    End;
     ResetAllRotations;
-    f := TFileStream.create(Filename, fmopenread);
     f.read(Bauch.rotateMatrix[0, 0], sizeof(Bauch.rotateMatrix));
     f.read(Becken.rotateMatrix[0, 0], sizeof(Becken.rotateMatrix));
     f.read(ROberschenkel.rotateMatrix[0, 0], sizeof(ROberschenkel.rotateMatrix));

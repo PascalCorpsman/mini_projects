@@ -116,7 +116,6 @@ Begin
   End;
   If allowcnt = 2 Then Begin // Dieses If Sorgt mit dem obigen dafür, dass der Code nur 1 mal ausgeführt wird.
     OpenGL_GraphikEngine.clear;
-    Create_ASCII_Font();
 {$IFDEF LEGACYMODE}
     glenable(GL_TEXTURE_2D); // Texturen
 {$ENDIF}
@@ -136,6 +135,7 @@ Begin
     End;
     OpenGL_GraphikEngine_InitializeShaderSystem;
 {$ENDIF}
+    Create_ASCII_Font(); // Braucht unter Windows die oben neu geladenen Funktionen
 {$IFNDEF LEGACYMODE}
     ReActivateKHRDebug; // Reenable KHRDebug
 {$ENDIF}
@@ -209,13 +209,14 @@ Begin
     OpenGL_GraphikEngine_FinalizeShaderSystem;
   End;
 {$ENDIF}
+  // Nicht schon in FormCloseQuery, das wird auch aus dem Click des Close Buttons (= Teil von Game) aufgerufen
+  game.free;
+  game := Nil;
 End;
 
 Procedure TForm1.FormCloseQuery(Sender: TObject; Var CanClose: Boolean);
 Begin
   Initialized := false;
-  game.free;
-  game := Nil;
 End;
 
 Procedure TForm1.Timer1Timer(Sender: TObject);

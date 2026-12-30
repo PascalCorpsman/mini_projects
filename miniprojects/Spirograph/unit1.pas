@@ -321,7 +321,7 @@ Var
   t: TSpiral;
 Begin
   // Move Down
-  If ListBox1.ItemIndex < listbox1.items.count - 1 Then Begin
+  If (ListBox1.ItemIndex >= 0) And (ListBox1.ItemIndex < listbox1.items.count - 1) Then Begin
     t := Spiral[ListBox1.ItemIndex + 1];
     Spiral[ListBox1.ItemIndex + 1] := Spiral[ListBox1.ItemIndex];
     Spiral[ListBox1.ItemIndex] := t;
@@ -333,15 +333,19 @@ End;
 
 Procedure TForm1.Button5Click(Sender: TObject);
 Var
-  i: Integer;
+  i, index: Integer;
 Begin
   // Del Entry
   If ListBox1.ItemIndex <> -1 Then Begin
-    For i := ListBox1.ItemIndex To high(Spiral) - 1 Do Begin
+    index := ListBox1.ItemIndex;
+    For i := index To high(Spiral) - 1 Do Begin
       Spiral[i] := Spiral[i + 1];
     End;
     setlength(Spiral, high(Spiral));
-    ListBox1.Items.Delete(ListBox1.ItemIndex);
+    ListBox1.Items.Delete(index);
+    ListBox1.ItemIndex := min(index, ListBox1.Items.Count - 1);
+    LoadLCLElement;
+    Reset;
   End;
 End;
 
@@ -356,6 +360,18 @@ Begin
 End;
 
 Procedure TForm1.Button8Click(Sender: TObject);
+
+  // Je nach Sprache des Systems, auf dem gespeichert wurde, ist das Dezimaltrennzeichen ein "." oder ein ","
+  Function ReadFloat(Const ini: TIniFile; Const Ident: String): Double;
+  Var
+    s: String;
+  Begin
+    s := ini.ReadString('Spiral', Ident, '0');
+    s := StringReplace(s, ',', DefaultFormatSettings.DecimalSeparator, []);
+    s := StringReplace(s, '.', DefaultFormatSettings.DecimalSeparator, []);
+    result := StrToFloatDef(s, 0);
+  End;
+
 Var
   ini: TIniFile;
   i: Integer;
@@ -366,8 +382,8 @@ Begin
     SetLength(Spiral, 0);
     ListBox1.Clear;
     For i := 0 To ini.ReadInteger('Spiral', 'Count', 0) - 1 Do Begin
-      Edit1.text := FloatToStr(ini.ReadFloat('Spiral', 'Len' + inttostr(i), 0));
-      Edit2.text := FloatToStr(ini.ReadFloat('Spiral', 'RotSpeed' + inttostr(i), 0));
+      Edit1.text := FloatToStr(ReadFloat(ini, 'Len' + inttostr(i)));
+      Edit2.text := FloatToStr(ReadFloat(ini, 'RotSpeed' + inttostr(i)));
       CheckBox3.Checked := ini.ReadBool('Spiral', 'Clockwise' + inttostr(i), false);
       button6.Click;
     End;

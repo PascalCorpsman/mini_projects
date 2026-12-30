@@ -179,8 +179,7 @@ Var
   s: String;
 Begin
   If Not Initialized Then Exit;
-  If PongWars.Paused Then exit;
-  Simulate;
+  If Not PongWars.Paused Then Simulate;
   // Render Szene
   glClearColor(0.0, 0.0, 0.0, 0.0);
   glClear(GL_COLOR_BUFFER_BIT Or GL_DEPTH_BUFFER_BIT);
@@ -321,17 +320,17 @@ Begin
           inc(i);
           PongWars.JitterDirectionAndSpeed := lowercase(ParamStr(i)) = 'true';
         End;
-      'paused': Begin
+      'pause', 'paused': Begin
           inc(i);
           PongWars.Paused := lowercase(ParamStr(i)) = 'true';
         End;
       'width': Begin
           inc(i);
-          newWidth := strtointdef(ParamStr(i), newWidth);
+          newWidth := max(4, strtointdef(ParamStr(i), newWidth));
         End;
       'height': Begin
           inc(i);
-          newheight := strtointdef(ParamStr(i), newheight);
+          newheight := max(4, strtointdef(ParamStr(i), newheight));
         End;
       // TODO: mehr parametrisierbar machen ;)
     End;

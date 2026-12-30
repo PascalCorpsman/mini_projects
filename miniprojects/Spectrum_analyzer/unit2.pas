@@ -95,9 +95,9 @@ Begin
     exit;
   End;
   duration := fWave.SampleCount / fWave.SampleRate;
-  msPerColum := strtointdef(edit1.text, 10);
-  TotalColums := ceil(duration / (msPerColum * 0.001));
-  result := fWave.SampleCount Div TotalColums;
+  msPerColum := max(1, strtointdef(edit1.text, 10));
+  TotalColums := max(1, ceil(duration / (msPerColum * 0.001)));
+  result := max(2, fWave.SampleCount Div TotalColums);
 End;
 
 Function TForm2.getHzPerRow: Single;

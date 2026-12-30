@@ -111,7 +111,7 @@ Begin
     label4.caption := s;
     readln(f, s);
     listbox1.clear;
-    For i := 0 To strtoint(s) - 1 Do Begin
+    For i := 0 To strtointdef(s, 0) - 1 Do Begin
       readln(f, s);
       listbox1.items.add(s);
     End;
@@ -174,7 +174,7 @@ Procedure TForm5.Button8Click(Sender: TObject);
 Var
   i: Integer;
 Begin
-  If listbox1.itemindex < listbox1.items.count - 1 Then Begin
+  If (listbox1.itemindex >= 0) And (listbox1.itemindex < listbox1.items.count - 1) Then Begin
     i := listbox1.ItemIndex;
     listbox1.Items.Exchange(i, i + 1);
     listbox1.ItemIndex := i + 1;

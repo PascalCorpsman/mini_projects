@@ -711,8 +711,8 @@ object Form1: TForm1
     Left = 8
     Height = 25
     Top = 96
-    Width = 59
-    Caption = 'Pic color'
+    Width = 72
+    Caption = 'Pick color'
     OnClick = Button2Click
     TabOrder = 9
   end

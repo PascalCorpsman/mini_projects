@@ -84,6 +84,7 @@ Type
 
     Procedure Run(aw, ah: Integer; Const Constraints: TGridConstraints);
 
+    Function HasImage(): Boolean; // False, as long as Run was not called
     Function GetImage(): TBitmap;
     Procedure Abort;
   End;
@@ -154,6 +155,11 @@ Begin
         Raise exception.create('Error, no valid states for cell found.');
       End;
       grid[i][j] := TTile.Create(states, length(patterns), j, i);
+      // Only one possible wave, this cell will never be "collapsed" by UpdateStep
+      If length(states) = 1 Then Begin
+        grid[i][j].SetHasCollapsed;
+        grid[i][j].color := color_table[patterns[states[0]]];
+      End;
     End;
   End;
 
@@ -595,6 +601,11 @@ Begin
   End;
 End;
 
+Function TWFC.HasImage: Boolean;
+Begin
+  result := assigned(grid);
+End;
+
 Function TWFC.GetImage: TBitmap;
 Var
   i, j: Integer;
@@ -606,7 +617,7 @@ Begin
   result.Canvas.Rectangle(-1, -1, w + 1, h + 1);
   For j := 0 To h - 1 Do Begin
     For i := 0 To w - 1 Do Begin
-      If grid[j, i].hasCollapsed() Then Begin
+      If assigned(grid[j, i]) And grid[j, i].hasCollapsed() Then Begin // Nil if ClearGrid failed
         result.Canvas.Pixels[i, j] := grid[j, i].color;
       End;
     End;

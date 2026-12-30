@@ -342,6 +342,7 @@ Var
   i, j: Integer;
   an: TBaseVehicle;
 Begin
+  an := Nil;
   If OpenDialog1.Execute Then Begin
     If Form2.Visible Then
       form2.close;
@@ -389,6 +390,13 @@ Begin
                 an := TZweiAchsenAnhaenger.create(an);
               an.LoadFromStream(fs);
             End;
+        Else Begin
+            showmessage('Invalid Trailer File :'#13#13 + p + s);
+            fs.free;
+            GameState := gswait;
+            closefile(f);
+            exit;
+          End;
         End;
         fs.free;
       End
@@ -585,8 +593,9 @@ End;
 Procedure TForm1.OpenGLControl1MouseUp(Sender: TObject; Button: TMouseButton;
   Shift: TShiftState; X, Y: Integer);
 Begin
-  // So Gehts "Intuitiver"
-  OpenGLControl1MouseDown(sender, Button, Shift, x, y);
+  // So Gehts "Intuitiver", die losgelassene Taste ist in Shift nicht mehr enthalten
+  If (Button = mbLeft) And (m1.X <> -1) And (abs(m1.X - x) + abs(m1.Y - y) > 5) Then
+    OpenGLControl1MouseDown(sender, Button, [ssLeft], x, y);
 End;
 
 Procedure TForm1.Timer1Timer(Sender: TObject);
@@ -632,7 +641,8 @@ Begin
       close;
     End;
 {$ENDIF}
-    If abs(GetKeyState(VK_ESCAPE)) > 1 Then Begin
+    // Nur wenn das Hauptfenster aktiv ist, sonst beendet das Abbrechen eines Dialoges das Programm
+    If Active And (abs(GetKeyState(VK_ESCAPE)) > 1) Then Begin
       Initialized := false;
       close;
     End;

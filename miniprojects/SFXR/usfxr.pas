@@ -505,8 +505,7 @@ Begin
     f := Tfilestream.Create(Filename, fmOpenWrite Or fmCreate);
   Except
     m.free;
-    f.free;
-    exit;
+    exit; // f wurde nie erzeugt
   End;
   m.position := 0;
   f.copyfrom(m, m.size);
@@ -529,7 +528,11 @@ Var
   Version: integer;
 Begin
   result := false;
-  f := TFileStream.Create(Filename, fmOpenWrite Or fmCreate);
+  Try
+    f := TFileStream.Create(Filename, fmOpenWrite Or fmCreate);
+  Except
+    exit;
+  End;
   version := 102;
   f.write(version, sizeof(Version));
 
@@ -578,16 +581,22 @@ Var
   f: TFileStream;
 Begin
   result := false;
-  f := TFileStream.Create(Filename, fmOpenRead);
+  Try
+    f := TFileStream.Create(Filename, fmOpenRead);
+  Except
+    exit;
+  End;
 
   version := 0;
   f.Read(Version, sizeof(Version));
 
   If (version <> 100) And (version <> 101) And (version <> 102) Then Begin
+    f.free;
     exit;
   End;
 
   f.Read(wave_type, sizeof(wave_type));
+  If (wave_type < 0) Or (wave_type > 3) Then wave_type := 0;
 
   sound_vol := 0.5;
   If (version = 102) Then Begin

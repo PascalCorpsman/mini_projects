@@ -237,7 +237,7 @@ Begin
     c := lowercase(edit5.Text)[1];
     b := False;
     i := 1;
-    While (i < length(cap)) And Not b Do Begin
+    While (i <= length(cap)) And Not b Do Begin
       // Wenn wir die Position haben an derer der "Unterstrich" gesetzt werden soll
       If Lowercase(cap)[i] = c Then Begin
         l := BM.Canvas.TextWidth(copy(cap, 1, i - 1));
@@ -321,7 +321,8 @@ Begin
   For i := 0 To bm.Width - 1 Do Begin
     For j := 0 To bm.Height - 1 Do Begin
       If Mask[i, j] = 0 Then Begin
-        tbm.Colors[i, j] := over.Colors[i, j];
+        // Ist die Textur kleiner als der Button, wird sie gekachelt
+        tbm.Colors[i, j] := over.Colors[i Mod over.Width, j Mod over.Height];
       End;
     End;
   End;
@@ -377,56 +378,39 @@ Begin
   tbm.Free;
 End;
 
-Procedure LoadOverlay(Filename: String);
+// Lädt Filename nach bm, ist die Datei nicht lesbar bleibt das bisherige Bild erhalten
+
+Function LoadImage(Const Filename: String; Var bm: TBitmap): Boolean;
 Var
-  png: TPngimage;
-  jpg: TJpgImage;
+  pic: TPicture;
 Begin
-  If assigned(ButtonOverlay) Then
-    ButtonOverlay.Free;
-  ButtonOverlay := TBitmap.Create;
-  If LowerCase(ExtractFileExt(Filename)) = '.png' Then Begin
-    png := TPNGImage.Create;
-    png.LoadFromFile(FileName);
-    ButtonOverlay.Assign(png);
-    png.Free;
-  End
-  Else If LowerCase(ExtractFileExt(Filename)) = '.jpg' Then Begin
-    jpg := TjpgImage.Create;
-    jpg.LoadFromFile(FileName);
-    ButtonOverlay.Assign(jpg);
-    jpg.Free;
-  End
-  Else Begin
-    ButtonOverlay.LoadFromFile(FileName);
+  result := false;
+  pic := TPicture.Create;
+  Try
+    Try
+      pic.LoadFromFile(Filename);
+      If Not assigned(bm) Then bm := TBitmap.Create;
+      bm.Assign(pic.Graphic);
+      result := true;
+    Except
+      On E: Exception Do
+        showmessage('Error unable to load : ' + LineEnding + Filename + LineEnding + E.Message);
+    End;
+  Finally
+    pic.free;
   End;
+End;
+
+Procedure LoadOverlay(Filename: String);
+Begin
+  If Not LoadImage(Filename, ButtonOverlay) Then exit;
   form1.Image3.Picture.Assign(ButtonOverlay);
   ButtonOverlayFile := Filename;
 End;
 
 Procedure LoadMask(Filename: String);
-Var
-  png: TPngimage;
-  jpg: TJpgImage;
 Begin
-  If assigned(ButtonMask) Then
-    ButtonMask.Free;
-  ButtonMask := TBitmap.Create;
-  If LowerCase(ExtractFileExt(Filename)) = '.png' Then Begin
-    png := TPNGImage.Create;
-    png.LoadFromFile(FileName);
-    ButtonMask.Assign(png);
-    png.Free;
-  End
-  Else If LowerCase(ExtractFileExt(Filename)) = '.jpg' Then Begin
-    jpg := TjpgImage.Create;
-    jpg.LoadFromFile(FileName);
-    ButtonMask.Assign(jpg);
-    jpg.Free;
-  End
-  Else Begin
-    ButtonMask.LoadFromFile(FileName);
-  End;
+  If Not LoadImage(Filename, ButtonMask) Then exit;
   form1.Image1.Picture.Assign(ButtonMask);
   ButtonMaskFile := Filename;
 End;
@@ -555,6 +539,10 @@ Var
   png: Tpngimage;
   jpg: Tjpgimage;
 Begin
+  If Not assigned(ButtonMask) Then Begin
+    showmessage('Error please load a background mask first.');
+    exit;
+  End;
   If SaveDialog1.Execute Then Begin
     SaveDialog1.InitialDir := ExtractFilePath(SaveDialog1.FileName);
     // Aktualisieren der Ausgabe
@@ -861,7 +849,7 @@ Begin
   RadioButton1.Checked := ini.ReadBool('Textborder', 'Cornered', false);
   radiobutton2.Checked := Not radiobutton1.Checked;
   // Underline Options
-  edit5.text := ''; // Warum wird das nicht geladen  / gespeichert ?
+  edit5.text := ini.ReadString('Underline_Options', 'Char', '');
   edit6.text := ini.ReadString('Underline_Options', 'Distance', '-4');
   edit7.text := ini.ReadString('Underline_Options', 'Width', '1');
   ScrollBar1.Position := ini.ReadInteger('Underline_Options', 'Threshold', 128);
@@ -907,7 +895,7 @@ Begin
   ini.WriteString('Textborder', 'Color', colortostring(label5.font.color));
   ini.WriteBool('Textborder', 'Cornered', radiobutton1.Checked);
   // Underline Options
-  //edit5.text // Warum wird das nicht geladen  / gespeichert ?
+  ini.WriteString('Underline_Options', 'Char', edit5.text);
   ini.WriteString('Underline_Options', 'Distance', edit6.text);
   ini.WriteString('Underline_Options', 'Width', edit7.text);
   ini.WriteInteger('Underline_Options', 'Threshold', ScrollBar1.Position);

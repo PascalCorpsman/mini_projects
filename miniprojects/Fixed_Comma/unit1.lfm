@@ -195,6 +195,7 @@ object Form1: TForm1
     Width = 75
     Caption = 'Button6'
     TabOrder = 15
+    Visible = False
     OnClick = Button6Click
   end
 end

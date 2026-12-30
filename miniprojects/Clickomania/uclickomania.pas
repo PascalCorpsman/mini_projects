@@ -311,7 +311,7 @@ Begin
   While i < FieldColumns - 1 Do Begin
     If Field[i, FieldRows - 1] = -1 Then Begin
       b := false;
-      For j := 0 To FieldRows Do
+      For j := 0 To FieldRows - 1 Do
         For k := i To FieldColumns - 1 Do Begin
           If k < FieldColumns - 1 Then Begin
             field[k, j] := field[k + 1, j];

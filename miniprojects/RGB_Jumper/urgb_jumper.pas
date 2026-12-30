@@ -189,6 +189,7 @@ Begin
   delta := n - fLastTimeStamp;
   fLastTimeStamp := n;
   If delta = 0 Then exit;
+  If delta > 50 Then delta := 50; // Nach einer Pause (z.B. Fenster verschoben) nicht durch Blöcke hindurch springen
   ColReasons := fActualLevel.CollideWith(fPlayer);
   // 1. Collect All Player Forces
   aforce := gravity;

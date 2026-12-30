@@ -55,7 +55,7 @@ object Form1: TForm1
     object MenuItem7: TMenuItem
       Caption = 'View'
       object MenuItem8: TMenuItem
-        Caption = 'Gird'
+        Caption = 'Grid'
         OnClick = MenuItem8Click
       end
     end
@@ -67,13 +67,13 @@ object Form1: TForm1
   end
   object SaveDialog1: TSaveDialog
     DefaultExt = '.lvl'
-    Filter = 'Brid builder level|*.lvl|All|*.*'
+    Filter = 'Bridge builder level|*.lvl|All|*.*'
     Left = 392
     Top = 24
   end
   object OpenDialog1: TOpenDialog
     DefaultExt = '.lvl'
-    Filter = 'Brid builder level|*.lvl|All|*.*'
+    Filter = 'Bridge builder level|*.lvl|All|*.*'
     Left = 496
     Top = 24
   end

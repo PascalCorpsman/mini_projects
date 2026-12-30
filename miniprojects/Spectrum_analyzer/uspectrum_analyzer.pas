@@ -82,6 +82,13 @@ Procedure PaintIntoStft(Var stft: TStftResult;
   MaxFrequency: integer
   );
 
+(*
+ * Setzt die Phasen aller Frequenzen so, dass eine gemalte Frequenz über alle Segmente
+ * hinweg durchläuft. Mit Phase = 0 löschen sich die überlappenden Segmente bei jeder
+ * 2. Frequenz gegenseitig aus.
+ *)
+Procedure InitPhases(Var stft: TStftResult);
+
 Function ReconstructSignal(Const stft: TStftResult): TSignal;
 
 (*
@@ -181,26 +188,40 @@ public static Signal GenerateSignal(FrequencyData[] spectrum, int sampleRate, in
 
 Function GenerateSignal(Const spectrum: TFrequencyData; sampleRate, sampleCount: Integer): TSignal;
 Var
-  duration, time, timeNorm: Single;
-  i, j: Integer;
+  plan: fftw_plan_single;
+  freqs, tmpResults: Tcomplex_singleArray;
+  c, si: Extended;
+  n, i: Integer;
 Begin
+  // Die Summe über alle "cos(time * TAU * Frequency + Phase) * Amplitude" ist genau
+  // der Realteil der Rücktransformation, nur ist diese um Größenordnungen schneller.
+  freqs := Nil;
+  tmpResults := Nil;
+  n := Length(spectrum);
+  setlength(freqs, n);
+  setlength(tmpResults, n);
+  For i := 0 To n - 1 Do Begin
+    SinCos(spectrum[i].Phase, si, c);
+    freqs[i].re := spectrum[i].Amplitude * c;
+    freqs[i].im := spectrum[i].Amplitude * si;
+  End;
+  plan := fftw_plan_dft_1d(
+    n,
+    @freqs[0].re,
+    @tmpResults[0].re,
+    fftw_backward,
+    [fftw_estimate]
+    );
+  fftw_execute(plan);
+  fftw_destroy_plan(plan);
+
   result.Samples := Nil;
   result.SampleRate := sampleRate;
   result.NumSamples := sampleCount;
   SetLength(result.samples, sampleCount);
-  duration := sampleCount / sampleRate;
-
-  For i := 0 To sampleCount - 1 Do Begin
-    timeNorm := i / sampleCount;
-    time := timeNorm * duration;
-    result.samples[i].re := 0;
+  For i := 0 To min(sampleCount, n) - 1 Do Begin
+    result.samples[i].re := tmpResults[i].re;
     result.samples[i].im := 0;
-    For j := 0 To High(spectrum) Do Begin
-      // Try to reduce cos calculations as much as possible ;)
-      If abs(spectrum[j].Amplitude) > 1 Then Begin
-        result.samples[i].re := result.samples[i].re + Cos(time * 2 * Pi * spectrum[j].Frequency + spectrum[j].Phase) * spectrum[j].Amplitude;
-      End;
-    End;
   End;
 End;
 
@@ -381,7 +402,7 @@ Begin
       break;
     End;
   End;
-  If height = -1 Then exit;
+  If height < 1 Then exit;
   // Maximalwert der Amplitude berechnen
   amplitudeMax := 0;
   For i := 0 To width - 1 Do Begin
@@ -389,6 +410,7 @@ Begin
       amplitudeMax := max(amplitudeMax, stft.Segments[i].Spectrum[j].Amplitude);
     End;
   End;
+  If amplitudeMax = 0 Then amplitudeMax := 1; // Stille
   // Das Rechteck Width, height wird nun auf bmp "aufgezogen"
   // Wir tasten im BMP-Raum ab ;)
   intf := bmp.CreateIntfImage;
@@ -447,6 +469,18 @@ Begin
         stft.Segments[ii].Spectrum[jj].Amplitude := max(0,
           stft.Segments[ii].Spectrum[jj].Amplitude + amplitude);
       End;
+    End;
+  End;
+End;
+
+Procedure InitPhases(Var stft: TStftResult);
+Var
+  i, j, n: Integer;
+Begin
+  For i := 0 To high(stft.Segments) Do Begin
+    n := length(stft.Segments[i].Spectrum);
+    For j := 0 To n - 1 Do Begin
+      stft.Segments[i].Spectrum[j].Phase := 2 * pi * frac(stft.Segments[i].StartIndex / n * j);
     End;
   End;
 End;

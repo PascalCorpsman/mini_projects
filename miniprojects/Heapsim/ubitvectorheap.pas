@@ -166,7 +166,7 @@ Begin
   addr := FirstFree;
   While addr <= length(FData) - size - 4 Do Begin
     found := true;
-    For i := (size + 4) Div 8 Downto 0 Do Begin
+    For i := (size + 3) Div 8 Downto 0 Do Begin // Gleich viele Blöcke wie in AllocateBlock
       ByteIndex := (addr + i * 8) Div 64;
       BitIndex := ((addr + i * 8) Mod 64) Div 8;
       If ((FData[ByteIndex] And (1 Shl BitIndex)) <> 0) Then Begin // Speicher bereits belegt

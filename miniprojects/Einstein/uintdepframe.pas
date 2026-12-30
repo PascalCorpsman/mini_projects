@@ -189,15 +189,18 @@ Begin
 End;
 
 Function TIntDepSetFrame.ValidRule: Boolean;
+Var
+  i: integer;
 Begin
-  result := true;
+  result := (ComboBox1.ItemIndex <> -1) And (ComboBox2.ItemIndex <> -1) And (ComboBox3.ItemIndex <> -1)
+    And TryStrToInt(trim(edit1.text), i);
 End;
 
 Function TIntDepSetFrame.DeriveRule: TRule;
 Begin
   result := Nil;
   Case Rule Of
-    rsIntDepends: result := TIntDependence.Create(ComboBox1.ItemIndex, ComboBox2.ItemIndex, ComboBox3.ItemIndex, strtointdef(edit1.text, 0));
+    rsIntDepends: result := TIntDependence.Create(ComboBox1.ItemIndex, ComboBox2.ItemIndex, ComboBox3.ItemIndex, strtointdef(trim(edit1.text), 0));
   Else Begin
       Raise exception.Create('Fehler nicht implementierte Regel : TTwoSetRuleFrame.DeriveRule.' + RuleSelectorToString(rule));
     End;

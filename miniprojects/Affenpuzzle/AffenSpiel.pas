@@ -80,10 +80,10 @@ Procedure ClearStack;
 
 Procedure FreeStack;
 
-Implementation
+Const
+  MaxLoesungen = 1000; // Bei vielen gleichen Kanten gibt es Hunderttausende
 
-Var
-  tmpField: TField;
+Implementation
 
 Type
   TFieldStack = Specialize TFilo < Tfield > ;
@@ -220,16 +220,15 @@ Begin
   Result := Erg;
 End;
 
-(*
-In Findefeld müssen die teile immer wieder zurückgesetzt werden.
-Da die Felder sich aber durchaus von Nullteil Unterscheiden, muss
-hier vorher Bakup erstellt werden, und das neue "Nullteil" aus dem Bakup
-geladen werden.
-*)
+// Anzahl der unterscheidbaren Lagen eines Teiles (gegenüberliegend gleiche Kanten = weniger als 4)
 
-Function NullteilExt(Value: Integer): Tteil;
+Function Lagen(Const Value: Tteil): Integer;
 Begin
-  result := tmpField[value];
+  Result := 4;
+  If (Value.Teilitems[0] = Value.Teilitems[2]) And (Value.Teilitems[1] = Value.Teilitems[3]) Then Begin
+    Result := 2;
+    If Value.Teilitems[0] = Value.Teilitems[1] Then Result := 1;
+  End;
 End;
 
 // Erzeugt ein Feld das Leer ist.
@@ -275,6 +274,7 @@ Var
   B: Boolean; // Abbruchbedingung ersetz Exit
   Value: Tfield; // Kopie der Eingabedaten.
 Begin
+  If Assigned(VarStack) And (VarStack.Count >= MaxLoesungen) Then exit;
   Value := Feld;
   // zuerst müssen wir das Startteil festlegen.
   I := 1; // Initialisieren
@@ -321,16 +321,14 @@ Begin
             // Wenn nicht nehmen wir eben das nächste Teil im
             // nächsten Schleifendurchlauf.
             J := 0;
-            B := True;
             // Schauen ob das Teil irgendwie Gedreht ist.
-            While (J <= 3) And B Do Begin
+            While J < Lagen(Value[I]) Do Begin
               // Wenn die Zwei Teile Neben einander passen.
               If Waagrecht(Value[Start], Value[I]) Then Begin
                 // den Pointer Erzueugen der auf das nächste
                 // Teil zeigt.
                 Value[Start].Naechstesteil := I;
                 Value[I].Wirdbenutzt := True;
-                B := False;
                 // Aufruf der nächsten Rekursion.
                 //  If I=9 then Debuggen(value,90);end if;
                 Findefeld(Value);
@@ -338,14 +336,11 @@ Begin
                 // steht Value(i).wirdbenutzt auf True
                 // dies darf aber in den neuen Fällen nicht
                 // mehr sein.
-                Value[I] := Nullteilext(I);
+                Value[I].Wirdbenutzt := False;
               End;
-              // Drehen des Teiles.
-              If B Then Begin
-                // Nur Drehen wenn es sich noch lohnt.
-                Value[I] := Rotateteil(Value[I]);
-                Inc(J);
-              End; // IF
+              // Drehen des Teiles, es kann auch in mehreren Lagen passen.
+              Value[I] := Rotateteil(Value[I]);
+              Inc(J);
             End; // While
           End; // IF
         End; // For
@@ -364,9 +359,8 @@ Begin
             // Wenn nicht nehmen wir eben das nächste Teil im
             // nächsten Schleifendurchlauf.
             J := 0;
-            B := True;
             // Schauen ob das Teil irgendwie Gedreht ist.
-            While (J <= 3) And B Do Begin
+            While J < Lagen(Value[I]) Do Begin
               // Wenn die Zwei Teile übereinander einander
               // passen.
               If Senkrecht(Value[I], Value[Start]) Then Begin
@@ -380,7 +374,6 @@ Begin
                 // auf das neue Teil3
                 Value[Teil1].Naechstesteil := I;
                 Value[I].Wirdbenutzt := True;
-                B := False;
                 // Aufruf der nächsten Rekursion.
                 //  Debuggen(Value,I);
                 Findefeld(Value);
@@ -388,14 +381,11 @@ Begin
                 // steht Value(i).wirdbenutzt auf True
                 // dies darf aber in den neuen Fällen nicht
                 // mehr sein.
-                Value[I] := Nullteilext(I);
+                Value[I].Wirdbenutzt := False;
               End;
-              If B Then Begin
-                // Nur Drehen wenn es sich noch lohnt.
-                // Drehen des Teiles.
-                Value[I] := Rotateteil(Value[I]);
-                Inc(J);
-              End; // IF
+              // Drehen des Teiles, es kann auch in mehreren Lagen passen.
+              Value[I] := Rotateteil(Value[I]);
+              Inc(J);
             End; // While
           End; // IF
         End; // For
@@ -418,9 +408,8 @@ Begin
             // Wenn nicht nehmen wir eben das nächste Teil im
             // nächsten Schleifendurchlauf.
             J := 0;
-            B := True;
             // Schauen ob das Teil irgendwie Gedreht ist.
-            While (J <= 3) And B Do Begin
+            While J < Lagen(Value[I]) Do Begin
               // Wenn das Teil über das Rechte Teil passt
               // und wenn es Rechts neben das andere Passt.
               If Senkrecht(Value[I], Value[Teil1]) And
@@ -431,21 +420,17 @@ Begin
                 // bekommt nun das Teil i als Nachfolger.
                 Value[Teil2].Naechstesteil := I;
                 Value[I].Wirdbenutzt := True;
-                B := False;
                 // Aufruf der nächsten Rekursion.
                 Findefeld(Value);
                 // wenn wir das Teil einbauen konnten.
                 // steht Value(i).wirdbenutzt auf True
                 // dies darf aber in den neuen Fällen nicht
                 // mehr sein.
-                Value[I] := Nullteilext(I);
+                Value[I].Wirdbenutzt := False;
               End;
-              If B Then Begin
-                // Nur Drehen wenn es sich noch lohnt.
-                // Drehen des Teiles.
-                Value[I] := Rotateteil(Value[I]);
-                Inc(J);
-              End; // IF
+              // Drehen des Teiles, es kann auch in mehreren Lagen passen.
+              Value[I] := Rotateteil(Value[I]);
+              Inc(J);
             End; // While
           End; // IF
         End; // For
@@ -464,9 +449,8 @@ Begin
             // Wenn nicht nehmen wir eben das nächste Teil im
             // nächsten Schleifendurchlauf.
             J := 0;
-            B := True;
             // Schauen ob das Teil irgendwie Gedreht ist.
-            While (J <= 3) And B Do Begin
+            While J < Lagen(Value[I]) Do Begin
               // Wenn die Zwei Teile übereinander einander
               // passen.
               If Senkrecht(Value[Start], Value[I]) Then Begin
@@ -485,21 +469,17 @@ Begin
                 // auf das neue Teil4
                 Value[Teil1].Naechstesteil := I;
                 Value[I].Wirdbenutzt := True;
-                B := False;
                 // Aufruf der nächsten Rekursion.
                 Findefeld(Value);
                 // wenn wir das Teil einbauen konnten.
                 // steht Value(i).wirdbenutzt auf True
                 // dies darf aber in den neuen Fällen nicht
                 // mehr sein.
-                Value[I] := Nullteilext(I);
+                Value[I].Wirdbenutzt := False;
               End;
-              If B Then Begin
-                // Nur Drehen wenn es sich noch lohnt.
-                // Drehen des Teiles.
-                Value[I] := Rotateteil(Value[I]);
-                Inc(J);
-              End; // IF
+              // Drehen des Teiles, es kann auch in mehreren Lagen passen.
+              Value[I] := Rotateteil(Value[I]);
+              Inc(J);
             End; // While
           End; // IF
         End; // For
@@ -523,9 +503,8 @@ Begin
             // Wenn nicht nehmen wir eben das nächste Teil im
             // nächsten Schleifendurchlauf.
             J := 0;
-            B := True;
             // Schauen ob das Teil irgendwie Gedreht ist.
-            While (J <= 3) And B Do Begin
+            While J < Lagen(Value[I]) Do Begin
               // Wenn das Teil über das Rechte Teil passt
               // und wenn es Rechts neben das andere Passt.
               If Senkrecht(Value[Teil2], Value[I]) And
@@ -536,20 +515,16 @@ Begin
                 // bekommt nun das Teil i als Nachfolger.
                 Value[Teil1].Naechstesteil := I;
                 Value[I].Wirdbenutzt := True;
-                B := False;
                 Findefeld(Value);
                 // wenn wir das Teil einbauen konnten.
                 // steht Value(i).wirdbenutzt auf True
                 // dies darf aber in den neuen Fällen nicht
                 // mehr sein.
-                Value[I] := Nullteilext(I);
+                Value[I].Wirdbenutzt := False;
               End;
-              If B Then Begin
-                // Nur Drehen wenn es sich noch lohnt.
-                // Drehen des Teiles.
-                Value[I] := Rotateteil(Value[I]);
-                Inc(J);
-              End; // If
+              // Drehen des Teiles, es kann auch in mehreren Lagen passen.
+              Value[I] := Rotateteil(Value[I]);
+              Inc(J);
             End; // While
           End; // If
         End; // For
@@ -568,9 +543,8 @@ Begin
             // Wenn nicht nehmen wir eben das nächste Teil im
             // nächsten Schleifendurchlauf.
             J := 0;
-            B := True;
             // Schauen ob das Teil irgendwie Gedreht ist.
-            While (J <= 3) And B Do Begin
+            While J < Lagen(Value[I]) Do Begin
               // Wenn die Zwei Teile übereinander einander
               // passen.
               If Waagrecht(Value[I], Value[Start]) Then Begin
@@ -589,21 +563,17 @@ Begin
                 // auf das neue Teil6
                 Value[Teil1].Naechstesteil := I;
                 Value[I].Wirdbenutzt := True;
-                B := False;
                 // Aufruf der nächsten Rekursion.
                 Findefeld(Value);
                 // wenn wir das Teil einbauen konnten.
                 // steht Value(i).wirdbenutzt auf True
                 // dies darf aber in den neuen Fällen nicht
                 // mehr sein.
-                Value[I] := Nullteilext(I);
+                Value[I].Wirdbenutzt := False;
               End;
-              If B Then Begin
-                // Nur Drehen wenn es sich noch lohnt.
-                // Drehen des Teiles.
-                Value[I] := Rotateteil(Value[I]);
-                Inc(J);
-              End; // IF
+              // Drehen des Teiles, es kann auch in mehreren Lagen passen.
+              Value[I] := Rotateteil(Value[I]);
+              Inc(J);
             End; //While
           End; // IF
         End; // For
@@ -631,9 +601,8 @@ Begin
             // Wenn nicht nehmen wir eben das nächste Teil im
             // nächsten Schleifendurchlauf.
             J := 0;
-            B := True;
             // Schauen ob das Teil irgendwie Gedreht ist.
-            While (J <= 3) And B Do Begin
+            While J < Lagen(Value[I]) Do Begin
               // Wenn das Teil über das Linke Teil passt
               // und wenn es Links neben das andere Passt.
               If Senkrecht(Value[I], Value[Teil1]) And
@@ -645,21 +614,17 @@ Begin
                 //      Debuggen(Value, 22);
                 Value[Teil1].Naechstesteil := I;
                 Value[I].Wirdbenutzt := True;
-                B := False;
                 // Aufruf der nächsten Rekursion.
                 Findefeld(Value);
                 // wenn wir das Teil einbauen konnten.
                 // steht Value(i).wirdbenutzt auf True
                 // dies darf aber in den neuen Fällen nicht
                 // mehr sein.
-                Value[I] := Nullteilext(I);
+                Value[I].Wirdbenutzt := False;
               End;
-              If B Then Begin
-                // Nur Drehen wenn es sich noch lohnt.
-                // Drehen des Teiles.
-                Value[I] := Rotateteil(Value[I]);
-                Inc(J);
-              End; // IF
+              // Drehen des Teiles, es kann auch in mehreren Lagen passen.
+              Value[I] := Rotateteil(Value[I]);
+              Inc(J);
             End; // While
           End; // IF
         End; // For
@@ -690,25 +655,15 @@ Begin
             // Wenn nicht nehmen wir eben das nächste Teil im
             // nächsten Schleifendurchlauf.
             J := 0;
-            B := True;
             // Schauen ob das Teil irgendwie Gedreht ist.
-            While (J <= 3) And B Do Begin
+            While J < Lagen(Value[I]) Do Begin
               // Wenn das Teil über das Linke Teil passt
               // und wenn es Links neben das andere Passt.
               If Senkrecht(Value[Teil2], Value[I]) And
                 Waagrecht(Value[I], Value[Teil1]) Then Begin
-                // Suchen des letzen teiles
-                Teil1 := Start; // Teil1
-                Teil1 := Value[Teil1].Naechstesteil; // Teil2
-                Teil1 := Value[Teil1].Naechstesteil; // Teil3
-                Teil1 := Value[Teil1].Naechstesteil; // Teil4
-                Teil1 := Value[Teil1].Naechstesteil; // Teil5
-                Teil1 := Value[Teil1].Naechstesteil; // Teil6
-                Teil1 := Value[Teil1].Naechstesteil; // Teil7
-                Teil1 := Value[Teil1].Naechstesteil; // Teil8
-                Value[Teil1].Naechstesteil := I;
+                // Teil8 ist das letzte Teil der Kette
+                Value[Value[Teil2].Naechstesteil].Naechstesteil := I;
                 Value[I].Wirdbenutzt := True;
-                B := False;
                 // Aufruf der nächsten Rekursion.
                 // Wir haben ein Gültiges Feld gefunden.
                 // Nun kann die Rekursion aber endgültig
@@ -720,14 +675,11 @@ Begin
                 // steht Value(i).wirdbenutzt auf True
                 // dies darf aber in den neuen Fällen nicht
                 // mehr sein.
-                Value[I] := Nullteilext(I);
+                Value[I].Wirdbenutzt := False;
               End;
-              If B Then Begin
-                // Nur Drehen wenn es sich noch lohnt.
-                // Drehen des Teiles.
-                Value[I] := Rotateteil(Value[I]);
-                Inc(J);
-              End; // IF
+              // Drehen des Teiles, es kann auch in mehreren Lagen passen.
+              Value[I] := Rotateteil(Value[I]);
+              Inc(J);
             End; // While
           End; // IF
         End; // For
@@ -763,7 +715,6 @@ Begin
   ClearStack;
   // Starten der Rekursion 9 mal da ja jedes Teil in der Mitte sein
   // kann
-  tmpField := feld;
   For I := 1 To 9 Do Begin
     Afield := Feld;
     ResetField(AField);

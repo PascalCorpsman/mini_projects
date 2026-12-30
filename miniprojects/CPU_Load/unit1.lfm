@@ -2,10 +2,10 @@ object Form1: TForm1
   Left = 347
   Height = 240
   Top = 107
-  Width = 320
+  Width = 360
   Caption = 'Form1'
   ClientHeight = 240
-  ClientWidth = 320
+  ClientWidth = 360
   OnCloseQuery = FormCloseQuery
   OnCreate = FormCreate
   LCLVersion = '2.3.0.0'
@@ -25,9 +25,11 @@ object Form1: TForm1
     Width = 114
     Caption = 'Number of threads'
     ParentColor = False
+    ParentShowHint = False
+    ShowHint = True
   end
   object Edit1: TEdit
-    Left = 112
+    Left = 160
     Height = 26
     Top = 39
     Width = 80
@@ -43,7 +45,7 @@ object Form1: TForm1
     ParentColor = False
   end
   object Edit2: TEdit
-    Left = 112
+    Left = 160
     Height = 26
     Top = 64
     Width = 80
@@ -51,7 +53,7 @@ object Form1: TForm1
     Text = 'Edit2'
   end
   object Button1: TButton
-    Left = 112
+    Left = 160
     Height = 25
     Top = 96
     Width = 80
@@ -68,7 +70,7 @@ object Form1: TForm1
     ParentColor = False
   end
   object Button2: TButton
-    Left = 112
+    Left = 160
     Height = 25
     Top = 176
     Width = 75

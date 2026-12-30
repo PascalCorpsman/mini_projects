@@ -104,7 +104,7 @@ Type
 
 Implementation
 
-Uses math;
+Uses math, dateutils;
 
 Const
   A4_Width_mm = 210;
@@ -392,65 +392,25 @@ Var
     v, hd: Boolean;
     day: tDaySettings;
   Begin
-    d := DayOfWeek(EncodeDate(Year, 1, 1));
-    d := (d + 5) Mod 7; // Konvertiere Sonntag = 1 zu Montag = 0
-    // Quelle : https://www.aktuelle-kalenderwoche.org/
-    If d <= 3 Then Begin // Die erste Kalenderwoche eines Jahres ist die Woche, die mindestens vier Tage des neuen Jahres beinhaltet.
-      w := 1;
-    End
-    Else Begin
-      w := 0; // 0- Stimmt natürlich nicht, aber nur so ist die Rechnung dann stimmig
-    End;
     mo := 1;
-    md[0] := 31;
-    If IsLeapYear(Year) Then Begin
-      md[1] := 29;
-    End
-    Else Begin
-      md[1] := 28;
-    End;
-    md[2] := 31;
-    md[3] := 30;
-    md[4] := 31;
-    md[5] := 30;
-    If range = crJulToDec Then Begin
-      mo := 7;
-      // Weiter Zählen der Wochen und Tage auf 1.7. => das ginge sicherlich auch Eleganter ;)
-      For i := 0 To 5 Do Begin
-        For j := 1 To md[i] Do Begin
-          d := (d + 1) Mod 7;
-          If d = 0 Then inc(w);
-        End;
-      End;
-      md[0] := 31;
-      md[1] := 31;
-      md[2] := 30;
-      md[3] := 31;
-      md[4] := 30;
-      md[5] := 31;
+    If range = crJulToDec Then mo := 7;
+    d := DayOfWeek(EncodeDate(Year, mo, 1));
+    d := (d + 5) Mod 7; // Konvertiere Sonntag = 1 zu Montag = 0
+    For i := 0 To 5 Do Begin
+      md[i] := DaysInAMonth(Year, mo + i);
     End;
     For i := 0 To 5 Do Begin
       For j := 1 To 31 Do Begin
         If j <= md[i] Then Begin
           CheckHolidays(i + mo, j, v, hd, c);
+          w := WeekOfTheYear(EncodeDate(Year, i + mo, j)); // Anfang Januar ggf. die KW 52 / 53, Ende Dezember ggf. die KW 1
           day := InitDay(d, w, j, v, hd, c);
           If (range = crJanToJun) And (i = 0) Then Begin // 1.1 & 2.1 werden "gehackt" damit die auch die Woche anzeigen
             If (j = 1) And (d <= 5) Then Begin // 1.1. an Mo - Sa
               day.Col1 := 'Wo';
             End;
             If (j = 2) And (d <> 0) Then Begin // 2.1. Nicht an einem Montag
-              If w = 0 Then Begin // Die Kalenderwoche ist noch die Nummer aus dem Vorjahr
-                // Wenn der 2.1 ein Sa ist, dann hat das Vorjahr 53 Wochen, sost 52
-                If d = 5 Then Begin // Stimmt das immer ?
-                  day.Col1 := inttostr(53);
-                End
-                Else Begin
-                  day.Col1 := inttostr(52);
-                End;
-              End
-              Else Begin
-                day.Col1 := inttostr(w);
-              End;
+              day.Col1 := inttostr(w);
             End;
           End;
           If (j = md[i]) And (d = 6) Then Begin
@@ -464,7 +424,6 @@ Var
             at[i] := at[i] + 1;
           End;
           d := (d + 1) Mod 7;
-          If d = 0 Then inc(w);
           //If (j = md[i]) And (j <> 31) Then Begin
           //  // Zeichnen des Abschließenden unteren Striches für den letzten im Monat
           //  t := mt + ch * (j + 3);

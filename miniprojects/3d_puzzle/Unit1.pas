@@ -687,6 +687,13 @@ Begin
         // Aber der RestCode wird dadurch "Eleganter" = Schneller und den
         // Overhead dieser einen Rekursion Erlauben wir uns einfach ;).
         Result := True; // RekursionsEnde , da Würfel Gelöst
+        // .. aber nur, wenn die Teile keine Löcher in der Oberfläche lassen
+        For i := 0 To 4 Do
+          For j := 0 To 4 Do Begin
+            If (Cube[i, j, 0] = 0) Or (Cube[i, j, 4] = 0) Or
+              (Cube[i, 0, j] = 0) Or (Cube[i, 4, j] = 0) Or
+              (Cube[0, i, j] = 0) Or (Cube[4, i, j] = 0) Then Result := False;
+          End;
       End;
   End;
 End;
@@ -1139,6 +1146,11 @@ Var
 Begin
   If Opendialog1.Execute Then Begin
     f := TFileStream.create(Opendialog1.FileName, fmOpenread);
+    If f.Size <> sizeof(pieces) Then Begin
+      f.free;
+      Showmessage('Error, this is not a valid piece file.');
+      exit;
+    End;
     f.read(pieces, sizeof(pieces));
     f.free;
     Cube := ClearCube;

@@ -1,7 +1,7 @@
 (******************************************************************************)
 (* Einstein                                                        ??.??.???? *)
 (*                                                                            *)
-(* Version     : 0.03                                                         *)
+(* Version     : 0.04                                                         *)
 (*                                                                            *)
 (* Author      : Uwe Schächterle (Corpsman)                                   *)
 (*                                                                            *)
@@ -25,6 +25,8 @@
 (* History     : 0.01 - Initial version                                       *)
 (*               0.02 - Fix Absturz, wenn Brutefoce keine Lösung mehr findet. *)
 (*               0.03 - IntDepends Regel implementiert                        *)
+(*               0.04 - Fix IntDepends (Differenz falsch rum, wenn das 2.     *)
+(*                      Element zuerst bekannt ist, mehr Elemente als Mengen) *)
 (*                                                                            *)
 (******************************************************************************)
 {
@@ -108,6 +110,7 @@ Type
     RuleList: Array Of TEinsteinRuleFrame;
     Filename: String;
     Procedure FixRulePositions;
+    Function DiscardChanges(Const ActionText: String): Boolean; // True, wenn es keine Änderungen gibt, oder der Benutzer sie verwerfen will
     Function ResolveXY(x, y: integer): String; // X = Durchnummerierung der Mengen, y = Eintrag (beides beginnend mit 0, -1 = nichts, -2 = Name der Kategorie
     Procedure RefreshTexts;
     Procedure SelfDeleteCallback(Sender: TEinsteinRuleFrame);
@@ -319,7 +322,8 @@ Begin
       LogEvent('Attention, due to guessing the solution might not the one you''d expected.');
     End;
   End;
-  If (Not IsSolved) And MenuItem13.Checked Then Begin // Da guessing und BruteForce sich ausschließen reicht diese Prüfung
+  // Ohne Regeln (z.B. beim Laden) würde Bruteforce "ewig" alle Kombinationen durchprobieren
+  If (Not IsSolved) And MenuItem13.Checked And assigned(RuleList) Then Begin // Da guessing und BruteForce sich ausschließen reicht diese Prüfung
     form2.ListBox1.items.Add('-- Enable bruteforce logic --');
     q := TFieldQueue.create;
     sq := TStringQueue.create;
@@ -523,10 +527,16 @@ Begin
 End;
 
 Procedure TForm1.FormCloseQuery(Sender: TObject; Var CanClose: boolean);
+Begin
+  CanClose := DiscardChanges('close');
+End;
+
+Function TForm1.DiscardChanges(Const ActionText: String): Boolean;
 Var
   DataChanged: Boolean;
   i: integer;
 Begin
+  result := true;
   DataChanged := false;
   // Wurde eine Menge geändert ?
   For i := 0 To PageControl1.PageCount - 1 Do Begin
@@ -537,15 +547,15 @@ Begin
     DataChanged := DataChanged Or RuleList[i].DataChanged;
   End;
   If DataChanged Then Begin
-    If Application.MessageBox('Some settings have been changed, close without saving ?', 'Attention', mb_YesNo Or MB_ICONQUESTION) = ID_No Then Begin
-      CanClose := False;
+    If Application.MessageBox(pchar('Some settings have been changed, ' + ActionText + ' without saving ?'), 'Attention', mb_YesNo Or MB_ICONQUESTION) <> ID_Yes Then Begin
+      result := False;
     End;
   End;
 End;
 
 Procedure TForm1.FormCreate(Sender: TObject);
 Begin
-  defcaption := 'Einstein puzzle solver ver. 0.03 by Corpsman | www.Corpsman.de |';
+  defcaption := 'Einstein puzzle solver ver. 0.04 by Corpsman | www.Corpsman.de |';
   caption := defcaption;
   PageControl2.ActivePageIndex := 0;
   PageControl2.Align := alClient;
@@ -562,6 +572,7 @@ Begin
     Form1ShowFirst := false;
     If FileExistsUTF8(ParamStrUTF8(1)) Then Begin
       LoadFromFile(ParamStrUTF8(1));
+      If PageControl1.PageCount = 0 Then NewDimensions(EinsteinHeight, EinsteinWidth); // Die Datei war ungültig
     End
     Else Begin
       (*
@@ -615,7 +626,7 @@ Begin
       RuleList[high(RuleList)].SetSet(0, TMS([Nichts, Gruen, Nichts, Nichts, Nichts, Nichts])); // Das gruene Haus steht links neben dem weissen Haus.
       RuleList[high(RuleList)].SetSet(1, TMS([Nichts, Weiss, Nichts, Nichts, Nichts, Nichts])); // Das gruene Haus steht links neben dem weissen Haus.
       RuleList[high(RuleList)].SetAttribute(0, 1);
-      RuleList[high(RuleList)].SetUserHint(', The green house is immediately to the right of the white house.');
+      RuleList[high(RuleList)].SetUserHint(', The green house is immediately to the left of the white house.');
 
       ComboBox1.ItemIndex := IndexDependsOn; // Member
       button2.Click;
@@ -716,21 +727,31 @@ Begin
 End;
 
 Procedure TForm1.MenuItem2Click(Sender: TObject);
+Var
+  h, w: integer;
 Begin
   form3.ModalResult := mrCancel;
   form3.edit1.text := inttostr(EinsteinHeight);
   form3.edit2.text := inttostr(EinsteinWidth);
   If form3.ShowModal = mrOK Then Begin
-    NewDimensions(
-      strtointdef(form3.edit1.text, EinsteinHeight),
-      strtointdef(form3.edit2.text, EinsteinWidth)
-      );
+    h := strtointdef(trim(form3.edit1.text), 0);
+    w := strtointdef(trim(form3.edit2.text), 0);
+    If (h < 1) Or (w < 1) Then Begin
+      ShowMessage('Error, invalid number of sets or elements.');
+      exit;
+    End;
+    If DiscardChanges('create new') Then Begin
+      NewDimensions(h, w);
+      Filename := ''; // Sonst überschreibt "Save" die zuletzt geladene Datei
+      caption := defcaption;
+    End;
   End;
 End;
 
 Procedure TForm1.MenuItem3Click(Sender: TObject);
 Begin
   // Load
+  If Not DiscardChanges('load') Then exit;
   If Filename <> '' Then Begin
     OpenDialog1.InitialDir := ExtractFilePath(Filename);
   End
@@ -945,7 +966,7 @@ Begin
   // Vorher Löschen, das nur im File ist, was auch Rein gehört ..
   If FileExistsUTF8(FName) And (fname <> '') Then Begin
     If Not DeleteFileUTF8(FName) Then Begin
-      ShowMessage('Error could not cleanup file : "' + Filename + '"' + LineEnding + 'Nothing stored.');
+      ShowMessage('Error could not cleanup file : "' + FName + '"' + LineEnding + 'Nothing stored.');
       exit;
     End;
   End;
@@ -968,16 +989,21 @@ End;
 Procedure TForm1.LoadFromFile(Fname: String);
 Var
   ini: TIniFile;
-  i, j: Integer;
+  i, j, h, w: Integer;
   f: TSetframe;
   s: String;
 Begin
-  Filename := Fname;
   ini := TIniFile.Create(Fname);
   // Laden der Generellen Einstellungen
-  EinsteinHeight := ini.ReadInteger('General', 'Setcount', EinsteinHeight);
-  EinsteinWidth := ini.ReadInteger('General', 'Elementcount', EinsteinWidth);
-  NewDimensions(EinsteinHeight, EinsteinWidth); // New, bzw anlegen der ganzen Platzhalter..
+  h := ini.ReadInteger('General', 'Setcount', 0);
+  w := ini.ReadInteger('General', 'Elementcount', 0);
+  If (h < 1) Or (w < 1) Then Begin
+    ini.free;
+    ShowMessage('Error "' + Fname + '" is not a valid einstein file.');
+    exit;
+  End;
+  Filename := Fname;
+  NewDimensions(h, w); // New, bzw anlegen der ganzen Platzhalter..
   // Laden der Mengen
   For i := 0 To PageControl1.PageCount - 1 Do Begin
     f := TSetframe(PageControl1.Pages[i].Components[0]);
@@ -999,11 +1025,12 @@ Begin
       rsMultiEliminate: ComboBox1.ItemIndex := IndexMultiEliminate;
       rsIntDepends: ComboBox1.ItemIndex := IndexIntegerDepends;
     Else Begin
-        Raise Exception.create('Error unknown rule : ' + s);
+        ShowMessage('Error unknown rule : ' + s + ', rule ' + inttostr(i + 1) + ' will be ignored.');
+        Continue;
       End;
     End;
     Button2.Click; // Erzeugen der Geeigneten Regel
-    RuleList[i].LoadFromFile(ini, i); // Dann Laden
+    RuleList[high(RuleList)].LoadFromFile(ini, i); // Dann Laden
   End;
   ini.free;
   // Alle Fenster auf init Zustand stellen

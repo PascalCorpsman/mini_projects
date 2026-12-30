@@ -219,12 +219,14 @@ object Form1: TForm1
   object SaveDialog1: TSaveDialog
     DefaultExt = '.spg'
     Filter = 'Spirograph|*.spg|All|*'
+    Options = [ofOverwritePrompt, ofEnableSizing, ofViewDetail]
     Left = 112
     Top = 469
   end
   object SaveDialog2: TSaveDialog
     DefaultExt = '.bmp'
     Filter = 'Windows Bitmap|*.bmp|All|*'
+    Options = [ofOverwritePrompt, ofEnableSizing, ofViewDetail]
     Left = 227
     Top = 475
   end

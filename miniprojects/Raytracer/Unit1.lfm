@@ -775,6 +775,7 @@ object Form1: TForm1
   object SaveDialog2: TSaveDialog
     DefaultExt = '.scene'
     Filter = 'Raytracer Scene|*.scene|All|*.*'
+    Options = [ofOverwritePrompt, ofEnableSizing, ofViewDetail]
     Left = 200
     Top = 600
   end

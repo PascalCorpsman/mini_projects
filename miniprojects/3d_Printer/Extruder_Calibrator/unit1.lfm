@@ -146,7 +146,7 @@ object Form1: TForm1
     Height = 16
     Top = 224
     Width = 195
-    Caption = 'Nozzle temperatur for extruding'
+    Caption = 'Nozzle temperature'
     ParentColor = False
   end
   object Edit5: TEdit

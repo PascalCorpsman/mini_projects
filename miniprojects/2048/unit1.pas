@@ -357,7 +357,12 @@ Begin
     ini.WriteString(format('Board%dx%d', [BoardSize + 1, BoardSize + 1]), 'MaxPoints', inttostr(maxp));
     // Board Laden
     f := TFileStream.Create(OpenDialog1.FileName, fmopenread);
-    Board.LoadFromStream(f);
+    If Board.LoadFromStream(f) Then Begin
+      blocked := false;
+    End
+    Else Begin
+      showmessage('Error, this is not a valid board file.');
+    End;
     // Neue Board Max Laden
     maxp := StrToInt64(ini.ReadString(format('Board%dx%d', [BoardSize + 1, BoardSize + 1]), 'MaxPoints', '0'));
     f.free;
@@ -396,12 +401,14 @@ Begin
       If Not assigned(aimove) Then Begin
         showmessage('Error could not load "AiMove" in ' + LineEnding + LineEnding + s);
         UnloadLibrary(lib);
+        lib := 0;
         exit;
       End;
       info := TInfo(GetProcAddress(lib, 'Info'));
       If Not assigned(info) Then Begin
         showmessage('Error could not load "Info" in ' + LineEnding + LineEnding + s);
         UnloadLibrary(lib);
+        lib := 0;
         exit;
       End;
     End;
@@ -411,6 +418,7 @@ Begin
   If key = VK_u Then Begin
 {$IFDEF UseAILib}
     If lib <> 0 Then Begin
+      timer2.Enabled := false;
       UnloadLibrary(lib);
       lib := 0;
       info := Nil;
@@ -432,12 +440,14 @@ Begin
       If Not assigned(aimove) Then Begin
         showmessage('Error could not load "AiMove" in ' + LineEnding + LineEnding + s);
         UnloadLibrary(lib);
+        lib := 0;
         exit;
       End;
       info := TInfo(GetProcAddress(lib, 'Info'));
       If Not assigned(info) Then Begin
         showmessage('Error could not load "Info" in ' + LineEnding + LineEnding + s);
         UnloadLibrary(lib);
+        lib := 0;
         exit;
       End;
     End;

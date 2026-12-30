@@ -34,7 +34,7 @@ object Form2: TForm2
     Height = 16
     Top = 48
     Width = 98
-    Caption = 'Real Application'
+    Caption = 'Application'
   end
   object Edit2: TEdit
     Left = 103
@@ -54,6 +54,7 @@ object Form2: TForm2
     Caption = 'OK'
     ModalResult = 1
     TabOrder = 2
+    OnClick = Button1Click
   end
   object Button2: TButton
     Left = 352
@@ -70,8 +71,10 @@ object Form2: TForm2
     Height = 21
     Top = 40
     Width = 32
+    ShowHint = True
+    Hint = 'Select application'
     Anchors = [akTop, akRight]
-    Caption = 'Load'
+    Caption = '...'
     TabOrder = 4
     OnClick = Button3Click
   end
@@ -80,7 +83,9 @@ object Form2: TForm2
     Height = 25
     Top = 72
     Width = 105
-    Caption = 'Set icon (32x32)'
+    ShowHint = True
+    Hint = '32x32 pixel, .bmp or .png'
+    Caption = 'Set icon'
     TabOrder = 5
     Visible = False
     OnClick = Button4Click

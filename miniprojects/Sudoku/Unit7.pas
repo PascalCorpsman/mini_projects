@@ -103,6 +103,17 @@ Begin
           exit;
         End;
     End;
+    // Übernehmen der Auswahl des Benutzers
+    fOptions := fOptions * [soTryAndError];
+    If CheckBox1.Checked Then fOptions := fOptions + [soHiddenSingle];
+    If CheckBox2.Checked Then fOptions := fOptions + [soNakedSingle];
+    If CheckBox3.Checked Then fOptions := fOptions + [soBlockAndColumnInteraction];
+    If CheckBox4.Checked Then fOptions := fOptions + [soBlockAndBlockInteraction];
+    If CheckBox5.Checked Then fOptions := fOptions + [soNakedSubset];
+    If CheckBox6.Checked Then fOptions := fOptions + [soHiddenSubset];
+    If CheckBox7.Checked Then fOptions := fOptions + [soXWing];
+    If CheckBox8.Checked Then fOptions := fOptions + [soXYWing];
+    If CheckBox9.Checked Then fOptions := fOptions + [soForcingChains];
     If Visible Then
       Visible := false; // Keiner soll die Unit7 von jetzt ab mehr sehn.
     // Das Feld soll tatsächlich erzeugt werden..
@@ -150,8 +161,11 @@ Begin
     // Wenn ein Zwangsabbruch war
     If zwangsabbruch Then Begin
       fField.ClearField;
+      Close;
+    End
+    Else Begin
+      ModalResult := mrOK; // Nur dann übernimmt der Aufrufer das neue Feld
     End;
-    Close;
   End
   Else Begin
     showmessage('You have to at min select "by hidden single" or "by naked single".');

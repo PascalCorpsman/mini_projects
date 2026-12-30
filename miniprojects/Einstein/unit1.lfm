@@ -157,7 +157,7 @@ object Form1: TForm1
       end
       object MenuItem5: TMenuItem
         Caption = 'Save as'
-        ShortCut = 16449
+        ShortCut = 24659
         OnClick = MenuItem5Click
       end
       object MenuItem6: TMenuItem

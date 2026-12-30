@@ -68,6 +68,14 @@ Begin
   sm := strtoint(edit2.text);
   ed := strtoint(edit4.text);
   em := strtoint(edit5.text);
+  If (Not (sd In [1..31])) Or (Not (ed In [1..31])) Or (Not (sm In [1..12])) Or (Not (em In [1..12])) Then Begin
+    showmessage('Error: invalid day or month.');
+    exit;
+  End;
+  If em * 100 + ed < sm * 100 + sd Then Begin
+    showmessage('Error: the end date is before the start date.');
+    exit;
+  End;
   Case RadioGroup1.ItemIndex Of
     0: Begin // Holidays
         For i := sm * 100 + sd To em * 100 + ed Do Begin

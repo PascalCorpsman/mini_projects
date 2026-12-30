@@ -78,21 +78,22 @@ Implementation
 
 Procedure TForm2.Button1Click(Sender: TObject);
 Begin
-  screenwidth := strtoint(Edit1.text);
-  screenheight := strtoint(Edit2.text);
-  BallRotatespeed := strtoint(Edit3.text);
-  Ballspeed := strtofloat(edit4.text);
-  Minball := max(1, strtoint(Edit5.text));
+  // Leere Felder behalten den alten Wert, zu kleine Werte würden zu Division durch 0 bzw. leeren Feldern führen
+  screenwidth := max(200, StrToIntDef(Edit1.text, screenwidth));
+  screenheight := max(200, StrToIntDef(Edit2.text, screenheight));
+  BallRotatespeed := max(28, StrToIntDef(Edit3.text, BallRotatespeed));
+  Ballspeed := StrToFloatDef(edit4.text, Ballspeed);
+  Minball := max(1, StrToIntDef(Edit5.text, Minball));
   windowscursor := checkbox1.checked;
   sinnlos := checkbox2.checked;
   ballcollision := checkbox3.checked;
-  maxtime := strtoint(edit6.text);
-  sprung := strtoint(edit7.text);
-  barspeed := strtoint(edit8.text);
-  autosprung := strtoint(edit9.text);
+  maxtime := max(1, StrToIntDef(edit6.text, maxtime));
+  sprung := StrToIntDef(edit7.text, sprung);
+  barspeed := StrToIntDef(edit8.text, barspeed);
+  autosprung := StrToIntDef(edit9.text, autosprung);
   Bezeichnung := edit10.text;
-  Ballspeedinc2 := strtofloat(edit11.text);
-  Teiler := strtoint(edit12.text);
+  Ballspeedinc2 := StrToFloatDef(edit11.text, Ballspeedinc2);
+  Teiler := max(1, StrToIntDef(edit12.text, Teiler));
   close;
 End;
 
@@ -103,8 +104,8 @@ End;
 
 Procedure TForm2.Edit4KeyPress(Sender: TObject; Var Key: Char);
 Begin
-  If Key = '.' Then Key := ',';
-  If Not (key In ['0'..'9', ',', #8]) Then key := #0;
+  If Key In ['.', ','] Then Key := DefaultFormatSettings.DecimalSeparator;
+  If Not (key In ['0'..'9', DefaultFormatSettings.DecimalSeparator, #8]) Then key := #0;
 End;
 
 End.

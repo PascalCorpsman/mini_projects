@@ -636,12 +636,14 @@ object Form1: TForm1
   object SaveDialog1: TSaveDialog
     DefaultExt = '.wav'
     Filter = 'Audio File|*.wav|All files|*.*'
+    Options = [ofOverwritePrompt, ofEnableSizing, ofViewDetail]
     Left = 648
     Top = 568
   end
   object SaveDialog2: TSaveDialog
     DefaultExt = '.sfs'
     Filter = 'Sound maker settings|*.sfs|All|*.*'
+    Options = [ofOverwritePrompt, ofEnableSizing, ofViewDetail]
     Left = 648
     Top = 488
   end

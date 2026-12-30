@@ -33,8 +33,9 @@ Const
 
   (*
    * History: 1 = Initialversion
+   *          2 = Append content of the line pencils (Version 1 stored only a pointer)
    *)
-  FileVersion: integer = 1;
+  FileVersion: integer = 2;
 
 Type
 
@@ -183,6 +184,7 @@ Type
 
     Procedure SaveToStream(Const aStream: TStream);
     Procedure LoadFromStream(Const aStream: TStream);
+    Class Function DimensionOfStream(Const aStream: TStream): integer; // Liest die Dimension ohne die Position im Stream zu verändern
 
     (* All following functions are needed during refactoring -> Shall be deleted in future *)
     Function DebugString: String;
@@ -1507,8 +1509,8 @@ Var
   bakup: TSudoku;
   lOptions: TSolveOptions;
 Begin
-  bakup := TSudoku.Create(self.Dimension);
   If Not IsFullyFilled() Then exit; // zuerst mus geschaut werden ob das Rätsel überhaupt Komplett ist, sonst haben wir eine Endlosschleife
+  bakup := TSudoku.Create(self.Dimension);
   lOptions := aOptions - [soTryAndError]; // Ausschalten des Try and error teile's der Ki, da es sonst sinnlos wird
   zwangsabbruch := false;
   weiter := true; // Endlosschleife
@@ -1908,26 +1910,43 @@ Var
   aFileVersion, aDim, i, j, k: Integer;
 Begin
   aFileVersion := -1;
-  aStream.Read(aFileVersion, SizeOf(aFileVersion));
-  If aFileVersion > FileVersion Then Begin
+  aStream.ReadBuffer(aFileVersion, SizeOf(aFileVersion));
+  If (aFileVersion < 1) Or (aFileVersion > FileVersion) Then Begin
     Raise exception.Create('TSudoku.LoadFromStream: invalid file version.');
   End;
   aDim := -1;
-  aStream.Read(aDim, SizeOf(aDim));
+  aStream.ReadBuffer(aDim, SizeOf(aDim));
   If fDim <> aDim Then Begin
     Raise exception.Create('TSudoku.LoadFromStream: stream dim is ' + IntToStr(aDim) + ' expected ' + inttostr(fDim));
   End;
 
   For i := 0 To fsqrDim - 1 Do Begin
     For j := 0 To fsqrDim - 1 Do Begin
-      aStream.Read(fField[i, j].Value, sizeof(fField[i, j].Value));
-      aStream.Read(fField[i, j].Marked, sizeof(fField[i, j].Marked));
-      aStream.Read(fField[i, j].Maybeed, sizeof(fField[i, j].Maybeed));
-      aStream.Read(fField[i, j].Fixed, sizeof(fField[i, j].Fixed));
+      aStream.ReadBuffer(fField[i, j].Value, sizeof(fField[i, j].Value));
+      If (fField[i, j].Value < 0) Or (fField[i, j].Value > fsqrDim) Then Begin
+        Raise exception.Create('TSudoku.LoadFromStream: invalid value ' + IntToStr(fField[i, j].Value));
+      End;
+      aStream.ReadBuffer(fField[i, j].Marked, sizeof(fField[i, j].Marked));
+      aStream.ReadBuffer(fField[i, j].Maybeed, sizeof(fField[i, j].Maybeed));
+      aStream.ReadBuffer(fField[i, j].Fixed, sizeof(fField[i, j].Fixed));
       For k := 0 To fsqrDim - 1 Do Begin
-        aStream.Read(fField[i, j].Pencil[k], sizeof(fField[i, j].Pencil[k]));
+        aStream.ReadBuffer(fField[i, j].Pencil[k], sizeof(fField[i, j].Pencil[k]));
       End;
     End;
+  End;
+End;
+
+Class Function TSudoku.DimensionOfStream(Const aStream: TStream): integer;
+Var
+  p: Int64;
+Begin
+  p := aStream.Position;
+  result := -1;
+  aStream.ReadBuffer(result, SizeOf(result)); // Die Dateiversion, wird in LoadFromStream geprüft
+  aStream.ReadBuffer(result, SizeOf(result));
+  aStream.Position := p;
+  If (result < 2) Or (result > 5) Then Begin
+    Raise exception.Create('TSudoku.DimensionOfStream: invalid dimension ' + IntToStr(result));
   End;
 End;
 

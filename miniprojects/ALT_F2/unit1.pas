@@ -130,7 +130,7 @@ Uses
   umathsolver, UniqueInstance, math, Clipbrd;
 
 Const
-  ALT_F2_Version = '0.55';
+  ALT_F2_Version = '0.56';
 
 Type
 
@@ -177,9 +177,13 @@ Type
     Procedure FormCloseQuery(Sender: TObject; Var CanClose: boolean);
     Procedure FormCreate(Sender: TObject);
     Procedure FormShow(Sender: TObject);
+    Procedure ListBox1ContextPopup(Sender: TObject; MousePos: TPoint;
+      Var Handled: Boolean);
     Procedure ListBox1DblClick(Sender: TObject);
     Procedure ListBox1DrawItem(Control: TWinControl; Index: Integer;
       ARect: TRect; State: TOwnerDrawState);
+    Procedure ListBox1KeyDown(Sender: TObject; Var Key: Word;
+      Shift: TShiftState);
     Procedure ListBox1KeyPress(Sender: TObject; Var Key: char);
     Procedure ListBox1KeyUp(Sender: TObject; Var Key: Word; Shift: TShiftState);
     Procedure ListBox1MouseUp(Sender: TObject; Button: TMouseButton;
@@ -208,6 +212,7 @@ Type
     Procedure Hide_App(); // Versteckt das Fenster wieder
     Procedure ShowDrob; // Richtet das Drop Down Menü ein
     Procedure LoadApps(); // Lädt alle Anwendungen aus der Ini Datei
+    Procedure RefreshList(); // Baut die Trefferliste neu auf
     Procedure StoreApps(); // Speichert die Anwendungen in der ini Datei
     Function ExtractIcon(Filename: String): Integer; // Extrahiert das Icon aus der Datei, und Speichert es in der Imagelist ab, Rückgabe = Index in der Liste
     Procedure OpenApp(Filename: String); // Startet die Anwendung
@@ -253,11 +258,25 @@ Type
 
 Function TryEvalString(Value: String; IntDetails: Boolean): String;
 Begin
+  result := '';
   If trim(value) = '' Then exit;
   value := StringReplace(value, ',', '.', [rfReplaceAll]); // Sicher ist sicher, falls der Text via COPY-Paste rein kam
   result := EvalString(value, IntDetails);
   If result = 'could not evaluate.' Then
     result := EvalString(value + ')', IntDetails);
+End;
+
+(*
+ * Entfernt die " " die Windows beim "als Pfad kopieren" um den kompletten Pfad setzt.
+ * Alle anderen " bleiben, sie halten Pfade und Parameter mit Leerzeichen zusammen.
+ *)
+
+Function RemovePathQuotes(Value: String): String;
+Begin
+  result := trim(Value);
+  If (length(result) > 1) And (result[1] = '"') And (pos('"', copy(result, 2, length(result))) = length(result) - 1) Then Begin
+    result := copy(result, 2, length(result) - 2);
+  End;
 End;
 
 // Zum finden des Monitors auf dem sich die Maus befindet
@@ -325,8 +344,6 @@ Begin
   DefaultFormatSettings.DecimalSeparator := '.';
   LoadApps();
   Edit1.Text := '';
-  MenuItem12.Visible := Ini_File.ReadBool('General', 'ShowDetailedIntValues', false);
-  MenuItem13.Visible := Ini_File.ReadBool('General', 'ShowDetailedIntValues', false);
   listbox1.clear;
   Color := Back_Color;
   ListBox1.Color := Back_Color;
@@ -365,6 +382,19 @@ Begin
   visible := Internal_ShowState;
 End;
 
+Procedure TForm1.ListBox1ContextPopup(Sender: TObject; MousePos: TPoint;
+  Var Handled: Boolean);
+Var
+  i: Integer;
+Begin
+  // Das Menü bezieht sich auf den Eintrag unter der Maus, nicht auf den zuletzt gewählten
+  i := ListBox1.ItemAtPos(MousePos, true);
+  If (Not Rechner) And (i <> -1) Then Begin
+    ListBox1.ItemIndex := i;
+    ListBox1.Invalidate;
+  End;
+End;
+
 Procedure TForm1.ListBox1DblClick(Sender: TObject);
 Var
   entry: integer;
@@ -393,17 +423,14 @@ Begin
   If entry = -1 Then Begin
     // Kein Eintrag gefunden, neu Anlegen
     form2.ModalResult := mrCancel;
+    form2.Caption := 'New shortcut';
     form2.Edit1.Text := Edit1.Text;
     form2.Edit2.Text := '';
     form2.ShowModal;
     If form2.ModalResult = mrOK Then Begin
       setlength(Apps, high(Apps) + 2);
       apps[high(Apps)].AppName := form2.Edit1.Text;
-      apps[high(Apps)].RealName := form2.Edit2.Text;
-      // Raus löschen der " ", falls mittels Pfad Kopieren eingefügt wurde.
-      While pos('"', apps[high(Apps)].RealName) <> 0 Do Begin
-        delete(apps[high(Apps)].RealName, pos('"', apps[high(Apps)].RealName), 1);
-      End;
+      apps[high(Apps)].RealName := RemovePathQuotes(form2.Edit2.Text);
       apps[high(Apps)].Icon := ExtractIcon(apps[high(Apps)].RealName);
       apps[high(Apps)].Prio := 0;
       entry := high(Apps);
@@ -462,6 +489,15 @@ Begin
   ListBox1.canvas.Brush.Style := bsClear;
   ListBox1.canvas.Font.Color := Font_Color;
   ListBox1.canvas.TextOut(arect.Left + Scale96ToForm(32 + 10), arect.Top + Scale96ToForm(8), ListBox1.Items[Index]);
+End;
+
+Procedure TForm1.ListBox1KeyDown(Sender: TObject; Var Key: Word;
+  Shift: TShiftState);
+Begin
+  If Key = VK_ESCAPE Then Begin
+    Key := 0;
+    Hide_App();
+  End;
 End;
 
 Procedure TForm1.ListBox1KeyPress(Sender: TObject; Var Key: char);
@@ -570,7 +606,7 @@ Var
   i: Integer;
   entry: Integer;
 Begin
-  // Edit
+  // Delete
   If ListBox1.ItemIndex <> -1 Then Begin
     entry := -1;
     For i := 0 To high(apps) Do Begin
@@ -580,12 +616,14 @@ Begin
       End;
     End;
     If (entry <> -1) Then Begin
+      If MessageDlg('Delete the shortcut "' + Apps[entry].AppName + '" ?', mtConfirmation, [mbYes, mbNo], 0) <> mrYes Then exit;
       For i := entry To high(Apps) - 1 Do Begin
         Apps[i] := Apps[i + 1];
       End;
       setlength(Apps, high(Apps));
       StoreApps();
       UpdateIniFile();
+      RefreshList();
     End
     Else Begin
       showmessage('Error could not find item.');
@@ -597,9 +635,9 @@ Procedure TForm1.MenuItem1Click(Sender: TObject);
 Var
   i: Integer;
   entry: Integer;
-  Key: Word;
   tbm, b: Tbitmap;
   m: TMemoryStream;
+  NewRealName: String;
 Begin
   // Edit
   If ListBox1.ItemIndex <> -1 Then Begin
@@ -611,6 +649,7 @@ Begin
       End;
     End;
     If (entry <> -1) Then Begin
+      form2.Caption := 'Edit shortcut';
       form2.Edit1.Text := apps[entry].AppName;
       form2.Edit2.Text := apps[entry].RealName;
       form2.ModalResult := mrNone;
@@ -624,17 +663,16 @@ Begin
       form2.ShowModal;
       form2.Button4.Visible := false;
       form2.Image1.Visible := false;
-      key := 0;
-      Edit1KeyUp(Nil, Key, []);
       If form2.ModalResult = mrOK Then Begin
+        NewRealName := RemovePathQuotes(form2.Edit2.Text);
         If Not Ini_File.ReadBool('General', 'SkipIcons', false) Then Begin
-          If apps[entry].RealName <> form2.Edit2.Text Then Begin
+          If apps[entry].RealName <> NewRealName Then Begin
             // Entfernen des alten aus dem Mixfile
             Mixfile.deleteValue(apps[entry].RealName);
           End;
         End;
         apps[entry].AppName := form2.Edit1.Text;
-        apps[entry].RealName := form2.Edit2.Text;
+        apps[entry].RealName := NewRealName;
         // Das Bild im Mixfile Aktualsiieren
         If Not Ini_File.ReadBool('General', 'SkipIcons', false) Then Begin
           tbm := TBitmap.Create;
@@ -650,16 +688,19 @@ Begin
           Mixfile.AddValue(apps[entry].RealName, m);
           b.TransparentColor := clFuchsia;
           b.Transparent := true;
-          ImageList1.Replace(apps[entry].Icon, b, Nil);
+          If apps[entry].Icon <= 1 Then Begin // 0, 1 sind die gemeinsam genutzten Default Icons
+            apps[entry].Icon := ImageList1.Add(b, Nil);
+          End
+          Else Begin
+            ImageList1.Replace(apps[entry].Icon, b, Nil);
+          End;
           m.free;
           b.free;
-        End;
-        While pos('"', apps[entry].RealName) <> 0 Do Begin
-          delete(apps[entry].RealName, pos('"', apps[entry].RealName), 1);
         End;
         StoreApps();
         UpdateIniFile();
       End;
+      RefreshList();
     End
     Else Begin
       showmessage('Error could not find item.');
@@ -869,15 +910,28 @@ Begin
 End;
 
 Procedure TForm1.ShowDrob;
+Var
+  ih: integer;
 Begin
+  // Rechts Klick Menü an den Modus anpassen
+  MenuItem9.Visible := Rechner;
+  MenuItem10.Visible := Rechner;
+  MenuItem12.Visible := Rechner And Ini_File.ReadBool('General', 'ShowDetailedIntValues', false);
+  MenuItem13.Visible := MenuItem12.Visible;
+  MenuItem1.Enabled := Not Rechner;
+  MenuItem14.Enabled := Not Rechner;
+  MenuItem11.Enabled := Not Rechner;
+  MenuItem2.Enabled := Not Rechner;
   If ListBox1.Items.Count = 0 Then Begin
     Height := def_Height;
   End
   Else Begin
+    // GTK zeichnet die Zeilen höher als ItemHeight, dann würde unten etwas fehlen
+    ih := max(Scale96ToForm(32), ListBox1.ItemRect(0).Bottom - ListBox1.ItemRect(0).Top);
 {$IFDEF LCLGTK3}
-    Height := min(screen.Height Div 2, def_Height + Scale96ToForm(10 + 32 * ListBox1.Items.Count));
+    Height := min(screen.Height Div 2, def_Height + Scale96ToForm(10) + ih * ListBox1.Items.Count);
 {$ELSE}
-    Height := min(screen.Height Div 2, def_Height + Scale96ToForm(12 + 32 * ListBox1.Items.Count));
+    Height := min(screen.Height Div 2, def_Height + Scale96ToForm(12) + ih * ListBox1.Items.Count);
 {$ENDIF}
   End;
   ListBox1.Height := Height - Scale96ToForm(44);
@@ -885,7 +939,7 @@ End;
 
 Procedure TForm1.LoadApps();
 Var
-  i: LongInt;
+  i, p: LongInt;
 Begin
   Ini_File := TIniFile.Create(extractfilepath(ParamStrUTF8(0)) + 'ALT_F2.ini');
   Ini_File.CacheUpdates := true;
@@ -904,7 +958,8 @@ Begin
   For i := 0 To high(Apps) Do Begin
     apps[i].AppName := Ini_File.ReadString('App' + inttostr(i), 'SearchName', '');
     apps[i].RealName := Ini_File.ReadString('App' + inttostr(i), 'RealName', '');
-    If pos('"', apps[i].RealName) > 1 Then Begin // RealName hat ein " aber nicht am Anfang oder Ende
+    p := pos('"', apps[i].RealName);
+    If (p > 1) And (apps[i].RealName[p - 1] <> ' ') And (copy(apps[i].RealName, p + 1, 1) = ' ') Then Begin // TIniFile hat das äußere " Paar entfernt
       apps[i].RealName := '"' + apps[i].RealName + '"';
     End;
     apps[i].Prio := Ini_File.ReadInteger('App' + inttostr(i), 'Prio', 0);
@@ -912,16 +967,33 @@ Begin
   End;
 End;
 
+Procedure TForm1.RefreshList();
+Var
+  Key: Word;
+Begin
+  If trim(Edit1.Text) = '' Then Begin
+    SpeedButton3Click(Nil); // Es war die Liste aller Einträge offen
+  End
+  Else Begin
+    Key := 0;
+    Edit1KeyUp(Nil, Key, []);
+  End;
+  ListBox1.Invalidate;
+End;
+
 Procedure TForm1.StoreApps();
 Var
   i: Integer;
+  s: String;
 Begin
   Ini_File.WriteInteger('General', 'AppCount', high(Apps) + 1);
   Ini_File.WriteBool('General', 'OpenWhereMouseIs', OpenWhereMouseIs);
   Ini_File.WriteBool('General', 'SkipIcons', Ini_File.ReadBool('General', 'SkipIcons', false));
   For i := 0 To high(Apps) Do Begin
     Ini_File.WriteString('App' + inttostr(i), 'SearchName', apps[i].AppName);
-    Ini_File.WriteString('App' + inttostr(i), 'RealName', apps[i].RealName);
+    s := apps[i].RealName;
+    If (length(s) > 1) And (s[1] = '"') And (s[length(s)] = '"') Then s := '"' + s + '"'; // TIniFile entfernt beim Lesen das äußere Paar
+    Ini_File.WriteString('App' + inttostr(i), 'RealName', s);
     Ini_File.WriteInteger('App' + inttostr(i), 'Prio', apps[i].Prio);
   End;
 End;
@@ -943,6 +1015,7 @@ Begin
     b.LoadFromStream(m);
     b.Transparent := true;
     result := ImageList1.Add(b, Nil);
+    b.free;
     m.free;
     exit;
   End;
@@ -972,6 +1045,7 @@ Begin
         m.Position := 0;
         Mixfile.AddValue(Filename, m);
         m.free;
+        b.free;
         exit;
       End;
       b := TBitmap.Create;
@@ -981,6 +1055,7 @@ Begin
       m.Position := 0;
       Mixfile.AddValue(Filename, m);
       m.free;
+      b.free;
     Finally
       myIcon.Free;
     End;
@@ -994,6 +1069,7 @@ Begin
     m.Position := 0;
     Mixfile.AddValue(Filename, m);
     m.free;
+    b.free;
   End;
 End;
 
@@ -1020,6 +1096,10 @@ Begin
   result.Executable := '';
   at := '';
   inQuote := false;
+  If FileExists(Filename) Then Begin // Kompletter Pfad ohne Parameter, der darf auch Leerzeichen enthalten
+    result.Executable := Filename;
+    exit;
+  End;
   Filename := Filename + ' '; // Anfügen eines abschließenden Leerzeichens, dass auch der letzte Parameter sicher erkannt wird !
   For i := 1 To length(Filename) Do Begin
     If Filename[i] = '"' Then Begin
@@ -1196,8 +1276,6 @@ Begin
     End;
     setlength(prios, 0);
   End;
-  MenuItem9.Visible := Rechner;
-  MenuItem10.Visible := Rechner;
   ShowDrob();
 End;
 
@@ -1217,7 +1295,7 @@ Begin
     End;
   End;
   If key = VK_F2 Then Begin
-    If Height > def_Height Then Begin
+    If (Height > def_Height) And (Not Rechner) Then Begin
       ListBox1.SetFocus;
       MenuItem1Click(Nil);
     End;

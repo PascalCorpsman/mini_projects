@@ -385,7 +385,7 @@ Begin
   // Load Settings
   If OpenDialog1.Execute Then Begin
     If Not SFXR.LoadSettings(OpenDialog1.FileName) Then Begin
-      showmessage('Error, could not save settings.');
+      showmessage('Error, could not load settings.');
       exit;
     End;
     ReloadLCL;

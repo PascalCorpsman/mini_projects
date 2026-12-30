@@ -9,8 +9,8 @@ object Form1: TForm1
   Menu = MainMenu1
   Position = poScreenCenter
   LCLVersion = '5.99.0.0'
-  OnClose = FormClose
   OnCreate = FormCreate
+  OnDestroy = FormDestroy
   object PaintBox1: TPaintBox
     Left = 8
     Height = 529
@@ -61,14 +61,14 @@ object Form1: TForm1
       Caption = 'Food :'
     end
     object Label5: TLabel
-      Left = 97
+      Left = 116
       Height = 16
-      Top = 5
+      Top = 8
       Width = 39
       Caption = 'Label5'
     end
     object Label6: TLabel
-      Left = 97
+      Left = 116
       Height = 16
       Top = 32
       Width = 39
@@ -310,6 +310,7 @@ object Form1: TForm1
   object SaveDialog1: TSaveDialog
     DefaultExt = '.ssd'
     Filter = 'Superdom savegame|*.ssd|All|*.*'
+    Options = [ofOverwritePrompt, ofEnableSizing, ofViewDetail]
     Left = 104
     Top = 88
   end

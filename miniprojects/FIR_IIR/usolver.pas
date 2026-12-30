@@ -58,7 +58,12 @@ Implementation
 Function Creater(Value: String): Pointer;
 Var
   res: PDatatype;
+  d: TDatatype;
 Begin
+  d := 0;
+  If (lowercase(value) <> 'pi') And (lowercase(value) <> 'e') And (Not TryStrToFloat(value, d, defFormat)) Then Begin
+    Raise exception.Create('Error, "' + value + '" is not a number.');
+  End;
   new(res);
   If lowercase(value) = 'pi' Then Begin
     res^ := Pi;
@@ -67,7 +72,7 @@ Begin
     res^ := 2.7182818284590452353602874713526624977572470936999595749669;
   End
   Else
-    res^ := StrToFloatDef(value, 0, defFormat);
+    res^ := d;
   result := res;
 End;
 
@@ -386,7 +391,7 @@ Begin
       FFormula := Nil;
     End;
     // Entfernen aller Kommentare
-    value := funcommenter.Uncomment(value);
+    value := funcommenter.Uncomment(value + ' '); // Workaround um Bug in TUnCommenter (einzelne Zeichen werden verdoppelt)
     // Tokenliste Erzeugen
     tokens := ftokenizer.Scan(value + '    '); // Workaround um Bug in TTokenzier
     // Abschneiden des letzten evtl. Falschen Tokens
@@ -399,7 +404,7 @@ Begin
     fFormula := fCalculator.Parse(tokens, fVarlist);
     // Freigeben temporärer daten
     setlength(tokens, 0);
-    result := true;
+    result := assigned(fFormula); // Nil, wenn die Klammern nicht stimmen
   Except
     fFormula := Nil; // Wenn was nicht stimmt
     result := false;

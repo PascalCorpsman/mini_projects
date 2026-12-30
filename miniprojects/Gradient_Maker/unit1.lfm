@@ -18,6 +18,7 @@ object Form1: TForm1
     OnMouseDown = PaintBox1MouseDown
     OnMouseMove = PaintBox1MouseMove
     OnPaint = PaintBox1Paint
+    OnResize = PaintBox1Resize
   end
   object Label2: TLabel
     Left = 8

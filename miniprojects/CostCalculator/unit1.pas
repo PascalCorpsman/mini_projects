@@ -35,7 +35,8 @@ Unit Unit1;
 Interface
 
 Uses
-  Classes, SysUtils, Forms, Controls, Graphics, Dialogs, StdCtrls;
+  Classes, SysUtils, Forms, Controls, Graphics, Dialogs, StdCtrls,
+  IniFiles;
 
 Type
 
@@ -74,8 +75,11 @@ Type
     Procedure Button2Click(Sender: TObject);
     Procedure Edit6Change(Sender: TObject);
     Procedure Edit9Change(Sender: TObject);
+    Procedure FormClose(Sender: TObject; Var CloseAction: TCloseAction);
     Procedure FormCreate(Sender: TObject);
   private
+    Function GetValue(Const Edit: TEdit; Out Value: Single): Boolean;
+    Procedure LoadOrStoreValues(Load: Boolean);
 
   public
 
@@ -88,13 +92,11 @@ Implementation
 
 {$R *.lfm}
 
-Uses math;
-
 { TForm1 }
 
 Procedure TForm1.FormCreate(Sender: TObject);
 Begin
-  caption := 'Costcalculater ver. 0.02';
+  caption := 'Cost calculator ver. 0.02';
   edit1.text := format('%0.3f', [0.34]);
   edit2.text := format('%0.3f', [0.082]);
 
@@ -111,6 +113,52 @@ Begin
   Constraints.MinWidth := Width;
   Constraints.MinHeight := Height;
   Memo1.Clear;
+  LoadOrStoreValues(true);
+End;
+
+Procedure TForm1.FormClose(Sender: TObject; Var CloseAction: TCloseAction);
+Begin
+  LoadOrStoreValues(false);
+End;
+
+Procedure TForm1.LoadOrStoreValues(Load: Boolean);
+Var
+  ini: TIniFile;
+  Edits: Array Of TEdit;
+  i: Integer;
+Begin
+  // Die eigenen Zahlen sollen beim nächsten Start wieder da sein
+  Edits := [edit1, edit2, edit4, edit5, edit6, edit7, edit8, edit9, edit11, edit12];
+  Try
+    ini := TIniFile.Create(ExtractFilePath(ParamStr(0)) + 'costcalculator.ini');
+    Try
+      For i := 0 To high(Edits) Do Begin
+        If Load Then
+          Edits[i].Text := ini.ReadString('Values', Edits[i].Name, Edits[i].Text)
+        Else
+          ini.WriteString('Values', Edits[i].Name, Edits[i].Text);
+      End;
+    Finally
+      ini.free;
+    End;
+  Except
+    // Kein Schreibrecht, dann gelten beim nächsten Start die alten Werte
+  End;
+End;
+
+Function TForm1.GetValue(Const Edit: TEdit; Out Value: Single): Boolean;
+Var
+  fs: TFormatSettings;
+Begin
+  // "." und "," sind als Kommatrenner erlaubt
+  fs := DefaultFormatSettings;
+  fs.DecimalSeparator := '.';
+  result := TryStrToFloat(StringReplace(trim(Edit.Text), ',', '.', [rfReplaceAll]), Value, fs);
+  If result And (Value < 0) Then result := false;
+  If Not result Then Begin
+    Showmessage('Error, "' + Edit.Text + '" is not a valid value.');
+    Edit.SetFocus;
+  End;
 End;
 
 Procedure TForm1.Button2Click(Sender: TObject);
@@ -141,26 +189,31 @@ Var
     TatsaechlicheStromkosten, ErtragDurchPV,
     VerrechnungBezugVsEinspeisung, ErsparnisDurchNutzungPV,
     MonatlicherAbschlagOhnePV, MonatlicherAbschlagMitPV,
-    MonatlicherAbschlagStromanbieter: Single;
+    MonatlicherAbschlagStromanbieter, AkkuWirkungsgrad: Single;
 Begin
-  kStrom := StrToFloatdef(edit1.text, 0);
-  eStrom := StrToFloatdef(edit2.text, 0);
+  If Not GetValue(edit1, kStrom) Then exit;
+  If Not GetValue(edit2, eStrom) Then exit;
+  If Not GetValue(edit11, akkuist) Then exit;
 
-  vNetz := StrToFloatdef(edit4.text, 0);
-  vAkku := StrToFloatdef(edit5.text, 0);
-  vSonne := StrToFloatdef(edit6.text, 0);
-  eNetz := StrToFloatdef(edit7.text, 0);
-  eAkku := StrToFloatdef(edit8.text, 0);
-  eSonne := StrToFloatdef(edit9.text, 0);
+  If Not GetValue(edit4, vNetz) Then exit;
+  If Not GetValue(edit5, vAkku) Then exit;
+  If Not GetValue(edit6, vSonne) Then exit;
+  If Not GetValue(edit7, eNetz) Then exit;
+  If Not GetValue(edit8, eAkku) Then exit;
+  If Not GetValue(edit9, eSonne) Then exit;
+  If Not GetValue(edit12, akkusoll) Then exit;
 
   If abs(vSonne - eSonne) > Epsilon Then Begin
     Showmessage('Error, "Sun->House" from consumption is different to generation..');
     exit;
   End;
 
+  If vNetz + vAkku + vSonne = 0 Then Begin
+    Showmessage('Error, there is no consumption data.');
+    exit;
+  End;
+
   // Ohne Akku, muss alles was durch den Akku ging, durchs Netz
-  akkuist := StrToFloatdef(edit11.text, 0);
-  akkusoll := StrToFloatdef(edit12.text, 0);
   // Der Akku soll umsgalliert werden
   If akkuist <> 0 Then Begin
     AkkuScale := (akkusoll / akkuist);
@@ -168,6 +221,10 @@ Begin
     eNetz := eNetz + eAkku * (1 - AkkuScale);
     vAkku := vAkku * AkkuScale;
     eAkku := eAkku * AkkuScale;
+    If (vNetz < 0) Or (eNetz < 0) Then Begin
+      Showmessage('Error, with this data the akku can not be that large, it would need more energy than available.');
+      exit;
+    End;
   End;
   // Die Ganzen Formeln
   StromKostenOhnePV := (vNetz + vAkku + vSonne) * 1000 * kStrom;
@@ -176,6 +233,10 @@ Begin
   ErtragPVBei100ProzentEinspeisung := (eNetz + eAkku + eSonne) * 1000 * eStrom;
   ErtragDurchPV := eNetz * 1000 * eStrom;
 
+  If eAkku > 0 Then
+    AkkuWirkungsgrad := vAkku / eAkku * 100
+  Else
+    AkkuWirkungsgrad := 0;
   Autarkiegrad := (vAkku + vSonne) / (vNetz + vAkku + vSonne) * 100;
   // Gespart wird dadurch, das anstatt den Bezugspreis zu bezahlen,
   // nur der Verkaufspreis bezahlt werden muss -> Die Differenz ist die Ersparnis
@@ -220,7 +281,7 @@ Begin
       , (vAkku + vSonne)
       ]));
   memo1.Append(format('Akku efficiency                     : %7.0f %% (Loss: %0.2fMWh)', [
-    (vAkku / max(1, eAkku)) * 100
+    AkkuWirkungsgrad
       , eAkku - vAkku
       ]));
   memo1.Append('-----------------------------------------------');

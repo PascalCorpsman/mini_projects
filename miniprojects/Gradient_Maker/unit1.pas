@@ -41,7 +41,6 @@ Type
 
   TKnob = Class
   private
-    fx: integer;
     fPercent: Single;
     selimg, img: TBitmap;
     Function getX: Integer;
@@ -51,8 +50,8 @@ Type
     Color: TColor;
     Selected: Boolean; // Wird via PaintBox1.Paint bestimmt
     Sigma: Single;
-    Property Percent: Single read fPercent write setPercent; // Wird aus X berechnet
-    Property X: Integer read getX write setX; // Reale Position im Panel, wird via PaintBox1.MouseMove bestimmt
+    Property Percent: Single read fPercent write setPercent;
+    Property X: Integer read getX write setX; // Reale Position im Panel, wird aus Percent berechnet
 
     Constructor Create(); virtual;
     Destructor Destroy; override;
@@ -115,6 +114,7 @@ Type
     Procedure PaintBox1MouseMove(Sender: TObject; Shift: TShiftState; X,
       Y: Integer);
     Procedure PaintBox1Paint(Sender: TObject);
+    Procedure PaintBox1Resize(Sender: TObject);
     Procedure PaintBox2Paint(Sender: TObject);
     Procedure RadioGroup1Click(Sender: TObject);
     Procedure RadioGroup2Click(Sender: TObject);
@@ -129,6 +129,7 @@ Type
     KnobDx: integer;
     Knobs: Array Of TKnob;
     KnobIndex: Integer;
+    Procedure CreateSliderBmp();
     Procedure DrawSlider();
     Procedure DrawPreview();
     Procedure KnobIndexToLCL();
@@ -161,19 +162,17 @@ Const
 
 Function TKnob.getX: Integer;
 Begin
-  result := fx;
+  result := round(ConvertDimension(0, 100, fPercent, PanelBorder, form1.PaintBox1.Width - PanelBorder));
 End;
 
 Procedure TKnob.setPercent(AValue: Single);
 Begin
   fPercent := AValue;
-  fx := round(ConvertDimension(0, 100, fPercent, PanelBorder, form1.PaintBox1.Width - PanelBorder));
 End;
 
 Procedure TKnob.setX(AValue: Integer);
 Begin
-  fx := AValue;
-  fPercent := 100 * (fx - PanelBorder) / (Form1.PaintBox1.Width - 2 * PanelBorder);
+  fPercent := 100 * (AValue - PanelBorder) / (Form1.PaintBox1.Width - 2 * PanelBorder);
 End;
 
 Constructor TKnob.Create;
@@ -241,7 +240,6 @@ Begin
   caption := 'Gradient Maker ver. 0.01 by Corpsman, www.Corpsman.de';
   Constraints.MinHeight := Height;
   Constraints.MinWidth := Width;
-  SliderBmp := TBitmap.Create;
   TargetBmp := TBitmap.Create;
   setlength(Knobs, 2);
   Knobs[0] := TKnob.Create();
@@ -254,16 +252,6 @@ Begin
   Knobs[1].Color := clRed;
   Knobs[1].Sigma := 10;
 
-  SliderBmp.Width := PaintBox1.Width - PanelBorder;
-  SliderBmp.Height := PanelBorder;
-  SliderBmp.Canvas.Brush.Color := clFuchsia;
-  SliderBmp.Canvas.Rectangle(-1, -1, SliderBmp.Width + 1, SliderBmp.Height + 1);
-  SliderBmp.Canvas.Brush.Color := clWhite;
-  SliderBmp.Canvas.Pen.Color := clWhite;
-  SliderBmp.Canvas.Rectangle(PanelBorder_d_2, 0, SliderBmp.Width - PanelBorder_d_2, SliderBmp.Height);
-  SliderBmp.Canvas.Ellipse(0, 0, PanelBorder, SliderBmp.Height);
-  SliderBmp.Canvas.Ellipse(SliderBmp.Width - PanelBorder, 0, SliderBmp.Width, SliderBmp.Height);
-  SliderBmp.Mask(clFuchsia);
   edit2.text := '0';
   edit3.text := '256';
   edit4.text := '256';
@@ -345,6 +333,11 @@ Begin
   End;
 End;
 
+Procedure TForm1.PaintBox1Resize(Sender: TObject);
+Begin
+  If assigned(SliderBmp) Then DrawSlider();
+End;
+
 Procedure TForm1.PaintBox1Paint(Sender: TObject);
 Var
   i: Integer;
@@ -410,6 +403,11 @@ Begin
   // Load Configuration
   If OpenDialog1.Execute Then Begin
     ini := TIniFile.Create(OpenDialog1.FileName);
+    If ini.ReadInteger('Knobs', 'Count', 0) < 1 Then Begin
+      ini.free;
+      showmessage('Error: "' + OpenDialog1.FileName + '" is not a valid gradient file.');
+      exit;
+    End;
     edit3.text := ini.ReadString('General', 'Width', edit3.text);
     edit4.text := ini.ReadString('General', 'Height', edit4.text);
     s := ini.ReadString('General', 'Type', RadioGroup1.items[RadioGroup1.ItemIndex]);
@@ -583,6 +581,22 @@ Begin
   DrawPreview();
 End;
 
+Procedure TForm1.CreateSliderBmp;
+Begin
+  SliderBmp.free;
+  SliderBmp := TBitmap.Create;
+  SliderBmp.Width := PaintBox1.Width - PanelBorder;
+  SliderBmp.Height := PanelBorder;
+  SliderBmp.Canvas.Brush.Color := clFuchsia;
+  SliderBmp.Canvas.Rectangle(-1, -1, SliderBmp.Width + 1, SliderBmp.Height + 1);
+  SliderBmp.Canvas.Brush.Color := clWhite;
+  SliderBmp.Canvas.Pen.Color := clWhite;
+  SliderBmp.Canvas.Rectangle(PanelBorder_d_2, 0, SliderBmp.Width - PanelBorder_d_2, SliderBmp.Height);
+  SliderBmp.Canvas.Ellipse(0, 0, PanelBorder, SliderBmp.Height);
+  SliderBmp.Canvas.Ellipse(SliderBmp.Width - PanelBorder, 0, SliderBmp.Width, SliderBmp.Height);
+  SliderBmp.Mask(clFuchsia);
+End;
+
 Procedure TForm1.DrawSlider;
 Var
   intf: TLazIntfImage;
@@ -592,6 +606,8 @@ Var
   fpc: TFPColor;
   bmpHandle, maskHandle: HBitmap;
 Begin
+  // Die Breite ändert sich, wenn die LCL das Formular an die Schriftgröße / DPI anpasst
+  If (Not assigned(SliderBmp)) Or (SliderBmp.Width <> PaintBox1.Width - PanelBorder) Then CreateSliderBmp;
   // 1. Den Preview Gradienten Malen
   intf := SliderBmp.CreateIntfImage;
   // Flush the buffer;)
@@ -649,11 +665,9 @@ Var
 Begin
   If KnobIndex = -1 Then Begin
     edit1.text := '#000000';
-    ColorButton1.Color := clBlack;
+    ColorButton1.ButtonColor := clBlack;
     ScrollBar1.Position := 0;
     Edit5.text := '0.0';
-    RadioGroup1.ItemIndex := 0;
-    Edit2.Text := '90';
     ScrollBar3.Position := 100;
     Edit6.Text := '1.00';
   End

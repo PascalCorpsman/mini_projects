@@ -78,6 +78,7 @@ Type
     OpenDialog1: TOpenDialog;
     SaveDialog1: TSaveDialog;
     ScrollBar1: TScrollBar;
+    Timer1: TTimer;
     Procedure Button1Click(Sender: TObject);
     Procedure Button2Click(Sender: TObject);
     Procedure Button3Click(Sender: TObject);
@@ -92,6 +93,7 @@ Type
       Shift: TShiftState; X, Y: Integer);
     Procedure Image1MouseMove(Sender: TObject; Shift: TShiftState; X, Y: Integer
       );
+    Procedure Timer1Timer(Sender: TObject);
   private
     WaveLoaded: Boolean; // True, wenn WaveStft gültig ist.
     OverlayStft, WaveStft: TStftResult;
@@ -100,7 +102,10 @@ Type
     SpectrumPreview: TBitmap;
     MaxVisHz: Integer;
     GradientColors: Array[0..255] Of TColor;
+    PreviewChanged: Boolean; // True, wenn seit dem letzten RefreshPreview gemalt wurde
 
+    Function CheckWaveLoaded(): Boolean;
+    Procedure LimitMaxVisHz();
     Function CursorToFPoint(x, y: integer): TFPoint;
     Procedure RefreshPreview;
     Function GetMaxAmplitude(): Single;
@@ -154,6 +159,7 @@ Procedure TForm1.FormCreate(Sender: TObject);
 Var
   G: TBitmap;
   i: Integer;
+  s: String;
 Begin
   caption := 'Spectrum analyzer ver. 0.01 by Corpsman, www.Corpsman.de';
   SpectrumPreview := TBitmap.Create;
@@ -164,20 +170,28 @@ Begin
   label6.caption := '';
 
   // Preload Gradient Colors
-  G := TBitmap.Create;
-  G.LoadFromFile('gradient.bmp');
   For i := 0 To 255 Do Begin
-    GradientColors[i] := g.Canvas.Pixels[i, 0];
+    GradientColors[i] := (255 - i) * $010101; // Fallback, wenn die Datei fehlt
   End;
-  G.free;
+  s := ExtractFilePath(ParamStr(0)) + 'gradient.bmp';
+  If Not FileExists(s) Then s := 'gradient.bmp';
+  If FileExists(s) Then Begin
+    G := TBitmap.Create;
+    G.LoadFromFile(s);
+    For i := 0 To 255 Do Begin
+      GradientColors[i] := g.Canvas.Pixels[i, 0];
+    End;
+    G.free;
+  End;
   WaveLoaded := false;
+  PreviewChanged := false;
   If (BASS_GetVersion() Shr 16) <> Bassversion Then Begin
     showmessage('Unable to init the Bass Library ver. :' + BASSVERSIONTEXT);
     halt;
   End;
-  If (Not Bass_init(-1, DefaultSampleRate, 0, Nil, Nil)) Then Begin
-    showmessage('Unable to init sound device.');
-    halt;
+  If (Not Bass_init(-1, DefaultSampleRate, 0, {$IFDEF Windows}0{$ELSE}Nil{$ENDIF}, Nil)) Then Begin
+    showmessage('Unable to init sound device, preview is not available.');
+    Button6.Enabled := false;
   End;
 End;
 
@@ -200,7 +214,7 @@ Begin
     p := CursorToFPoint(x, y);
     label6.caption := format('(%0.2fs, %0.2fHz)', [p.x, p.y]);
   End;
-  If CheckBox2.Checked Then Begin
+  If CheckBox2.Checked And WaveLoaded Then Begin
     // Edit Mode
     If (ssleft In shift) Or (ssRight In Shift) Then Begin
       If ssleft In shift Then Begin
@@ -209,15 +223,46 @@ Begin
       Else Begin
         amp := -MaxAmplitude * 0.05;
       End;
+      // PaintIntoStft erwartet 640 x 480, je nach DPI ist Image1 aber größer
+      y := (Image1.Height - 1 - y) * 480 Div Image1.Height;
+      x := x * 640 Div Image1.Width;
       If CheckBox3.Checked Then Begin
-        PaintIntoStft(OverlayStft, x, Image1.Height - 1 - y, ScrollBar1.Position, amp, MaxVisHz);
+        PaintIntoStft(OverlayStft, x, y, ScrollBar1.Position, amp, MaxVisHz);
       End
       Else Begin
-        PaintIntoStft(WaveStft, x, Image1.Height - 1 - y, ScrollBar1.Position, amp, MaxVisHz);
+        PaintIntoStft(WaveStft, x, y, ScrollBar1.Position, amp, MaxVisHz);
       End;
-      RefreshPreview;
+      PreviewChanged := true; // Neu gezeichnet wird im Timer, sonst hinkt die Anzeige der Maus hinterher
     End;
   End;
+End;
+
+Procedure TForm1.Timer1Timer(Sender: TObject);
+Begin
+  If PreviewChanged Then RefreshPreview;
+  If (PreviewData.Stream <> 0) And (BASS_ChannelIsActive(PreviewData.Stream) <> BASS_ACTIVE_STOPPED) Then Begin
+    Button6.Caption := 'Stop';
+  End
+  Else Begin
+    Button6.Caption := 'Preview';
+  End;
+End;
+
+Function TForm1.CheckWaveLoaded(): Boolean;
+Begin
+  result := WaveLoaded;
+  If Not result Then Begin
+    showmessage('Error, nothing loaded, please load something first.');
+  End;
+End;
+
+Procedure TForm1.LimitMaxVisHz();
+Var
+  mi: integer;
+Begin
+  // Mindestens 2 Zeilen, höchstens die halbe Abtastrate, darüber gibt es nur noch Spiegelfrequenzen
+  mi := ceil(2 * WaveStft.Segments[0].Spectrum[1].Frequency);
+  MaxVisHz := max(mi, min(MaxVisHz, WaveStft.SampleRate Div 2));
 End;
 
 Function TForm1.CursorToFPoint(x, y: integer): TFPoint;
@@ -238,6 +283,7 @@ End;
 
 Procedure TForm1.FormCloseQuery(Sender: TObject; Var CanClose: Boolean);
 Begin
+  Timer1.Enabled := false;
   SpectrumPreview.free;
   If PreviewData.Stream <> 0 Then
     BASS_StreamFree(PreviewData.Stream);
@@ -248,6 +294,7 @@ Procedure TForm1.Button1Click(Sender: TObject);
 Var
   wave: TWave;
   SegmentSize: Integer;
+  s: String;
 Begin
   // Load Wave
   // OpenDialog1.FileName := 'punctual_thunderstorm.wav';
@@ -255,9 +302,17 @@ Begin
   // OpenDialog1.FileName := 'Out.wav';
   If OpenDialog1.Execute Then Begin
     wave := TWave.Create;
-    If Not wave.LoadFromFile(OpenDialog1.FileName) Then Begin
+    s := '';
+    Try
+      If Not wave.LoadFromFile(OpenDialog1.FileName) Then s := 'unknown format';
+    Except
+      On av: exception Do
+        s := av.Message;
+    End;
+    If (s = '') And ((wave.SampleCount = 0) Or (wave.SampleRate = 0)) Then s := 'no data';
+    If s <> '' Then Begin
       wave.free;
-      showmessage('Error, unable to load: ' + OpenDialog1.FileName);
+      showmessage('Error, unable to load: ' + OpenDialog1.FileName + LineEnding + s);
       exit;
     End;
     form2.InitWith(wave);
@@ -265,6 +320,7 @@ Begin
       wave.free;
       exit;
     End;
+    If PreviewData.Stream <> 0 Then BASS_ChannelStop(PreviewData.Stream);
     label5.caption := ExtractFileName(OpenDialog1.FileName);
     label7.Visible := false;
     // 1. das Spektrum Berechnen
@@ -272,6 +328,7 @@ Begin
     MaxVisHz := form2.CutFrequency;
     WaveStft := ComputeSTFT(WaveToSignal(wave), SegmentSize, SegmentSize Div 2, true);
     WaveLoaded := true;
+    LimitMaxVisHz();
     // 2. das Spektrum Visualisieren ;)
     CheckBox2.Checked := false; // do not Edit by default
     CheckBox3.Checked := false; // no overlay mode
@@ -296,6 +353,7 @@ Begin
     wave.free;
     exit;
   End;
+  If PreviewData.Stream <> 0 Then BASS_ChannelStop(PreviewData.Stream);
   label5.caption := '';
   label7.Visible := false;
   // We start with silence
@@ -306,7 +364,9 @@ Begin
   SegmentSize := form2.SegmentSize;
   MaxVisHz := form2.CutFrequency;
   WaveStft := ComputeSTFT(WaveToSignal(wave), SegmentSize, SegmentSize Div 2, true);
+  InitPhases(WaveStft);
   WaveLoaded := true;
+  LimitMaxVisHz();
   // 2. das Spektrum Visualisieren ;)
   CheckBox2.Checked := true;
   CheckBox3.Checked := false; // no overlay mode
@@ -318,14 +378,18 @@ End;
 Procedure TForm1.Button3Click(Sender: TObject);
 Begin
   // Erhöhe sichtbare Frequenzen um 500hz
+  If Not CheckWaveLoaded() Then exit;
   MaxVisHz := MaxVisHz + 500;
+  LimitMaxVisHz();
   RefreshPreview;
 End;
 
 Procedure TForm1.Button4Click(Sender: TObject);
 Begin
   // Verringere sichtbare Frequenzen um 500hz
-  MaxVisHz := MaxVisHz - 500;
+  If Not CheckWaveLoaded() Then exit;
+  If MaxVisHz > 500 Then MaxVisHz := MaxVisHz - 500;
+  LimitMaxVisHz();
   RefreshPreview;
 End;
 
@@ -334,8 +398,10 @@ Var
   sig: TSignal;
   wave: TWave;
   i: Integer;
+  m: Single;
 Begin
   // SaveDialog1.FileName := 'Out.wav';
+  If Not CheckWaveLoaded() Then exit;
   If SaveDialog1.Execute Then Begin
     If CheckBox3.Checked Then Begin
       sig := ReconstructSignal(OverlayStft);
@@ -344,23 +410,33 @@ Begin
       sig := ReconstructSignal(WaveStft);
     End;
     // TODO: Noch Raus kriegen womit hier "idealerweise" scalliert werden muss
-    NormalizeSignal(sig, WaveStft.Segments[0].SampleCount);
+    NormalizeSignal(sig, length(WaveStft.Segments[0].Spectrum));
+    // Gemaltes kann lauter als erlaubt sein, dann würde es beim Speichern abgeschnitten
+    m := 0;
+    For i := 0 To sig.NumSamples - 1 Do
+      m := max(m, abs(sig.Samples[i].re));
+    If m > 1 Then NormalizeSignal(sig, m);
     wave := TWave.Create;
     wave.InitNewBuffer(1, WaveStft.SampleRate, 16, WaveStft.SampleCount);
     For i := 0 To sig.NumSamples - 1 Do Begin
       wave.Sample[0, i] := sig.Samples[i].re;
     End;
-    wave.SaveToFile(SaveDialog1.FileName);
-    wave.free;
-    showmessage('done.');
+    Try
+      wave.SaveToFile(SaveDialog1.FileName);
+      showmessage('done.');
+    Finally
+      wave.free;
+    End;
   End;
 End;
 
 Procedure TForm1.Button6Click(Sender: TObject);
 Begin
   // Preview
-  If Not WaveLoaded Then Begin
-    ShowMessage('Error, nothing loaded.');
+  If Not CheckWaveLoaded() Then exit;
+  // Läuft schon -> Stop
+  If (PreviewData.Stream <> 0) And (BASS_ChannelIsActive(PreviewData.Stream) <> BASS_ACTIVE_STOPPED) Then Begin
+    BASS_ChannelStop(PreviewData.Stream);
     exit;
   End;
   // Alle Daten Vorbereiten
@@ -388,7 +464,10 @@ Var
   i, j: Integer;
 Begin
   If Not WaveLoaded Then Begin
-    showmessage('Error, nothing loaded, please load something first.');
+    If CheckBox3.Checked Then Begin
+      CheckBox3.Checked := false;
+      CheckWaveLoaded();
+    End;
     exit;
   End;
   If CheckBox3.Checked Then Begin
@@ -411,12 +490,15 @@ Begin
         OverlayStft.Segments[i].Spectrum[j].Phase := 0;
       End;
     End;
-    RefreshPreview;
+    InitPhases(OverlayStft);
   End;
+  RefreshPreview;
 End;
 
 Procedure TForm1.RefreshPreview;
 Begin
+  PreviewChanged := false;
+  If Not WaveLoaded Then exit;
   If CheckBox3.Checked Then Begin
     Scaling := StftToBmp(WaveStft, SpectrumPreview, MaxVisHz, Nil, false);
     StftToBmp(OverlayStft, SpectrumPreview, MaxVisHz, @GradientColors[0], true);

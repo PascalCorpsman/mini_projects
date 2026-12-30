@@ -87,7 +87,34 @@ Begin
 End;
 
 Procedure TForm1.Button1Click(Sender: TObject);
+Var
+  Edits: Array[0..3] Of TEdit;
+  i, c: Integer;
+  d: Double;
 Begin
+  // Check input: exact one "?" and 3 valid numbers
+  Edits[0] := Edit1;
+  Edits[1] := Edit2;
+  Edits[2] := Edit3;
+  Edits[3] := Edit4;
+  edit5.text := '';
+  c := 0;
+  For i := 0 To high(Edits) Do Begin
+    If trim(Edits[i].Text) = '?' Then Begin
+      inc(c);
+    End
+    Else Begin
+      If (Not TryStrToFloat(trim(Edits[i].Text), d)) Or (d = 0) Then Begin
+        showmessage('"' + Edits[i].Text + '" is not a valid number (<> 0).');
+        Edits[i].SetFocus;
+        exit;
+      End;
+    End;
+  End;
+  If c <> 1 Then Begin
+    showmessage('Enter 3 numbers and a "?" for the value to calculate.');
+    exit;
+  End;
   // Calc
   If trim(edit1.text) = '?' Then Begin
     edit5.text := FloatToStr(strtofloat(edit3.text) * strtofloat(edit2.text) / strtofloat(edit4.text));

@@ -115,6 +115,11 @@ Type
 {$ENDIF}
     ImageData: TImageData;
     Procedure AddWaveToLCL;
+    Procedure StopPreview;
+    Function LoadWave(Const Filename: String): TWave;
+{$IFDEF UseBassSound}
+    Procedure OnPreviewFinished(Data: PtrInt);
+{$ENDIF}
   public
 
   End;
@@ -151,7 +156,8 @@ Begin
   result := len * 4;
   If len = 0 Then Begin
     BASS_ChannelStop(handle);
-    form1.button4.Enabled := true;
+    // This is called by a thread of the bass lib, the LCL is only allowed to be accessed by the main thread
+    Application.QueueAsyncCall(@form1.OnPreviewFinished, 0);
   End;
 End;
 {$ENDIF}
@@ -195,6 +201,15 @@ Var
   NeededPeriods: Single;
   img: TLazIntfImage;
 Begin
+  If (Image1.Picture.Width = 0) Or (Image1.Picture.Height = 0) Then Begin
+    showmessage('Error, no input image');
+    exit;
+  End;
+  freq := strtointdef(edit1.Text, 0);
+  If freq <= 0 Then Begin
+    showmessage('Error, invalid frequence');
+    exit;
+  End;
   b := TBitmap.Create;
   b.Assign(Image1.Picture.Bitmap);
   // 1. Binarisieren
@@ -242,18 +257,21 @@ Begin
   (*
    * Das ganze wird so gestaltet, dass Pro Pixel eine Periode genutzt werden kann.
    *)
-  freq := strtointdef(edit1.Text, 0);
   NeededPeriods := b.Width / freq;
   edit2.text := format('%f', [NeededPeriods]);
   b.free;
 End;
 
 Procedure TForm1.Button3Click(Sender: TObject);
+Var
+  NewWave: TWave;
 Begin
   If OpenDialog1.Execute Then Begin
+    NewWave := LoadWave(OpenDialog1.FileName);
+    If Not assigned(NewWave) Then exit;
+    StopPreview;
     If assigned(wave) Then wave.free;
-    wave := TWave.Create;
-    wave.LoadFromFile(OpenDialog1.FileName);
+    wave := NewWave;
     memo1.clear;
     memo1.Lines.Add(ExtractFileName(OpenDialog1.FileName));
     AddWaveToLCL;
@@ -269,12 +287,8 @@ Begin
     showmessage('Error, no wav defined.');
     exit;
   End;
+  StopPreview;
   WavePos := 0;
-  If PreviewStream <> 0 Then Begin
-    BASS_ChannelStop(PreviewStream);
-    BASS_StreamFree(PreviewStream);
-  End;
-
   PreviewStream := BASS_StreamCreate(wave.SampleRate, 1, BASS_SAMPLE_FLOAT, @GetPreviewData, Nil);
 
   If BASS_ChannelPlay(PreviewStream, false) Then Begin
@@ -317,6 +331,7 @@ Begin
     exit;
   End;
   SampleRate := DefSampleRate;
+  StopPreview;
   If assigned(Wave) Then wave.free;
   wave := TWave.Create;
   Samples := round(duration * SampleRate);
@@ -352,27 +367,23 @@ End;
 Procedure TForm1.Button6Click(Sender: TObject);
 Var
   SourceMin, SourceMax,
-    SamplesPerPixel, SampleValue, duration: Single;
-  xo, x, Samples, SampleRate, i, j: Integer;
+    SamplesPerPixel, SampleValue: Single;
+  xo, x, i, j: Integer;
   SourceWave: TWave;
 Begin
   // Create Wave From Different Wave
-  memo1.Clear;
   If ImageData.Width = 0 Then Begin
     showmessage('Error, no input image');
     exit;
   End;
   If OpenDialog1.Execute Then Begin
-    SourceWave := TWave.Create;
-    SourceWave.LoadFromFile(OpenDialog1.FileName);
+    SourceWave := LoadWave(OpenDialog1.FileName);
+    If Not assigned(SourceWave) Then exit;
+    StopPreview;
+    memo1.Clear;
     If assigned(Wave) Then wave.free;
     wave := TWave.Create;
-    duration := SourceWave.SampleCount / SourceWave.SampleRate;
-    SampleRate := SourceWave.SampleRate;
-    If assigned(Wave) Then wave.free;
-    wave := TWave.Create;
-    Samples := round(duration * SampleRate);
-    wave.InitNewBuffer(1, SampleRate, 16, Samples);
+    wave.InitNewBuffer(1, SourceWave.SampleRate, 16, SourceWave.SampleCount);
     SamplesPerPixel := SourceWave.SampleCount / ImageData.Width;
     xo := -1;
     For i := 0 To SourceWave.SampleCount - 1 Do Begin
@@ -383,7 +394,7 @@ Begin
       If xo <> x Then Begin // Wir betrachten ein neues "Teilsegment" -> Bestimmen der Scalings für das neue Segment
         SourceMin := 1;
         SourceMax := -1;
-        For j := 0 To trunc(SamplesPerPixel) - 1 Do Begin
+        For j := 0 To min(trunc(SamplesPerPixel), SourceWave.SampleCount - i) - 1 Do Begin
           SourceMin := min(SourceMin, SourceWave.Sample[0, i + j]);
           SourceMax := max(SourceMax, SourceWave.Sample[0, i + j]);
         End;
@@ -439,14 +450,9 @@ End;
 
 Procedure TForm1.FormCloseQuery(Sender: TObject; Var CanClose: Boolean);
 Begin
+  StopPreview;
   If assigned(wave) Then wave.free;
   wave := Nil;
-
-  If PreviewStream <> 0 Then Begin
-{$IFDEF UseBassSound}BASS_ChannelStop(PreviewStream);
-    BASS_StreamFree(PreviewStream);
-{$ENDIF}
-  End;
 End;
 
 Procedure TForm1.FormCreate(Sender: TObject);
@@ -476,6 +482,8 @@ Begin
   ScrollBar1Change(Nil);
 {$ELSE}
   label5.caption := 'disabled';
+  ScrollBar1.Enabled := false;
+  button4.Enabled := false;
 {$ENDIF}
   // Debug Remove
   If FileExists('Cow.png') Then
@@ -487,6 +495,7 @@ End;
 Procedure TForm1.Image2MouseDown(Sender: TObject; Button: TMouseButton;
   Shift: TShiftState; X, Y: Integer);
 Begin
+  If ImageData.Width = 0 Then exit; // There is no image to save
   If ssright In shift Then Begin
     If SaveDialog1.Execute Then Begin
       image2.Picture.Bitmap.SaveToFile(SaveDialog1.FileName);
@@ -502,13 +511,57 @@ Begin
 {$ENDIF}
 End;
 
+{$IFDEF UseBassSound}
+
+Procedure TForm1.OnPreviewFinished(Data: PtrInt);
+Begin
+  button4.Enabled := true;
+End;
+{$ENDIF}
+
+Procedure TForm1.StopPreview;
+Begin
+  If PreviewStream <> 0 Then Begin
+{$IFDEF UseBassSound}
+    BASS_ChannelStop(PreviewStream);
+    BASS_StreamFree(PreviewStream);
+    button4.Enabled := true;
+{$ENDIF}
+  End;
+  PreviewStream := 0;
+End;
+
+(*
+ * Nil if the file could not be loaded (the user is already informed then)
+ *)
+
+Function TForm1.LoadWave(Const Filename: String): TWave;
+Var
+  s: String;
+Begin
+  s := '';
+  result := TWave.Create;
+  Try
+    If (Not result.LoadFromFile(Filename)) Or (result.SampleCount = 0) Or (result.SampleRate = 0) Then Begin
+      s := 'no valid .wav file';
+    End;
+  Except
+    On av: Exception Do s := av.Message;
+  End;
+  If s <> '' Then Begin
+    result.free;
+    result := Nil;
+    showmessage('Error, could not load ' + ExtractFileName(Filename) + ': ' + s);
+  End;
+End;
+
 Procedure TForm1.AddWaveToLCL;
 Var
   i: Integer;
   s: Single;
 Begin
   Chart1LineSeries2.Clear;
-  If CheckBox1.Checked Then Begin
+  If CheckBox1.Checked And (ImageData.Width > 0) Then Begin
     s := (wave.SampleCount - 1) / ImageData.Width;
     For i := 0 To ImageData.Width - 1 Do Begin
       If ImageData.data[i].Mid = -1 Then Begin

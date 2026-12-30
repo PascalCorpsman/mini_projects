@@ -92,6 +92,9 @@ Type
     wfc: TWFC;
     lt: Int64;
     Pattern: TBitmap;
+    Running: Boolean; // True, while wfc.run is active
+    CloseAfterRun: Boolean;
+    Procedure SetRunning(Value: Boolean);
     Procedure OnUpdatedStep(Sender: TObject; Const Info: TInfo);
     Procedure LoadPattern(Const Filename: String);
   public
@@ -100,6 +103,11 @@ Type
 
 Var
   Form1: TForm1;
+
+(*
+ * Loads .bmp and .png files, Nil if not possible (the user is already informed then)
+ *)
+Function LoadImageFile(Const Filename: String): TBitmap;
 
 Implementation
 
@@ -193,16 +201,58 @@ Begin
   End;
 End;
 
+Function LoadImageFile(Const Filename: String): TBitmap;
+Var
+  p: TPortableNetworkGraphic;
+Begin
+  result := TBitmap.Create;
+  Try
+    Case LowerCase(ExtractFileExt(Filename)) Of
+      '.png': Begin
+          p := TPortableNetworkGraphic.Create;
+          Try
+            p.LoadFromFile(Filename);
+            result.Assign(p);
+          Finally
+            p.free;
+          End;
+        End;
+      '.bmp': result.LoadFromFile(Filename);
+    Else Begin
+        Raise Exception.Create('Not supported file format.');
+      End;
+    End;
+  Except
+    On av: Exception Do Begin
+      result.free;
+      result := Nil;
+      showmessage('Error, could not load ' + ExtractFileName(Filename) + ': ' + av.Message);
+    End;
+  End;
+End;
+
 { TForm1 }
 
 Procedure TForm1.Button1Click(Sender: TObject);
+Var
+  n: integer;
 Begin
+  n := strtointdef(edit1.text, 0);
+  If n < 1 Then Begin
+    showmessage('Error, N needs to be at least 1.');
+    exit;
+  End;
   If assigned(wfc) Then wfc.free;
   wfc := Nil;
   If assigned(pattern) Then Begin
     wfc := TWFC.Create;
     If (Not CheckBox3.Checked) Or (Not CheckBox2.Checked) Then CheckBox1.Checked := false; // TO show it to the user, wfc checks by itself
-    wfc.InitFromImage(pattern, strtointdef(edit1.text, 3), CheckBox1.Checked, Not CheckBox2.Checked, Not CheckBox3.Checked);
+    Screen.Cursor := crHourGlass; // This could take a while
+    Try
+      wfc.InitFromImage(pattern, n, CheckBox1.Checked, Not CheckBox2.Checked, Not CheckBox3.Checked);
+    Finally
+      Screen.Cursor := crDefault;
+    End;
     button2.Enabled := true;
   End
   Else Begin
@@ -218,9 +268,11 @@ Var
   i, j: Integer;
 Begin
   If Not assigned(wfc) Then exit;
-  button1.Enabled := false;
-  button2.Enabled := false;
-  button5.visible := true;
+  If (strtointdef(edit2.text, 0) < 1) Or (strtointdef(edit3.text, 0) < 1) Then Begin
+    showmessage('Error, invalid width or height.');
+    exit;
+  End;
+  SetRunning(true);
   lt := GetTickCount64 - 2 * Refreshrate;
   wfc.OnUpdatedStep := @OnUpdatedStep;
   t := GetTickCount64;
@@ -240,9 +292,8 @@ Begin
   Except
     On av: exception Do Begin
       ShowMessage(av.Message);
-      button5.visible := false;
-      button2.Enabled := True;
-      button1.Enabled := True;
+      SetRunning(false);
+      If CloseAfterRun Then close;
       exit;
     End;
   End;
@@ -252,9 +303,8 @@ Begin
   Dummy.CollapsedCells := 0;
   Dummy.TotalCellsToCollapse := 0;
   OnUpdatedStep(Nil, Dummy);
-  button5.visible := false;
-  button2.Enabled := True;
-  button1.Enabled := True;
+  SetRunning(false);
+  If CloseAfterRun Then close;
 End;
 
 Procedure TForm1.Button3Click(Sender: TObject);
@@ -270,7 +320,10 @@ Var
   b: TBitmap;
   p: TPortableNetworkGraphic;
 Begin
-  If Not assigned(wfc) Then exit;
+  If (Not assigned(wfc)) Or (Not wfc.HasImage) Then Begin
+    showmessage('Error, nothing to export.');
+    exit;
+  End;
   If SaveDialog1.Execute Then Begin
     b := wfc.GetImage();
     p := TPortableNetworkGraphic.Create;
@@ -294,6 +347,11 @@ End;
 Procedure TForm1.Button7Click(Sender: TObject);
 Begin
   // Edit Preload
+  If Not assigned(Pattern) Then exit;
+  If (strtointdef(edit2.text, 0) < 1) Or (strtointdef(edit3.text, 0) < 1) Then Begin
+    showmessage('Error, invalid width or height.');
+    exit;
+  End;
   form2.Init(Pattern, strtointdef(edit2.text, 40), strtointdef(edit3.text, 40));
   form2.ShowModal;
 End;
@@ -322,9 +380,13 @@ End;
 
 Procedure TForm1.FormCloseQuery(Sender: TObject; Var CanClose: Boolean);
 Begin
-  // Abort if is running
-  button5.Click;
-  Application.ProcessMessages;
+  // Abort if is running, wfc is still in use then -> Button2Click will close the form
+  If Running Then Begin
+    button5.Click;
+    CloseAfterRun := true;
+    CanClose := false;
+    exit;
+  End;
   // Now Free everything
   wfc.Free;
   wfc := Nil;
@@ -343,10 +405,18 @@ Begin
   CheckBox2.Checked := true; // Allow Wrap vertical
   CheckBox3.Checked := true; // Allow Wrap Horizontal
   Pattern := Nil;
+  Running := false;
+  CloseAfterRun := false;
   label4.caption := '';
   label5.caption := '';
 
-  LoadPattern('data' + PathDelim + 'demo-1.png');
+  If FileExists(ExtractFilePath(ParamStr(0)) + 'data' + PathDelim + 'demo-1.png') Then Begin
+    LoadPattern(ExtractFilePath(ParamStr(0)) + 'data' + PathDelim + 'demo-1.png');
+  End
+  Else Begin
+    button2.Enabled := false;
+    button7.Enabled := false;
+  End;
   // Debug
   //  LoadPattern('data' + PathDelim + 'demo-flowers.png');
   //  edit2.text := '100';
@@ -355,6 +425,21 @@ Begin
   //  CheckBox2.Checked := false; // Allow Wrap vertical
   //  CheckBox3.Checked := true; // Allow Wrap Horizontal
   // *)
+End;
+
+Procedure TForm1.SetRunning(Value: Boolean);
+Begin
+  // Everything that has influence on the result is locked until the run is finished
+  Running := Value;
+  button1.Enabled := Not Value;
+  button2.Enabled := Not Value;
+  button3.Enabled := Not Value;
+  button7.Enabled := Not Value;
+  edit1.Enabled := Not Value;
+  CheckBox1.Enabled := Not Value;
+  CheckBox2.Enabled := Not Value;
+  CheckBox3.Enabled := Not Value;
+  button5.visible := Value;
 End;
 
 Procedure TForm1.OnUpdatedStep(Sender: TObject; Const Info: TInfo);
@@ -389,29 +474,15 @@ End;
 
 Procedure TForm1.LoadPattern(Const Filename: String);
 Var
-  p: TPortableNetworkGraphic;
+  b: TBitmap;
   cols: TIntArray;
   c: TColor;
   i, j: Integer;
 Begin
+  b := LoadImageFile(Filename);
+  If Not assigned(b) Then exit; // Keep the actual pattern
   If assigned(Pattern) Then Pattern.free;
-  Pattern := Nil;
-  Case LowerCase(ExtractFileExt(Filename)) Of
-    '.png': Begin
-        p := TPortableNetworkGraphic.Create;
-        p.LoadFromFile(Filename);
-        pattern := TBitmap.Create;
-        Pattern.Assign(p);
-        p.free;
-      End;
-    '.bmp': Begin
-        pattern := TBitmap.Create;
-        pattern.LoadFromFile(Filename);
-      End;
-  Else Begin
-      showmessage('Not supported file format.');
-    End;
-  End;
+  Pattern := b;
   If assigned(Pattern) Then Begin
     cols := Nil;
     For i := 0 To Pattern.Width - 1 Do Begin

@@ -104,7 +104,7 @@ Begin
   End;
 End;
 
-Function HexStringToInt(Value: String; n: integer): uint64;
+Function HexStringToInt(Value: String; n: integer; Signed: Boolean): uint64;
 Const
   conv = '0123456789ABCDEF';
 Var
@@ -116,12 +116,14 @@ Begin
     value := copy(Value, 3, length(value));
   End;
   While value <> '' Do Begin
+    If pos(value[1], conv) = 0 Then Raise exception.create('"' + value[1] + '" is not a valid hex digit.');
     result := result * 16;
     result := result + pos(value[1], conv) - 1;
     delete(value, 1, 1);
   End;
+  result := result And ((uint64(1) Shl n) - 1);
   // Wenn das Höchste Bit gesetzt ist, dann muss dieses bis zum Bit 64 durch gespiegelt werden
-  If ((1 Shl (n - 1)) And result <> 0) Then Begin
+  If Signed And ((1 Shl (n - 1)) And result <> 0) Then Begin
     tmp := uint64($FFFFFFFFFFFFFFFF);
     tmp2 := (1 Shl n) - 1;
     tmp := tmp And (Not tmp2);
@@ -133,12 +135,12 @@ Function DoubleToString(Value: Double; Precision: integer = 32): String;
 Begin
   result := Format('%.' + inttostr(Precision) + 'f', [value]);
   While length(result) > 1 Do Begin
-    If (result[length(result)] = '0') Or (result[length(result)] = FormatSettings.DecimalSeparator) Then Begin
+    If result[length(result)] = FormatSettings.DecimalSeparator Then Begin
       delete(result, length(Result), 1);
-    End
-    Else Begin
-      exit;
+      exit; // Die Nullen vor dem Komma gehören zur Zahl
     End;
+    If result[length(result)] <> '0' Then exit;
+    delete(result, length(Result), 1);
   End;
 End;
 
@@ -191,9 +193,24 @@ Begin
     // Calc
     a := TFixedComma.Create(n, p, CheckBox1.Checked);
     b := TFixedComma.Create(n, p, CheckBox1.Checked);
-    a.RaWValue := HexStringToInt(edit3.text, n);
-    b.RaWValue := HexStringToInt(edit4.text, n);
-    c := a + b;
+    a.RaWValue := HexStringToInt(edit3.text, n, CheckBox1.Checked);
+    b.RaWValue := HexStringToInt(edit4.text, n, CheckBox1.Checked);
+    Case RadioGroup1.ItemIndex Of
+      1: c := a - b;
+      2: c := a * b;
+      3: Begin
+          If b.RaWValue = 0 Then Begin
+            a.free;
+            b.free;
+            Edit5.Text := '';
+            showmessage('Error: division by zero.');
+            exit;
+          End;
+          c := a / b;
+        End;
+    Else
+      c := a + b;
+    End;
     Edit5.Text := IntToHexString(c.RaWValue, n);
     a.free;
     b.free;
@@ -217,7 +234,7 @@ Begin
   If ShowAndCheckRanges(n, p, CheckBox1.Checked) Then Begin
     // Calc
     a := TFixedComma.Create(n, p, CheckBox1.Checked);
-    a.RaWValue := HexStringToInt(edit5.text, n);
+    a.RaWValue := HexStringToInt(edit5.text, n, CheckBox1.Checked);
     Edit6.Text := DoubleToString(a.Value);
     a.free;
   End;

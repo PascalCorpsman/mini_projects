@@ -110,13 +110,13 @@ End;
 Procedure TLoadThread.Register_Thread;
 Begin
   inc(cnt);
-  form1.label4.caption := 'Aktive Threads : ' + inttostr(cnt);
+  form1.label4.caption := 'Active threads : ' + inttostr(cnt);
 End;
 
 Procedure TLoadThread.UnRegister_Thread;
 Begin
   dec(cnt);
-  form1.label4.caption := 'Aktive Threads : ' + inttostr(cnt);
+  form1.label4.caption := 'Active threads : ' + inttostr(cnt);
 End;
 
 { TForm1 }
@@ -134,11 +134,17 @@ Var
   i, k: integer;
   j: integer;
 Begin
+  i := strtointdef(edit1.text, 0);
+  j := strtointdef(edit2.text, 0);
+  If (i < 1) Or (j < 1) Then Begin
+    showmessage('Error: number of threads and impact time have to be numbers greater than 0.');
+    exit;
+  End;
   Button1.Enabled := false;
-  i := strtoint(edit1.text);
-  j := strtoint(edit2.text);
   For k := 0 To i - 1 Do Begin
+    // The threads register / unregister themself via synchronize, so the messages need to be processed
     While (cnt >= 100) Do Begin
+      Application.ProcessMessages;
       sleep(1);
     End;
     obj := TLoadThread.create(j);

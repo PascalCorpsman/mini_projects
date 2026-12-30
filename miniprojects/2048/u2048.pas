@@ -102,7 +102,7 @@ Type
     Procedure StartFalling(Dir: TDir);
     Function IsFalling(): Boolean;
     Procedure SaveToStream(Const Stream: TSTream);
-    Procedure LoadFromStream(Const Stream: TSTream);
+    Function LoadFromStream(Const Stream: TSTream): Boolean;
     Function IsFull: Boolean;
     Function Index(i, j: integer): int64;
   End;
@@ -623,12 +623,17 @@ Begin
   End;
 End;
 
-Procedure TBoard.LoadFromStream(Const Stream: TSTream);
+Function TBoard.LoadFromStream(Const Stream: TSTream): Boolean;
 Var
   v, i, j: integer;
 Begin
+  result := false;
   v := 0;
   stream.read(v, sizeof(BoardSize));
+  If (v < 1) Or (v > 100) Then exit;
+  If Stream.Size <> sizeof(BoardSize) + sizeof(points) + sizeof(BoardAddPoints) + sqr(v + 1) * sizeof(int64) Then exit;
+  result := true;
+  fInternalState := bsIdle;
   ReInit(v);
   stream.read(Points, sizeof(points));
   stream.read(BoardAddPoints, sizeof(BoardAddPoints));

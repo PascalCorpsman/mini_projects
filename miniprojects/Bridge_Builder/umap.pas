@@ -109,7 +109,7 @@ Type
 
     Procedure Clear; // Löscht einfach alles auf der Karte
     Procedure SaveToFile(Const aFilename: String);
-    Procedure LoadFromFile(Const aFilename: String);
+    Function LoadFromFile(Const aFilename: String): Boolean; // False, wenn die Datei kein Level ist
 
     Procedure LoadBackTexture(Const aFilename: String);
     Procedure InitOpenGL;
@@ -117,7 +117,7 @@ Type
 
 Implementation
 
-Uses dglOpenGL, IniFiles, ubridge_builder, uOpenGL_ASCII_Font,
+Uses math, dglOpenGL, IniFiles, ubridge_builder, uOpenGL_ASCII_Font,
   uopengl_shaderprimitives;
 
 { TMap }
@@ -174,7 +174,7 @@ Begin
   End;
 
 
-  Nun müssen die "wege" von isFinalbolt zum Start gefunden und danach alle "Knoten" bewegt werden
+  // TODO: Nun müssen die "wege" von isFinalbolt zum Start gefunden und danach alle "Knoten" bewegt werden
 
 
 End;
@@ -509,6 +509,11 @@ Procedure TMap.ToggleUserEdge(StartNodeIndex, EndNodeIndex: Integer);
 Var
   i, j: Integer;
 Begin
+  // 2 mal auf den selben Punkt geklickt, das gibt keine Kante
+  If StartNodeIndex = EndNodeIndex Then Begin
+    CheckAndMaybeRemovePoint(StartNodeIndex);
+    exit;
+  End;
   // Gibts das Ding schon ? -> Dann löschen
   For i := 0 To high(fUserEdges) Do Begin
     If ((fUserEdges[i].x = StartNodeIndex) And (fUserEdges[i].Y = EndNodeIndex)) Or
@@ -517,8 +522,9 @@ Begin
         fUserEdges[j] := fUserEdges[j + 1];
       End;
       SetLength(fUserEdges, high(fUserEdges));
-      CheckAndMaybeRemovePoint(StartNodeIndex);
-      CheckAndMaybeRemovePoint(EndNodeIndex);
+      // Der höhere Index zuerst, sonst stimmt der 2. nach dem Löschen des 1. nicht mehr
+      CheckAndMaybeRemovePoint(max(StartNodeIndex, EndNodeIndex));
+      CheckAndMaybeRemovePoint(min(StartNodeIndex, EndNodeIndex));
       exit;
     End;
   End;
@@ -544,6 +550,7 @@ Procedure TMap.ToggleFixedEdge(StartNodeIndex, EndNodeIndex: Integer);
 Var
   i, j: Integer;
 Begin
+  If StartNodeIndex = EndNodeIndex Then exit;
   // Gibts das Ding schon ? -> Dann löschen
   For i := 0 To high(fFixedEdges) Do Begin
     If ((fFixedEdges[i].x = StartNodeIndex) And (fFixedEdges[i].Y = EndNodeIndex)) Or
@@ -739,6 +746,7 @@ Begin
   dim := Point(ScreenWidth, ScreenHeight);
   OpenGL_GraphikEngine.RemoveGraphik(fBackTex);
   fBackTex.Image := -1;
+  fBackTexFilename := '';
   Filename := '';
   setlength(fFixedBolts, 1);
   fFixedBolts[0].pos := v2(10, 10);
@@ -753,10 +761,13 @@ Procedure TMap.SaveToFile(Const aFilename: String);
 Var
   ini: TIniFile;
   i: Integer;
+  s: String;
 Begin
   Filename := aFilename;
   ini := TIniFile.Create(aFilename);
-  ini.WriteString('General', 'Texture', ExtractRelativePath(afilename, fBackTexFilename));
+  s := '';
+  If fBackTexFilename <> '' Then s := ExtractRelativePath(afilename, fBackTexFilename);
+  ini.WriteString('General', 'Texture', s);
   ini.WriteInteger('Fixed Bolts', 'Count', length(fFixedBolts));
   For i := 0 To high(fFixedBolts) Do Begin
     ini.WriteString('Fixed Bolts', 'Bolt' + inttostr(i), format('%d/%d', [round(fFixedBolts[i].pos.x), round(fFixedBolts[i].pos.y)]));
@@ -786,17 +797,23 @@ Begin
   ini.free;
 End;
 
-Procedure TMap.LoadFromFile(Const aFilename: String);
+Function TMap.LoadFromFile(Const aFilename: String): Boolean;
 Var
   ini: TIniFile;
   dir, s: String;
   i: Integer;
   sa: TStringArray;
 Begin
-  Clear;
+  result := false;
   ini := TIniFile.Create(aFilename);
+  // Der Startpunkt ist immer da
+  If ini.ReadInteger('Fixed Bolts', 'Count', 0) < 1 Then Begin
+    ini.free;
+    exit;
+  End;
+  Clear;
   fBackTexFilename := ini.ReadString('General', 'Texture', '');
-  If fBackTexFilename <> '' Then Begin
+  If ExtractFileName(fBackTexFilename) <> '' Then Begin // Bei Leveln ohne Hintergrund wurde früher nur ein Pfad gespeichert
     dir := ExtractFilePath(aFilename);
     LoadBackTexture(IncludeTrailingPathDelimiter(dir) + fBackTexFilename);
   End;
@@ -846,6 +863,7 @@ Begin
 
   ini.free;
   Filename := aFilename;
+  result := true;
 End;
 
 Procedure TMap.LoadBackTexture(Const aFilename: String);

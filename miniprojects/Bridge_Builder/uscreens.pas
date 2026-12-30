@@ -136,6 +136,7 @@ Begin
   EditFixedPoints.Visible := AValue;
   EditFinalZone.Visible := AValue;
   EditInitialEdges.Visible := AValue;
+  EditDeadZones.Visible := AValue;
   LoadBackGround.Visible := AValue;
 End;
 

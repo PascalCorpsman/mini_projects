@@ -855,7 +855,7 @@ Begin
 
   // now for computer
   spoil_amount := trunc(FPlayer[plComputer].food * Random * 0.1);
-  FPlayer[plHuman].food := FPlayer[plHuman].food - spoil_amount;
+  FPlayer[plComputer].food := FPlayer[plComputer].food - spoil_amount;
 End;
 
 Function tSuperDom.FinishWar(): Boolean;
@@ -984,7 +984,7 @@ Begin
     FPlayer[plHuman].nukes := FPlayer[plHuman].nukes - 1;
   End
   Else Begin
-    FPlayer[plComputer].nukes := FPlayer[plHuman].nukes - 1;
+    FPlayer[plComputer].nukes := FPlayer[plComputer].nukes - 1;
   End;
   FField[nukex, nukey].Nuke := false;
 
@@ -1043,7 +1043,7 @@ Begin
       result := '';
     End
     Else Begin
-      result := 'That isn''t your territory';
+      result := 'You can''t target your own territory';
     End;
   End;
 End;
@@ -1161,20 +1161,25 @@ Var
   i: integer;
 Begin
   f := TFileStream.Create(filename, fmopenread);
-  i := 0;
-  f.read(i, sizeof(integer));
-  If (i = SuperDomVersion) Then Begin
-    f.read(FGameState, SizeOf(FGameState));
-    f.read(FPlayer[0], sizeof(FPlayer[0]));
-    f.read(FPlayer[1], sizeof(FPlayer[1]));
-    f.read(FField, sizeof(FField));
-    f.read(Fsuperdom_settings, sizeof(Fsuperdom_settings));
-    // Weiter
-  End
-  Else Begin
-    Raise Exception.Create('Error invalid superdom savegame.');
+  Try
+    i := 0;
+    f.read(i, sizeof(integer));
+    // Die Größe wird vorab geprüft, damit eine unvollständige Datei das laufende Spiel nicht zerstört
+    If (i = SuperDomVersion) And (f.Size - f.Position >= SizeOf(FGameState) + sizeof(FPlayer[0]) + sizeof(FPlayer[1]) +
+      sizeof(FField) + sizeof(Fsuperdom_settings)) Then Begin
+      f.read(FGameState, SizeOf(FGameState));
+      f.read(FPlayer[0], sizeof(FPlayer[0]));
+      f.read(FPlayer[1], sizeof(FPlayer[1]));
+      f.read(FField, sizeof(FField));
+      f.read(Fsuperdom_settings, sizeof(Fsuperdom_settings));
+      // Weiter
+    End
+    Else Begin
+      Raise Exception.Create('Error invalid superdom savegame.');
+    End;
+  Finally
+    f.free;
   End;
-  f.free;
 End;
 
 Function tSuperDom.killmen(colour: integer): integer;
@@ -1556,7 +1561,7 @@ Begin
       // Get all Locations of the nukes
       nukes_back := 0;
       Nukes := Nil;
-      setlength(Nukes, FPlayer[plComputer].nukes);
+      setlength(Nukes, NUM_SPACES);
       For i := 0 To BOARD_SIZE - 1 Do Begin
         For j := 0 To BOARD_SIZE - 1 Do Begin
           If FField[i, j].Nuke And (FField[i, j].Colour = fcComputer) Then Begin
@@ -1575,7 +1580,7 @@ Begin
         For i := 0 To BOARD_SIZE - 1 Do Begin
           For j := 0 To BOARD_SIZE - 1 Do Begin
             // Suchen aller "schützenswerten" Felder die bedroht werden
-            If ((FField[i, j].Colour = fcComputer) And
+            If ((next_nuke < nukes_back) And (FField[i, j].Colour = fcComputer) And
               (FField[i, j].Farm Or FField[i, j].Industries Or FField[i, j].Nuke) And
               find_adjacent_target(i, j, adj)) Then Begin
               found_target := true;
@@ -1593,7 +1598,7 @@ Begin
         found_target := false;
         For i := 0 To BOARD_SIZE - 1 Do Begin
           For j := 0 To BOARD_SIZE - 1 Do Begin
-            If ((FField[i, j].Colour = fcHuman) And
+            If ((next_nuke < nukes_back) And (FField[i, j].Colour = fcHuman) And
               (FField[i][j].Industries Or FField[i][j].farm Or FField[i][j].nuke) And
               (calc_strength(fcComputer, i, j) <= calc_strength(fcHuman, i, j))) Then Begin
               found_target := true;

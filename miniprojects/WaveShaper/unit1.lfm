@@ -137,7 +137,7 @@ object Form1: TForm1
     Caption = 'Hz'
   end
   object Label2: TLabel
-    Left = 270
+    Left = 258
     Height = 16
     Hint = 'Only relevant for create wave from sine, '#13#10'will be calculated during image conversion '#13#10'("->" Button)'
     Top = 152
@@ -231,6 +231,7 @@ object Form1: TForm1
   object SaveDialog1: TSaveDialog
     DefaultExt = '.bmp'
     Filter = 'Windows Bitmap|*.bmp|All|*.*'
+    Options = [ofOverwritePrompt, ofEnableSizing, ofViewDetail]
     Left = 480
     Top = 48
   end
@@ -243,6 +244,7 @@ object Form1: TForm1
   object SaveDialog2: TSaveDialog
     DefaultExt = '.wav'
     Filter = 'Audio File|*.wav|All|*.*'
+    Options = [ofOverwritePrompt, ofEnableSizing, ofViewDetail]
     Left = 48
     Top = 284
   end

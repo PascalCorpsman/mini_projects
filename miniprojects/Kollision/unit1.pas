@@ -142,6 +142,7 @@ Begin
       , Mass
       );
   End;
+  UserBall.Free;
   UserBall := TextBall.create(fpoint(0, 0), fpoint(0, 0), ballradius, mass);
   UserBall.State := bsarmed;
 End;
@@ -171,6 +172,7 @@ Begin
       GameState := gswait;
       form2.label3.caption := inttostr(time - Starttime);
       form2.showmodal;
+      exit; // Sonst wird bei 2 gleichzeitigen Treffern 2 mal nach dem Namen gefragt
     End;
   End;
   // Ball Ball Collision
@@ -258,6 +260,7 @@ Begin
         GameState := gsingame;
         starttime := GetTickCount;
         InitBalls;
+        FormMouseMove(Sender, Shift, x, y); // Der Ball startet unter der Maus und nicht in der Ecke
         NextBalltime := Starttime + NextBallDelay;
         lft := starttime;
       End;

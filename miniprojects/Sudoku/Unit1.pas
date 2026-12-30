@@ -224,6 +224,7 @@ Type
     Function GetSudokuOptions: TSolveOptions;
     Procedure Resetopt;
     Procedure InitFieldDim(NewDim: Integer);
+    Procedure NewPuzzle(Dim: Integer);
     Procedure Readini;
     Procedure Writeini;
     Function UpdateToolButtons: Boolean; // True, wenn gelöst
@@ -298,80 +299,11 @@ End;
 // Auslesen der User.ini
 
 Procedure TForm1.Readini;
-Var
-  f: Textfile;
-  s: String;
-  x: integer;
-Begin
-  If Fileexists(IncludeTrailingPathDelimiter(extractfilepath(application.exename)) + 'user.ini') Then Begin
-    assignfile(f, IncludeTrailingPathDelimiter(extractfilepath(application.exename)) + 'user.ini');
-    reset(f);
-    Readln(f, s);
-    Bretthintergrundfarbe1 := stringtocolor(s);
-    readln(f, s);
-    Bretthintergrundfarbe2 := stringtocolor(s);
-    readln(f, s);
-    Maybeedcolor := stringtocolor(s);
-    readln(f, s);
-    MarkedColor1 := stringtocolor(s);
-    readln(f, s);
-    MarkedColor2 := stringtocolor(s);
-    readln(f, s);
-    CursorMarker := stringtocolor(s);
-    readln(f, s);
-    Fixedcolor := stringtocolor(s);
-    readln(f, s);
-    Gitterfarbe := stringtocolor(s);
-    readln(f, s);
-    FontColor := stringtocolor(s);
-    readln(f, s);
-    Pencilcolor := stringtocolor(s);
-    readln(f, s);
-    PencilcolorMarked := stringtocolor(s);
-    readln(f, s);
-    LightenColor := stringtocolor(s);
-    readln(f, s);
-    FormBackground := stringtocolor(s);
-    For x := 1 To 6 Do Begin
-      TCheckbox(Form1.findcomponent('Checkbox' + inttostr(x))).color := FormBackground;
-      If FormBackground = clblack Then
-        TCheckbox(Form1.findcomponent('Checkbox' + inttostr(x))).font.color := clwhite
-      Else
-        TCheckbox(Form1.findcomponent('Checkbox' + inttostr(x))).font.color := clblack;
-    End;
-    readln(f, s);
-    unpencilallow := odd(strtoint(s));
-    For x := 1 To 9 Do Begin
-      readln(f, s);
-      substitution[x] := s;
-    End;
-    readln(f, s);
-    byhiddensingle1.checked := odd(strtoint(s));
-    readln(f, s);
-    bynakedsingle1.checked := odd(strtoint(s));
-    readln(f, s);
-    bytryanderror1.checked := odd(strtoint(s));
-    readln(f, s);
-    bynakedsubset1.checked := odd(strtoint(s));
-    readln(f, s);
-    byhiddensubset1.checked := odd(strtoint(s));
-    readln(f, s);
-    byBlockandColumninteractions1.checked := odd(strtoint(s));
-    readln(f, s);
-    byblockandblockinteractions1.checked := odd(strtoint(s));
-    readln(f, s);
-    byXWingSwordfish1.checked := odd(strtoint(s));
-    readln(f, s);
-    byXYWing1.checked := odd(strtoint(s));
-    readln(f, s);
-    ForcingChains1.checked := odd(strtoint(s));
-    readln(f, s);
-    DefaultDruckbreite := strtoint(s);
-    readln(f, s);
-    invalidnallow := odd(strtoint(s));
-    closefile(f);
-  End
-  Else Begin
+
+  Procedure SetDefaults;
+  Var
+    x: integer;
+  Begin
     For x := 1 To 9 Do Begin // Das Gibt es nur für 3x3 Felder, also quasi OK
       substitution[x] := inttostr(x);
     End;
@@ -394,6 +326,85 @@ Begin
     invalidnallow := true;
     DefaultDruckbreite := 1;
   End;
+
+Var
+  f: Textfile;
+  s: String;
+  x: integer;
+Begin
+  SetDefaults;
+  If Fileexists(IncludeTrailingPathDelimiter(extractfilepath(application.exename)) + 'user.ini') Then Begin
+    assignfile(f, IncludeTrailingPathDelimiter(extractfilepath(application.exename)) + 'user.ini');
+    reset(f);
+    Try
+      Readln(f, s);
+      Bretthintergrundfarbe1 := stringtocolor(s);
+      readln(f, s);
+      Bretthintergrundfarbe2 := stringtocolor(s);
+      readln(f, s);
+      Maybeedcolor := stringtocolor(s);
+      readln(f, s);
+      MarkedColor1 := stringtocolor(s);
+      readln(f, s);
+      MarkedColor2 := stringtocolor(s);
+      readln(f, s);
+      CursorMarker := stringtocolor(s);
+      readln(f, s);
+      Fixedcolor := stringtocolor(s);
+      readln(f, s);
+      Gitterfarbe := stringtocolor(s);
+      readln(f, s);
+      FontColor := stringtocolor(s);
+      readln(f, s);
+      Pencilcolor := stringtocolor(s);
+      readln(f, s);
+      PencilcolorMarked := stringtocolor(s);
+      readln(f, s);
+      LightenColor := stringtocolor(s);
+      readln(f, s);
+      FormBackground := stringtocolor(s);
+      For x := 1 To 6 Do Begin
+        TCheckbox(Form1.findcomponent('Checkbox' + inttostr(x))).color := FormBackground;
+        If FormBackground = clblack Then
+          TCheckbox(Form1.findcomponent('Checkbox' + inttostr(x))).font.color := clwhite
+        Else
+          TCheckbox(Form1.findcomponent('Checkbox' + inttostr(x))).font.color := clblack;
+      End;
+      readln(f, s);
+      unpencilallow := odd(strtoint(s));
+      For x := 1 To 9 Do Begin
+        readln(f, s);
+        substitution[x] := s;
+      End;
+      readln(f, s);
+      byhiddensingle1.checked := odd(strtoint(s));
+      readln(f, s);
+      bynakedsingle1.checked := odd(strtoint(s));
+      readln(f, s);
+      bytryanderror1.checked := odd(strtoint(s));
+      readln(f, s);
+      bynakedsubset1.checked := odd(strtoint(s));
+      readln(f, s);
+      byhiddensubset1.checked := odd(strtoint(s));
+      readln(f, s);
+      byBlockandColumninteractions1.checked := odd(strtoint(s));
+      readln(f, s);
+      byblockandblockinteractions1.checked := odd(strtoint(s));
+      readln(f, s);
+      byXWingSwordfish1.checked := odd(strtoint(s));
+      readln(f, s);
+      byXYWing1.checked := odd(strtoint(s));
+      readln(f, s);
+      ForcingChains1.checked := odd(strtoint(s));
+      readln(f, s);
+      DefaultDruckbreite := strtoint(s);
+      readln(f, s);
+      invalidnallow := odd(strtoint(s));
+    Except
+      SetDefaults; // Die Datei ist unvollständig oder beschädigt
+    End;
+    closefile(f);
+  End;
 End;
 
 // Schreiben der User.ini
@@ -404,7 +415,10 @@ Var
   x: integer;
 Begin
   assignfile(f, IncludeTrailingPathDelimiter(extractfilepath(application.exename)) + 'user.ini');
+  {$I-}
   rewrite(f);
+  {$I+}
+  If IOResult <> 0 Then exit; // z.B. keine Schreibrechte im Programmverzeichnis
   writeln(f, colortostring(Bretthintergrundfarbe1));
   writeln(f, colortostring(Bretthintergrundfarbe2));
   writeln(f, colortostring(Maybeedcolor));
@@ -484,7 +498,7 @@ End;
 
 Procedure TForm1.UnPencil(x, y, value: integer);
 Begin
-  If Not unpencilallow Then exit;
+  If (Not unpencilallow) Or (value = 0) Then exit; // 0 = Leeres Feld
   ffield.Unpencil(x, y, value);
   // Unpencil für die Lines
   fLinepencil[x][Value - 1] := true;
@@ -538,6 +552,10 @@ Begin
   AktualEnteredNumber := '';
 
   If NewDim <> ffield.Dimension Then Begin
+    // Der Cursor des alten Feldes könnte außerhalb des neuen liegen
+    mx := 0;
+    my := 0;
+    lc := 0;
     // Die Mindestbreite so anpassen, dass alle Buttons gerade so sichtbar sein können
     Case NewDim Of
       2, 3: Constraints.MinWidth := 640;
@@ -774,7 +792,7 @@ Begin
         AktualEnteredNumber := AktualEnteredNumber + key;
         If (ffield.Dimension < 4) Or ((ffield.Dimension >= 4) And (length(AktualEnteredNumber) >= 2)) Then Begin
           // Falls da noch irgend ein Mist ist fliegt der mal raus
-          While Length(AktualEnteredNumber) > 2 Do Begin
+          While Length(AktualEnteredNumber) > 1 + ord(ffield.Dimension >= 4) Do Begin
             delete(AktualEnteredNumber, 1, 1);
           End;
           // Nur Übernehmen wenn die letzten beiden Eingegebenen Zahlen Sinn ergeben :)
@@ -804,6 +822,15 @@ Begin
   End;
   // Eingaben im Feld
   // Steuerung des Cursors
+  If (key In ['a', 'A', 's', 'S', 'd', 'D', 'w', 'W']) Then Begin
+    AktualEnteredNumber := '';
+    If mx = -1 Then Begin // Es ist kein Feld ausgewählt
+      mx := 0;
+      my := 0;
+      PaintBox1.Invalidate;
+      exit;
+    End;
+  End;
   If (Key = 's') Or (Key = 'S') Then
     If my < sqr(ffield.Dimension) - 1 Then inc(my);
   If (Key = 'w') Or (Key = 'W') Then
@@ -817,7 +844,7 @@ Begin
     AktualEnteredNumber := AktualEnteredNumber + key;
     If (ffield.Dimension < 4) Or ((ffield.Dimension >= 4) And (length(AktualEnteredNumber) >= 2)) Then Begin
       // Falls da noch irgend ein Mist ist fliegt der mal raus
-      While Length(AktualEnteredNumber) > 2 Do Begin
+      While Length(AktualEnteredNumber) > 1 + ord(ffield.Dimension >= 4) Do Begin
         delete(AktualEnteredNumber, 1, 1);
       End;
       // Nur Übernehmen wenn die letzten beiden Eingegebenen Zahlen Sinn ergeben :)
@@ -842,7 +869,7 @@ Begin
       If Key = ')' Then AktualEnteredNumber := AktualEnteredNumber + '9';
       If (ffield.Dimension < 4) Or ((ffield.Dimension >= 4) And (length(AktualEnteredNumber) >= 2)) Then Begin
         // Falls da noch irgend ein Mist ist fliegt der mal raus
-        While Length(AktualEnteredNumber) > 2 Do Begin
+        While Length(AktualEnteredNumber) > 1 + ord(ffield.Dimension >= 4) Do Begin
           delete(AktualEnteredNumber, 1, 1);
         End;
         // Nur Übernehmen wenn die letzten beiden Eingegebenen Zahlen Sinn ergeben :)
@@ -934,20 +961,21 @@ Begin
   Breite := min(PaintBox1.Height, PaintBox1.Width) Div (sqr(ffield.Dimension) + 2); // Eigentlich müsste da doch auch ein 10 Reichen und dann wäre es sqr(dim)+1 ?
   // die Auswahl für die Linepencil's
   If Checkbox6.checked Then Begin
-    If (X >= Breite) And (x <= Breite * (sqr(ffield.Dimension) + 1)) And (y <= breite) Then Begin
+    If (X >= Breite) And (x < Breite * (sqr(ffield.Dimension) + 1)) And (y <= breite) Then Begin
       lc := x Div Breite - 1;
     End;
-    If (X > Breite * (sqr(ffield.Dimension) + 1)) And (x <= Breite * (sqr(ffield.Dimension) + 2)) And (y >= Breite) And (y <= Breite * (sqr(ffield.Dimension) + 1)) Then Begin
+    If (X > Breite * (sqr(ffield.Dimension) + 1)) And (x <= Breite * (sqr(ffield.Dimension) + 2)) And (y >= Breite) And (y < Breite * (sqr(ffield.Dimension) + 1)) Then Begin
       lc := y Div Breite + (sqr(ffield.Dimension) - 1);
     End;
   End
   Else Begin
     // Löschen aller Markierungen
+    AktualEnteredNumber := '';
     mx := -1;
     my := -1;
     ffield.ResetAllMarker;
-    If (X >= Breite) And (x <= Breite * (sqr(ffield.Dimension) + 1)) And
-      (y >= Breite) And (y <= Breite * (sqr(ffield.Dimension) + 1)) Then Begin
+    If (X >= Breite) And (x < Breite * (sqr(ffield.Dimension) + 1)) And
+      (y >= Breite) And (y < Breite * (sqr(ffield.Dimension) + 1)) Then Begin
       // Ausrechnen der Koordinaten des neu Markierten Feldes
       x1 := x Div Breite - 1;
       y1 := y Div Breite - 1;
@@ -1009,13 +1037,22 @@ End;
 Procedure TForm1.Save1Click(Sender: TObject);
 Var
   F: TFilestream;
+  i: Integer;
 Begin
   If Savedialog1.execute Then Begin
     SaveDialog1.initialdir := ExtractFilePath(Savedialog1.Filename);
     openDialog1.initialdir := ExtractFilePath(Savedialog1.Filename);
-    f := Tfilestream.create(Savedialog1.Filename, fmCreate Or fmOpenWrite);
-    ffield.SaveToStream(f);
-    f.write(flinepencil, sizeof(flinepencil));
+    f := Nil;
+    Try
+      f := Tfilestream.create(Savedialog1.Filename, fmCreate Or fmOpenWrite);
+      ffield.SaveToStream(f);
+      // flinepencil ist ein Array of Array, es müssen die Inhalte geschrieben werden, nicht der Zeiger
+      For i := 0 To high(fLinepencil) Do
+        f.WriteBuffer(fLinepencil[i][0], length(fLinepencil[i]));
+    Except
+      On E: Exception Do
+        showmessage('Could not save the file: ' + e.Message);
+    End;
     f.Free;
   End;
 End;
@@ -1023,16 +1060,35 @@ End;
 Procedure TForm1.Load1Click(Sender: TObject);
 Var
   F: TFilestream;
+  tmp: TSudoku;
+  i: Integer;
 Begin
   If opendialog1.execute Then Begin
     SaveDialog1.initialdir := ExtractFilePath(opendialog1.Filename);
     openDialog1.initialdir := ExtractFilePath(opendialog1.Filename);
-    // Zurücksetzen der Graphischen Hilfsmittel
-    ResetOpt;
-    f := Tfilestream.create(opendialog1.Filename, fmOpenRead);
-    ffield.LoadFromStream(f);
-    f.Read(flinepencil, sizeof(flinepencil));
+    f := Nil;
+    tmp := Nil;
+    Try
+      f := Tfilestream.create(opendialog1.Filename, fmOpenRead Or fmShareDenyWrite);
+      // Erst nach dem vollständigen Laden wird das aktuelle Feld ersetzt
+      tmp := TSudoku.Create(TSudoku.DimensionOfStream(f));
+      tmp.LoadFromStream(f);
+      InitFieldDim(tmp.Dimension);
+      // Zurücksetzen der Graphischen Hilfsmittel
+      ResetOpt;
+      ffield.CloneFieldFrom(tmp);
+      // Dateien der Version 1 enthalten keine Linepencils
+      If f.Size - f.Position >= length(fLinepencil) * sqr(ffield.Dimension) Then Begin
+        For i := 0 To high(fLinepencil) Do
+          f.ReadBuffer(fLinepencil[i][0], length(fLinepencil[i]));
+      End;
+    Except
+      On E: Exception Do
+        showmessage('Could not load the file: ' + e.Message);
+    End;
+    tmp.Free;
     f.Free;
+    UpdateToolButtons();
     ffield.ResetAllMarker;
     mx := 0;
     my := 0;
@@ -1323,27 +1379,32 @@ Begin
   Form5.showmodal;
 End;
 
+Procedure TForm1.NewPuzzle(Dim: Integer);
+Var
+  tmp: TSudoku;
+Begin
+  tmp := TSudoku.Create(Dim);
+  Form7.init(tmp, GetSudokuOptions());
+  tmp.free;
+  If Form7.showmodal <> mrOK Then exit; // Bei Abbruch bleibt das aktuelle Feld erhalten
+  InitFieldDim(Dim);
+  ffield.CloneFieldFrom(form7.Sudoku);
+  Button2Click(Nil); // Erst mal alle Pencils löschen
+  UpdateToolButtons();
+  PaintBox1.Invalidate;
+End;
+
 Procedure TForm1.Puzzle1Click(Sender: TObject);
 Begin
   // New Puzzle 3x3
-  InitFieldDim(3);
-  Form7.init(ffield, GetSudokuOptions());
-  Form7.showmodal;
-  ffield.CloneFieldFrom(form7.Sudoku);
-  Button2Click(Nil); // Erst mal alle Pencils löschen
-  PaintBox1.Invalidate;
+  NewPuzzle(3);
 End;
 
 Procedure TForm1.N2x21Click(Sender: TObject);
 Begin
   // New Puzzle 2x2
   // Ab hier das "Neue", wenn es denn mal tut
-  InitFieldDim(2);
-  Form7.init(ffield, GetSudokuOptions());
-  Form7.showmodal;
-  ffield.CloneFieldFrom(form7.Sudoku);
-  Button2Click(Nil); // Erst mal alle Pencils löschen
-  PaintBox1.Invalidate;
+  NewPuzzle(2);
 End;
 
 Procedure TForm1.N4x41Click(Sender: TObject);
@@ -1357,12 +1418,7 @@ Begin
       'Normal time for creating a Sudoko with this size 10 - 20 sek.');
   End;
   // Ab hier das "Neue", wenn es denn mal tut
-  InitFieldDim(4);
-  Form7.init(ffield, GetSudokuOptions());
-  Form7.showmodal;
-  ffield.CloneFieldFrom(form7.Sudoku);
-  Button2Click(Nil); // Erst mal alle Pencils löschen
-  PaintBox1.Invalidate;
+  NewPuzzle(4);
 End;
 
 Procedure TForm1.N5x51Click(Sender: TObject);
@@ -1376,20 +1432,15 @@ Begin
       'Normal time for creating a Sudoko with this size 30 - 90 sek.');
   End;
   // Ab hier das "Neue", wenn es denn mal tut
-  InitFieldDim(5);
-  Form7.init(ffield, GetSudokuOptions());
-  Form7.showmodal;
-  ffield.CloneFieldFrom(form7.Sudoku);
-  Button2Click(Nil); // Erst mal alle Pencils löschen
-  PaintBox1.Invalidate;
+  NewPuzzle(5);
 End;
 
 Procedure TForm1.Maybenumbersgoodnumbers1Click(Sender: TObject);
 Var
   x, y: Integer;
 Begin
-  For x := 0 To ffield.Dimension - 1 Do
-    For y := 0 To ffield.Dimension - 1 Do
+  For x := 0 To sqr(ffield.Dimension) - 1 Do
+    For y := 0 To sqr(ffield.Dimension) - 1 Do
       ffield.SetMaybeed(x, y, false);
   PaintBox1.Invalidate;
 End;
@@ -1398,8 +1449,8 @@ Procedure TForm1.MaybanumberclearField1Click(Sender: TObject);
 Var
   x, y: Integer;
 Begin
-  For x := 0 To ffield.Dimension - 1 Do
-    For y := 0 To ffield.Dimension - 1 Do
+  For x := 0 To sqr(ffield.Dimension) - 1 Do
+    For y := 0 To sqr(ffield.Dimension) - 1 Do
       If fField.GetMaybeed(x, y) Then Begin
         ffield.SetMaybeed(x, y, false);
         UnPencil(x, y, fField.value[x, y]);
@@ -1425,10 +1476,10 @@ Var
   x, y, z: integer;
 Begin
   z := 0;
-  For x := 0 To ffield.Dimension - 1 Do
-    For y := 0 To ffield.Dimension - 1 Do
+  For x := 0 To sqr(ffield.Dimension) - 1 Do
+    For y := 0 To sqr(ffield.Dimension) - 1 Do
       If fField.value[x, y] <> 0 Then inc(z);
-  Showmessage('This Sudoku needs ' + inttostr(ffield.Dimension * ffield.Dimension) + ' numbers to be complete.' + LineEnding + LineEnding +
+  Showmessage('This Sudoku needs ' + inttostr(sqr(sqr(ffield.Dimension))) + ' numbers to be complete.' + LineEnding + LineEnding +
     'At the moment there were ' + inttostr(z) + ' numbers inserted.');
 End;
 

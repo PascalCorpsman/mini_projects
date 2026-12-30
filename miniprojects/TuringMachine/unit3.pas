@@ -371,6 +371,17 @@ Begin
       nodes[high(nodes)].Name := nstate;
     End;
   End;
+  // Löschen der Kanten, deren Regel es nicht mehr gibt
+  For j := 0 To High(nodes) Do Begin
+    k := 0;
+    For l := 0 To high(nodes[j].Edges) Do Begin
+      If nodes[j].Edges[l].used Then Begin
+        nodes[j].Edges[k] := nodes[j].Edges[l];
+        inc(k);
+      End;
+    End;
+    setlength(nodes[j].Edges, k);
+  End;
   // Löschen von unbenutzten Einträgen
   i := high(Nodes);
   While i >= 0 Do Begin

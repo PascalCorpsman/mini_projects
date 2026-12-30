@@ -77,6 +77,7 @@ Type
     { private declarations }
     Procedure BlockLCL;
     Procedure UnBlockLCL;
+    Function GetThreadCount: integer;
   public
     { public declarations }
 
@@ -188,7 +189,7 @@ Begin
   Else Begin
     result := true;
     If value Mod 2 = 0 Then Begin
-      result := false;
+      result := value = 2;
       exit;
     End;
     i := 3;
@@ -404,6 +405,7 @@ End;
 
 Procedure TForm1.BlockLCL;
 Begin
+  Edit1.Enabled := false; // Wird am Ende noch für die Ausgabe gebraucht
   Button1.Enabled := false;
   Button4.Enabled := false;
   Button5.Enabled := false;
@@ -412,10 +414,18 @@ End;
 
 Procedure TForm1.UnBlockLCL;
 Begin
+  Edit1.Enabled := true;
   Button1.Enabled := true;
   Button4.Enabled := true;
   Button5.Enabled := true;
   Button6.Enabled := true;
+End;
+
+Function TForm1.GetThreadCount: integer;
+Begin
+  result := StrToIntDef(edit1.text, 1);
+  If result < 1 Then result := 1;
+  edit1.text := inttostr(result);
 End;
 
 Procedure TForm1.PlottInfo(Title: String; thds, Time, Value: integer);
@@ -432,15 +442,12 @@ Begin
   // Unsave
   BlockLCL();
   PrimeCount := 0;
-  i := strtoint(edit1.text);
-  If i < 1 Then Begin
-    i := 1;
-  End;
+  i := GetThreadCount;
   For k := 0 To i - 1 Do Begin
     While (cnt >= 100) Do Begin
       sleep(1);
     End;
-    Unsafe := TPrimeRaceCondition.create(round((UpperNumerBorder * (k)) / i), round((UpperNumerBorder * (k + 1)) / i));
+    Unsafe := TPrimeRaceCondition.create(round((UpperNumerBorder * (k)) / i) + 1, round((UpperNumerBorder * (k + 1)) / i));
   End;
 End;
 
@@ -451,16 +458,13 @@ Begin
   // Save Critical
   BlockLCL();
   PrimeCount := 0;
-  i := strtoint(edit1.text);
-  If i < 1 Then Begin
-    i := 1;
-  End;
+  i := GetThreadCount;
   For k := 0 To i - 1 Do Begin
     While (cnt >= 100) Do Begin
       //showmessage('asd');
       sleep(1);
     End;
-    PrimeCritical := TPrimeCritical.create(round((UpperNumerBorder * (k)) / i), round((UpperNumerBorder * (k + 1)) / i));
+    PrimeCritical := TPrimeCritical.create(round((UpperNumerBorder * (k)) / i) + 1, round((UpperNumerBorder * (k + 1)) / i));
   End;
 End;
 
@@ -471,12 +475,9 @@ Begin
   // Save Synchronized
   BlockLCL;
   PrimeCount := 0;
-  i := strtoint(edit1.text);
-  If i < 1 Then Begin
-    i := 1;
-  End;
+  i := GetThreadCount;
   For k := 0 To i - 1 Do Begin
-    PrimeSynchronized := TPrimeSynchronized.create(round((UpperNumerBorder * (k)) / i), round((UpperNumerBorder * (k + 1)) / i));
+    PrimeSynchronized := TPrimeSynchronized.create(round((UpperNumerBorder * (k)) / i) + 1, round((UpperNumerBorder * (k + 1)) / i));
   End;
 End;
 
@@ -487,12 +488,9 @@ Begin
   // Save Queued
   BlockLCL;
   PrimeCount := 0;
-  i := strtoint(edit1.text);
-  If i < 1 Then Begin
-    i := 1;
-  End;
+  i := GetThreadCount;
   For k := 0 To i - 1 Do Begin
-    PrimeQueued := TPrimeQueued.create(round((UpperNumerBorder * (k)) / i), round((UpperNumerBorder * (k + 1)) / i));
+    PrimeQueued := TPrimeQueued.create(round((UpperNumerBorder * (k)) / i) + 1, round((UpperNumerBorder * (k + 1)) / i));
   End;
 End;
 

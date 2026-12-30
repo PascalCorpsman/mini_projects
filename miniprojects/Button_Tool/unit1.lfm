@@ -37,10 +37,10 @@ object Form1: TForm1
       OnClick = Button1Click
     end
     object Button11: TButton
-      Left = 446
+      Left = 442
       Height = 25
       Top = 7
-      Width = 145
+      Width = 158
       Caption = 'load underlay texture'
       TabOrder = 1
       OnClick = Button11Click

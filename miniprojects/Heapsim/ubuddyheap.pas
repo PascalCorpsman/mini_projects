@@ -101,7 +101,6 @@ End;
 
 Procedure TBuddyHeap.ReCreate;
 Begin
-  Inherited ReCreate;
   (*
    * Je Größer fBlockSize desto weniger Knoten im Binärbaum, aber bei
    * Allokieren von besonders Kleinen Blöcken auch um so mehr Verschnitt
@@ -136,6 +135,7 @@ Begin
   FInternaStructurSize := (24 * Length(FData)) Div fBlockSize - 12;
   FInternaStructurSize := CeilP2(FInternaStructurSize);// Das kommt ja auch noch, dass wir nur Blockweise Allokieren dürfen => Erhöhen auf Speicherverbrauch 12.5 % (Bei Blockgröße 256)
   Getmem(FInternaStructurSize); // Das hier wird Allokiert und "Weggeschmissen", da die Interne Struktur so viel Speicher benötigen würde.
+  Inherited ReCreate; // Erst hier, sonst wird die Interne Struktur in der Statistik mit gezählt
 End;
 
 (*

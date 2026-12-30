@@ -29,8 +29,11 @@ Type
     through the testing environment
   }
   TFPCHeap = Class(TBaseHeap)
+  private
+    fSize: integer; // Der FPC Heap hat keine feste Größe, das ist die Bezugsgröße für die Statistik
   protected
     Function AllocatedByteCount(P: Pointer): integer; override;
+    Function GetHeapSize(): integer; override;
   public
     Procedure ReCreate(); override;
     Constructor Create(Size: uint32); override;
@@ -48,6 +51,11 @@ Begin
   Result := system.MemSize(p);
 End;
 
+Function TFPCHeap.GetHeapSize: integer;
+Begin
+  Result := fSize;
+End;
+
 Procedure TFPCHeap.ReCreate;
 Begin
   Inherited ReCreate;
@@ -55,6 +63,7 @@ End;
 
 Constructor TFPCHeap.Create(Size: uint32);
 Begin
+  fSize := size;
   size := 1;
   Inherited Create(size);
 End;
@@ -67,8 +76,9 @@ End;
 
 Function TFPCHeap.FreeMem(P: Pointer): ptruint;
 Begin
-  Result := Inherited FreeMem(P);
-  result := system.Freemem(p);
+  Inherited FreeMem(P);
+  system.Freemem(p); // Gibt die Größe des Blocks zurück und keinen Fehlercode
+  result := 0;
 End;
 
 End.
