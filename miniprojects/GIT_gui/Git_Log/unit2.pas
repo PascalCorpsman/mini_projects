@@ -124,7 +124,7 @@ Begin
   End;
   res.free;
   If (Label1.caption = 'Branch') And CheckBox3.Checked Then Begin // Bei Erfolg wechseln wir gleich in den neuen Branch
-    res := RunCommand(ProjectRoot, 'git', ['checkout', edit1.text]);
+    res := RunCommand(ProjectRoot, 'git', ['checkout', edit1.text, '--']);
     showmessage(res.text);
     res.free;
   End;

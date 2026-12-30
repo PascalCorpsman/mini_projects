@@ -598,14 +598,14 @@ Begin
     If hash = '0000000000000000000000000000000000000000' Then Begin
       If (StringGrid2.Cells[2, li] <> TextModified) And (StringGrid2.Cells[2, li] <> TextDeleted) Then Begin
         res := TStringList.Create;
-        OpenDocument(IncludeTrailingPathDelimiter(ProjectRoot) + GetNewFileName(StringGrid2.Cells[0, li]));
+        OpenDocument(IncludeTrailingPathDelimiter(ProjectRoot) + GetNewFileName(StringGrid2.Cells[0, li], StringGrid2.Cells[2, li]));
       End
       Else Begin
-        res := RunCommand(ProjectRoot, 'git', ['difftool', '--no-prompt', 'HEAD', '--', StringGrid2.Cells[0, li]]);
+        res := RunCommand(ProjectRoot, 'git', ['--literal-pathspecs', 'difftool', '--no-prompt', 'HEAD', '--', StringGrid2.Cells[0, li]]);
       End;
     End
     Else Begin
-      res := RunCommand(ProjectRoot, 'git', ['difftool', '-y', hash, '--', GetOldFileName(StringGrid2.Cells[0, li]), GetNewFileName(StringGrid2.Cells[0, li])]);
+      res := RunCommand(ProjectRoot, 'git', ['--literal-pathspecs', 'difftool', '-y', hash, '--', GetOldFileName(StringGrid2.Cells[0, li], StringGrid2.Cells[2, li]), GetNewFileName(StringGrid2.Cells[0, li], StringGrid2.Cells[2, li])]);
     End;
     res.free;
   End

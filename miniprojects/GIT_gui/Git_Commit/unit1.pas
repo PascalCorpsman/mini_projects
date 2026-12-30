@@ -369,7 +369,7 @@ Begin
   For j := 0 To high(BufferList) Do Begin
     li := GetIndexOfBufferItem(BufferList[j]);
     If li = -1 Then Continue;
-    res := RunCommand(ProjectRoot, 'git', ['rm', '--cached', '--', GetNewFileName(StringGrid1.Cells[IndexPath, li])], ExitCode);
+    res := RunCommand(ProjectRoot, 'git', ['--literal-pathspecs', 'rm', '--cached', '--', GetNewFileName(StringGrid1.Cells[IndexPath, li], StringGrid1.Cells[IndexStatus, li])], ExitCode);
     If ExitCode <> 0 Then ShowMessage(res.Text);
     NeedReload := true;
     res.free;
@@ -393,11 +393,11 @@ Begin
   For j := 0 To high(BufferList) Do Begin
     li := GetIndexOfBufferItem(BufferList[j]);
     If li = -1 Then Continue;
-    res := RunCommand(ProjectRoot, 'git', ['rm', '--cached', '--', GetNewFileName(StringGrid1.Cells[IndexPath, li])], ExitCode);
+    res := RunCommand(ProjectRoot, 'git', ['--literal-pathspecs', 'rm', '--cached', '--', GetNewFileName(StringGrid1.Cells[IndexPath, li], StringGrid1.Cells[IndexStatus, li])], ExitCode);
     If ExitCode <> 0 Then ShowMessage(res.Text);
     NeedReload := true;
     res.free;
-    Added := AddFileToGitIgnore(GetNewFileName(StringGrid1.Cells[IndexPath, li])) Or added;
+    Added := AddFileToGitIgnore(GetNewFileName(StringGrid1.Cells[IndexPath, li], StringGrid1.Cells[IndexStatus, li])) Or added;
   End;
   If NeedReload Then Begin
     ReloadStringgridContent();
@@ -431,7 +431,7 @@ Begin
   BufferList := GetSelection();
   For j := 0 To high(BufferList) Do Begin
     If BufferList[j].IndexStatus = TextNotVersioned Then Begin
-      res := RunCommand(ProjectRoot, 'git', ['add', '--', BufferList[j].IndexPath], ExitCode);
+      res := RunCommand(ProjectRoot, 'git', ['--literal-pathspecs', 'add', '--', BufferList[j].IndexPath], ExitCode);
       If ExitCode <> 0 Then ShowMessage(res.Text);
       res.free;
       NeedReload := true;
@@ -477,8 +477,17 @@ Begin
     If li = -1 Then Continue;
     Case StringGrid1.Cells[IndexStatus, li] Of
       TextDeleted: Begin // Revert Deleted -> wieder her stellen
+          s := ProjectRoot + StringGrid1.Cells[IndexPath, li];
+          If FileExistsUTF8(s) Or DirectoryExistsUTF8(s) Then Begin
+            // "Unversion file", was auf der Platte liegt darf nicht überschrieben werden -> nur wieder versionieren
+            res := RunCommand(ProjectRoot, 'git', ['--literal-pathspecs', 'reset', '-q', '--', StringGrid1.Cells[IndexPath, li]], ExitCode);
+            If ExitCode <> 0 Then ShowMessage(res.Text);
+            res.free;
+            ReloadStringgridContent;
+            Continue;
+          End;
           // HEAD, damit auch bereits gestagte Änderungen zurückgenommen werden
-          res := RunCommand(ProjectRoot, 'git', ['checkout', 'HEAD', '--', StringGrid1.Cells[IndexPath, li]], ExitCode);
+          res := RunCommand(ProjectRoot, 'git', ['--literal-pathspecs', 'checkout', 'HEAD', '--', StringGrid1.Cells[IndexPath, li]], ExitCode);
           If ExitCode = 0 Then Begin
             StringGrid1.DeleteColRow(false, li);
             UpdateInfo();
@@ -489,7 +498,7 @@ Begin
           res.free;
         End;
       TextModified: Begin // Revert local Changes
-          res := RunCommand(ProjectRoot, 'git', ['checkout', 'HEAD', '--', StringGrid1.Cells[IndexPath, li]], ExitCode);
+          res := RunCommand(ProjectRoot, 'git', ['--literal-pathspecs', 'checkout', 'HEAD', '--', StringGrid1.Cells[IndexPath, li]], ExitCode);
           If ExitCode <> 0 Then ShowMessage(res.Text);
           res.free;
           ReloadStringgridContent;
@@ -497,7 +506,7 @@ Begin
         End;
       TextAdded: Begin // Revert Add -> nicht mehr versionieren
           pathbakup := StringGrid1.Cells[IndexPath, li];
-          res := RunCommand(ProjectRoot, 'git', ['reset', '-q', '--', StringGrid1.Cells[IndexPath, li]]);
+          res := RunCommand(ProjectRoot, 'git', ['--literal-pathspecs', 'reset', '-q', '--', StringGrid1.Cells[IndexPath, li]]);
           res.free;
           ReloadStringgridContent;
           // Da wir die Datei ja explizit nicht geadded haben wollten tragen wir nun den "Hacken" weg, der duch das ReloadStringgridContent "erhalten" wurde..
@@ -569,14 +578,14 @@ Begin
   needUpdate := false;
   s := '';
   For j := 0 To high(BufferList) Do Begin
-    If GetIndexOfBufferItem(BufferList[j]) <> -1 Then s := s + LineEnding + GetNewFileName(BufferList[j].IndexPath);
+    If GetIndexOfBufferItem(BufferList[j]) <> -1 Then s := s + LineEnding + GetNewFileName(BufferList[j].IndexPath, BufferList[j].IndexStatus);
   End;
   If (s = '') Or (MessageDlg('Delete the following files from disk:' + LineEnding + s, mtConfirmation, [mbYes, mbNo], 0) <> mrYes) Then exit;
   For j := 0 To high(BufferList) Do Begin
     li := GetIndexOfBufferItem(BufferList[j]);
     If li = -1 Then Continue;
-    fn := IncludeTrailingPathDelimiter(ProjectRoot) + GetNewFileName(StringGrid1.Cells[IndexPath, li]);
-    If FileExistsUTF8(fn) Then Begin
+    fn := IncludeTrailingPathDelimiter(ProjectRoot) + GetNewFileName(StringGrid1.Cells[IndexPath, li], StringGrid1.Cells[IndexStatus, li]);
+    If FileExistsUTF8(fn) Or FileIsSymlink(fn) Then Begin // Bei einem Link nur diesen löschen, nicht den Inhalt des Ziels
       If DeleteFileUTF8(fn) Then Begin
         needUpdate := true;
       End
@@ -610,7 +619,7 @@ Begin
   For j := 0 To high(BufferList) Do Begin
     li := GetIndexOfBufferItem(BufferList[j]);
     If li = -1 Then Continue;
-    fn := IncludeTrailingPathDelimiter(ProjectRoot) + GetNewFileName(StringGrid1.Cells[IndexPath, li]);
+    fn := IncludeTrailingPathDelimiter(ProjectRoot) + GetNewFileName(StringGrid1.Cells[IndexPath, li], StringGrid1.Cells[IndexStatus, li]);
     fo := ExtractFileDir(fn);
     OpenDocument(fo);
   End;
@@ -670,6 +679,7 @@ Begin
   MenuItem1.Visible := false; // ADD
   MenuItem2.Visible := false; // Revert
   MenuItem15.Visible := false; // Unversion file
+  MenuItem16.Visible := false; // Unversion and ignore file
   MenuItem6.Visible := false; // Add to Git Ignore
   If li > 0 Then Begin
     If StringGrid1.Selection.Top = StringGrid1.Selection.Bottom Then Begin
@@ -693,6 +703,7 @@ Begin
     End;
     If (StringGrid1.Cells[IndexStatus, li] <> TextNotVersioned) And
       (StringGrid1.Cells[IndexStatus, li] <> TextConflicted) Then MenuItem15.Visible := true;
+    MenuItem16.Visible := MenuItem15.Visible;
   End
   Else Begin
     // TODO: Verhindern dass das Popup kommt ?
@@ -734,7 +745,7 @@ Begin
   Case StringGrid1.Cells[IndexStatus, li] Of
     TextModified: Begin
         If GetEffectiveRepoSettings(ProjectRoot).DiffTool <> '' Then Begin
-          res := RunCommand(ProjectRoot, 'git', ['difftool', '--no-prompt', 'HEAD', '--', StringGrid1.Cells[IndexPath, li]]);
+          res := RunCommand(ProjectRoot, 'git', ['--literal-pathspecs', 'difftool', '--no-prompt', 'HEAD', '--', StringGrid1.Cells[IndexPath, li]]);
           res.free;
         End
         Else Begin
@@ -752,7 +763,7 @@ Begin
         // TODO: Theoretisch sollte man das TMP-File nachdem OpenDocument fertig ist auch wieder löschen ...
       End
   Else Begin
-      OpenDocument(IncludeTrailingPathDelimiter(ProjectRoot) + GetNewFileName(StringGrid1.Cells[IndexPath, li]));
+      OpenDocument(IncludeTrailingPathDelimiter(ProjectRoot) + GetNewFileName(StringGrid1.Cells[IndexPath, li], StringGrid1.Cells[IndexStatus, li]));
     End;
   End;
 End;
@@ -875,6 +886,7 @@ Var
   bakup: Array Of Record
     Checked: String;
     Path: String;
+    NotVersioned: Boolean;
   End;
   s, selection: String;
 Begin
@@ -892,13 +904,16 @@ Begin
   For i := 0 To high(bakup) Do Begin
     bakup[i].Checked := StringGrid1.Cells[IndexChecked, i + 1];
     bakup[i].Path := StringGrid1.Cells[IndexPath, i + 1];
+    bakup[i].NotVersioned := StringGrid1.Cells[IndexStatus, i + 1] = TextNotVersioned;
   End;
   // Neu Laden
   LoadCommitInformations;
   // Wieder Herstellen von "allem" was geht
   For i := 1 To StringGrid1.RowCount - 1 Do Begin
     For j := 0 To high(bakup) Do Begin
-      If bakup[j].Path = StringGrid1.Cells[IndexPath, i] Then Begin
+      // Nach "Unversion file" gibt es die Datei 2 mal (Deleted und Unknown), angehakt bleiben darf nur die 1.
+      If (bakup[j].Path = StringGrid1.Cells[IndexPath, i]) And
+        (bakup[j].NotVersioned = (StringGrid1.Cells[IndexStatus, i] = TextNotVersioned)) Then Begin
         StringGrid1.Cells[IndexChecked, i] := bakup[j].Checked;
         break;
       End;
@@ -932,6 +947,7 @@ Var
   i: Integer;
 Begin
   If CheckBox4.Checked Then Begin
+    BeforeAmentTextBakup := Memo1.Text; // Auch das Checked := false unten stellt den Text wieder her
     // Das Ammend, geht nur, wenn keine Modifizierten / Geaddedet, Gelöschten .. Dateien da sind
     allowed := true;
     For i := 1 To StringGrid1.RowCount - 1 Do Begin
@@ -947,7 +963,6 @@ Begin
       ShowMessage('Amend the last commit message is only allowed if there is nothing staged.');
       exit;
     End;
-    BeforeAmentTextBakup := Memo1.Text;
     MenuItem4Click(Nil); // Laden des letzten Log textes
     // TODO: Theoretisch müsste der komplette letzte Commit in das Stringgrid geladen werden, aber wie ?
     //       \-> So ist das Ammend nur zum ändern der Texte geeignet...
@@ -1039,8 +1054,8 @@ End;
 Procedure TForm1.Commit;
 Var
   cnt, i, ExitCode: integer;
-  sl, res: TStringList;
-  fn, fnPaths, aPath, Conflicts, Errors, Paths: String;
+  sl, res, Staged: TStringList;
+  fn, fnPaths, aPath, Conflicts, Unversioned, Errors, Paths: String;
   Partial, CommitOK: Boolean;
   Params: Array Of String;
 
@@ -1056,24 +1071,38 @@ Begin
   cnt := 0;
   Partial := false;
   Conflicts := '';
+  Unversioned := '';
+  Staged := GetStagedFiles(ProjectRoot);
   For i := 1 To StringGrid1.RowCount - 1 Do Begin
+    aPath := StringGrid1.Cells[IndexPath, i];
     If StringGrid1.Cells[IndexChecked, i] = '1' Then Begin
       inc(cnt);
       If StringGrid1.Cells[IndexStatus, i] = TextConflicted Then Begin
-        Conflicts := Conflicts + LineEnding + StringGrid1.Cells[IndexPath, i];
+        Conflicts := Conflicts + LineEnding + aPath;
+      End;
+      If (StringGrid1.Cells[IndexStatus, i] = TextDeleted) And FileExistsUTF8(ProjectRoot + aPath) Then Begin
+        Unversioned := Unversioned + LineEnding + aPath;
       End;
     End
     Else Begin
       // Git würde alles einchecken was im Stage liegt, auch wenn es hier abgewählt wurde
-      If StringGrid1.Cells[IndexStatus, i] <> TextNotVersioned Then Partial := true;
+      If (StringGrid1.Cells[IndexStatus, i] <> TextNotVersioned) And
+        ((Staged.IndexOf(GetNewFileName(aPath, StringGrid1.Cells[IndexStatus, i])) <> -1) Or (Staged.IndexOf(GetOldFileName(aPath, StringGrid1.Cells[IndexStatus, i])) <> -1)) Then Partial := true;
     End;
   End;
+  Staged.free;
   If (cnt = 0) And (Not CheckBox4.Checked) Then Begin // Beim Amend lassen wir es zu, dass nichts geändert wird ..
     showmessage('Error, nothing selected.');
     exit;
   End;
   If (Conflicts <> '') And (MessageDlg('The following files had a merge conflict:' + LineEnding + Conflicts + LineEnding + LineEnding +
     'Are all conflicts resolved ?', mtConfirmation, [mbYes, mbNo], 0) <> mrYes) Then Begin
+    exit;
+  End;
+  If Partial And (Unversioned <> '') Then Begin
+    // Bei "--only" nimmt Git den Stand von der Platte, die Datei würde also versioniert bleiben
+    showmessage('Error, the following files are unversioned but still exist on disk:' + LineEnding + Unversioned + LineEnding + LineEnding +
+      'They can only be committed together with everything that is staged, please check the other staged files too.');
     exit;
   End;
   // Ist das ein Commit und Gleizeitig neuer Branch ?
@@ -1114,9 +1143,9 @@ Begin
         If StringGrid1.Cells[IndexStatus, i] = TextDeleted Then Paths := Paths + aPath + #0;
       End
       Else Begin
-        res := RunCommand(ProjectRoot, 'git', ['--literal-pathspecs', 'add', '--', GetNewFileName(aPath)], ExitCode);
-        Paths := Paths + GetNewFileName(aPath) + #0;
-        If StringGrid1.Cells[IndexStatus, i] = TextRenamed Then Paths := Paths + GetOldFileName(aPath) + #0;
+        res := RunCommand(ProjectRoot, 'git', ['--literal-pathspecs', 'add', '--', GetNewFileName(aPath, StringGrid1.Cells[IndexStatus, i])], ExitCode);
+        Paths := Paths + GetNewFileName(aPath, StringGrid1.Cells[IndexStatus, i]) + #0;
+        If StringGrid1.Cells[IndexStatus, i] = TextRenamed Then Paths := Paths + GetOldFileName(aPath, StringGrid1.Cells[IndexStatus, i]) + #0;
       End;
       If ExitCode <> 0 Then Errors := Errors + res.Text;
       res.free;
@@ -1140,14 +1169,13 @@ Begin
   AddParam('commit');
   If CheckBox4.Checked Then AddParam('--amend');
   AddParam('--file=' + fn);
+  If Partial Then AddParam('--only'); // Nur die ausgewählten Dateien, der Rest bleibt so im Stage wie er ist
   If Partial And (Paths <> '') Then Begin
-    // Nur die ausgewählten Dateien, der Rest bleibt so im Stage wie er ist
     fnPaths := fn + '.paths';
     With TFileStream.Create(fnPaths, fmCreate) Do Begin
       Write(Paths[1], length(Paths));
       free;
     End;
-    AddParam('--only');
     AddParam('--pathspec-from-file=' + fnPaths);
     AddParam('--pathspec-file-nul');
   End;
@@ -1204,7 +1232,7 @@ Var
   b: Boolean;
 Begin
   b := true;
-  If StringGrid1.RowCount = 1 Then b := false;
+  If (StringGrid1.RowCount = 1) And (Not CheckBox4.Checked) Then b := false; // Beim Amend darf nur der Text geändert werden
   If trim(memo1.Text) = '' Then b := false;
   button1.enabled := b;
 

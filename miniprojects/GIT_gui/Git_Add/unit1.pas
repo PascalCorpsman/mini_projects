@@ -96,15 +96,16 @@ Begin
     If trim(sl[i]) = '' Then sl.Delete(i);
   End;
   a := Nil;
-  setlength(a, sl.Count + 4);
-  a[0] := 'add';
-  a[1] := '-v';
-  a[2] := '-f';
-  a[3] := '--';
+  setlength(a, sl.Count + 5);
+  a[0] := '--literal-pathspecs'; // Sonst wird bei "a[1].txt" auch "a1.txt" hinzugefügt
+  a[1] := 'add';
+  a[2] := '-v';
+  a[3] := '-f';
+  a[4] := '--';
   s := '';
   For i := 0 To sl.Count - 1 Do Begin
     // Git wird im ProjectRoot gestartet, relative Angaben beziehen sich aber auf das Arbeitsverzeichnis
-    a[i + 4] := ExpandFileNameUTF8(sl[i]);
+    a[i + 5] := ExpandFileNameUTF8(sl[i]);
     s := s + ' "' + sl[i] + '"';
   End;
   GitProgress.Memo1.Lines.Add('git add -v -f -- ' + trim(s));

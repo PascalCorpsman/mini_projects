@@ -147,8 +147,13 @@ Function StatusToString(Const Value: TCommitStatus): String;
 (*
  * Bei umbenannten Dateien steht in FileName "alt -> neu", hier kommt immer der aktuelle Name raus
  *)
-Function GetNewFileName(Const aFileName: String): String;
-Function GetOldFileName(Const aFileName: String): String;
+Function GetNewFileName(Const aFileName, aStatus: String): String;
+Function GetOldFileName(Const aFileName, aStatus: String): String;
+
+(*
+ * Alle Dateien die im Stage liegen, bei umbenannten der alte und der neue Name
+ *)
+Function GetStagedFiles(Const aDir: String): TStringList;
 
 (*
  * Führt direkt einen Befehl in Workdiraus
@@ -232,7 +237,15 @@ Begin
     p.Options := [poUsePipes, poStderrToOutPut, poNoConsole];
     p.Executable := Command;
     For i := 0 To high(Params) Do Begin
-      p.Parameters.Add(Params[i]);
+      s := Params[i];
+{$IFDEF Windows}
+      // Parameter mit Anführungszeichen reicht TProcess unverändert durch, z.B. bei Tag Texten oder dem sshCommand
+      If pos('"', s) <> 0 Then Begin
+        s := StringReplace(s, '\"', '\\"', [rfReplaceAll]);
+        s := '"' + StringReplace(s, '"', '\"', [rfReplaceAll]) + '"';
+      End;
+{$ENDIF}
+      p.Parameters.Add(s);
     End;
     p.execute;
     s := '';
@@ -397,20 +410,22 @@ Begin
   End;
 End;
 
-Function GetNewFileName(Const aFileName: String): String;
+Function GetNewFileName(Const aFileName, aStatus: String): String;
 Var
   p: SizeInt;
 Begin
   result := aFileName;
+  If (aStatus <> TextRenamed) And (aStatus <> TextCopied) Then exit;
   p := pos(RenameSeparator, aFileName);
   If p <> 0 Then result := copy(aFileName, p + length(RenameSeparator), length(aFileName));
 End;
 
-Function GetOldFileName(Const aFileName: String): String;
+Function GetOldFileName(Const aFileName, aStatus: String): String;
 Var
   p: SizeInt;
 Begin
   result := aFileName;
+  If (aStatus <> TextRenamed) And (aStatus <> TextCopied) Then exit;
   p := pos(RenameSeparator, aFileName);
   If p <> 0 Then result := copy(aFileName, 1, p - 1);
 End;
@@ -446,6 +461,18 @@ Begin
     End;
     inc(i);
   End;
+End;
+
+Function GetStagedFiles(Const aDir: String): TStringList;
+Var
+  ExitCode, i: Integer;
+Begin
+  result := RunCommand(aDir, 'git', ['-c', 'core.quotepath=false', 'diff', '--cached', '--name-only', '--no-renames'], ExitCode);
+  If ExitCode <> 0 Then result.Clear;
+  For i := 0 To result.Count - 1 Do Begin
+    result[i] := UnquoteFileName(result[i]);
+  End;
+  result.CaseSensitive := true;
 End;
 
 Function ExtractCommitFileInfo(value: String; Separator: Char): TCommitFileInfo;

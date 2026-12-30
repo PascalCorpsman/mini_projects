@@ -115,6 +115,7 @@ Begin
     AddParam(Edit1.text);
   End;
   AddParam(Target);
+  AddParam('--'); // Sonst würde "git checkout sub" die Änderungen im Ordner "sub" verwerfen, wenn es keinen Branch "sub" gibt
   // Preview des Commands
   s := 'git';
   For i := 0 To high(params) Do Begin
