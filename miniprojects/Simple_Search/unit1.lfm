@@ -210,6 +210,7 @@ object Form1: TForm1
   object SaveDialog1: TSaveDialog
     DefaultExt = '.txt'
     Filter = 'Textfiles|*.txt|All|*.*'
+    Options = [ofOverwritePrompt, ofEnableSizing, ofViewDetail]
     Left = 216
     Top = 120
   end

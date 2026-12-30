@@ -121,6 +121,7 @@ Type
   private
     { private declarations }
     Procedure DragFileListEvent(Sender: TObject; FileList: TStringList);
+    Procedure CopyOrMoveSelectedFiles(Move: Boolean);
   public
     { public declarations }
     Procedure AddFile(Filename: String);
@@ -131,6 +132,8 @@ Type
 Var
   Form1: TForm1;
   panik: Boolean;
+  CloseAfterScan: Boolean = false;
+  UnreadableFiles: Integer; // Anzahl der Dateien, die bei der letzten Suche nicht gelesen werden konnten
   BasePath: String;
   Rex: TRegexEngine;
   fDragDrop: TNativeDragSource;
@@ -139,7 +142,12 @@ Implementation
 
 {$R *.lfm}
 
-Uses Clipbrd, LCLIntf, unit2, FileUtil;
+Uses Clipbrd, LCLIntf, unit2, FileUtil, Masks;
+
+Function HasWildcards(Const aMask: String): Boolean;
+Begin
+  result := (pos('*', aMask) <> 0) Or (pos('?', aMask) <> 0);
+End;
 
 { TForm1 }
 
@@ -179,21 +187,24 @@ Begin
     For i := 0 To high(sb) Do Begin
       sb[i] := ord(s[i + 1]);
     End;
+    f := Nil;
+    m := TMemoryStream.Create;
     Try
-      f := TFileStream.Create(UTF8ToSys(Filename), fmOpenRead);
+      f := TFileStream.Create(UTF8ToSys(Filename), fmOpenRead Or fmShareDenyNone);
+      m.CopyFrom(f, f.Size);
     Except
-      showmessage('Error opening file : ' + Filename);
-      // f.free; -- Darf nicht freigegeben werden, weil es anscheinend auch nicht richtig erzeugt wurde.
+      // Nicht lesbare Dateien werden nur gezählt, sonst käme beim Suchen ein Dialog je Datei
+      inc(UnreadableFiles);
+      f.free;
+      m.free;
       exit;
     End;
-    m := TMemoryStream.Create;
-    m.CopyFrom(f, f.Size);
     m.Position := 0;
     f.free;
     ms := m.Size;
     mc := 0;
     b := 0;
-    While (mc <= ms) And (Not panik) Do Begin
+    While (mc < ms) And (Not panik) Do Begin
       m.read(b, sizeof(b));
       inc(mc);
       If Not CaseSensitive Then Begin
@@ -259,7 +270,8 @@ Begin
         Else Begin
           t := lowercase(ADirectory + SR.Name);
           b := (amask[i] = '*') Or
-            (pos(amask[i], t) <> 0);
+            (pos(amask[i], t) <> 0) Or
+            (HasWildcards(amask[i]) And MatchesMask(lowercase(SR.Name), amask[i]));
         End;
         If b Then Begin
           If (SR.Name <> '.') And (SR.Name <> '..') Then Begin
@@ -267,6 +279,7 @@ Begin
             ProceedFind(ADirectory + SR.Name);
             Application.ProcessMessages;
           End;
+          break; // Sonst wird die Datei für jede passende Maske einmal gelistet
         End;
       End;
       (*
@@ -292,7 +305,7 @@ Procedure TForm1.FormDropFiles(Sender: TObject; Const FileNames: Array Of String
   );
 Begin
   If length(FileNames) <> 0 Then Begin
-    If pos('.', FileNames[0]) <> 0 Then Begin
+    If Not DirectoryExistsUTF8(FileNames[0]) Then Begin
       edit1.text := ExtractFilePath(FileNames[0]);
       edit2.text := ExtractFileExt(FileNames[0]);
     End
@@ -324,21 +337,47 @@ Begin
   sl.free;
 End;
 
-Procedure TForm1.MenuItem11Click(Sender: TObject);
+Procedure TForm1.CopyOrMoveSelectedFiles(Move: Boolean);
+Const
+  verb: Array[Boolean] Of String = ('copy', 'move');
+  done: Array[Boolean] Of String = ('Copied', 'Moved');
 Var
+  ok: Boolean;
   p, sou, Des: String;
-  c, i: Integer;
+  c, i, answer: Integer;
 Begin
+  If ListBox1.SelCount = 0 Then Begin
+    showmessage('Error nothing selected.');
+    exit;
+  End;
   If SelectDirectoryDialog1.Execute Then Begin
     p := IncludeTrailingPathDelimiter(SelectDirectoryDialog1.FileName);
     c := 0;
+    answer := mrNone;
     For i := 0 To ListBox1.Items.Count - 1 Do Begin
       If ListBox1.Selected[i] Then Begin
         sou := ListBox1.Items[i];
         Des := p + ExtractFileName(ListBox1.Items[i]);
-        If Not CopyFile(utf8tosys(sou), utf8tosys(Des)) Then Begin
-          ShowMessage('Error, could not copy: ' + LineEnding +
-            '  ' + Sou +
+        If CompareFilenames(sou, Des) = 0 Then Continue; // Ist schon dort
+        // Gleiche Dateinamen aus verschiedenen Ordnern dürfen sich nicht ungefragt überschreiben
+        If FileExistsUTF8(Des) And (answer <> mrYesToAll) Then Begin
+          If answer <> mrNoToAll Then
+            answer := MessageDlg('Overwrite', Des + LineEnding + 'already exists, overwrite ?', mtConfirmation, [mbYes, mbNo, mbYesToAll, mbNoToAll, mbCancel], 0);
+          If answer In [mrCancel, mrClose, mrNone] Then break;
+          If answer In [mrNo, mrNoToAll] Then Continue;
+        End;
+        If Move Then Begin
+          // RenameFile geht nicht über Laufwerksgrenzen, dann wird kopiert und gelöscht
+          ok := (Not FileExistsUTF8(Des)) And RenameFileUTF8(sou, Des);
+          If Not ok Then ok := CopyFile(utf8tosys(sou), utf8tosys(Des), [cffOverwriteFile, cffPreserveTime]) And DeleteFileUTF8(sou);
+          If ok Then ListBox1.Items[i] := Des;
+        End
+        Else Begin
+          ok := CopyFile(utf8tosys(sou), utf8tosys(Des));
+        End;
+        If Not ok Then Begin
+          ShowMessage('Error, could not ' + verb[Move] + ': ' + LineEnding +
+            '  ' + Sou + LineEnding +
             'to ' + LineEnding +
             '  ' + des);
         End
@@ -347,13 +386,18 @@ Begin
         End;
       End;
     End;
-    showmessage(format('Copied %d files.', [c]));
+    showmessage(format('%s %d files.', [done[Move], c]));
   End;
+End;
+
+Procedure TForm1.MenuItem11Click(Sender: TObject);
+Begin
+  CopyOrMoveSelectedFiles(false);
 End;
 
 Procedure TForm1.MenuItem12Click(Sender: TObject);
 Begin
-  showmessage('Todo.');
+  CopyOrMoveSelectedFiles(true);
 End;
 
 Procedure TForm1.MenuItem1Click(Sender: TObject);
@@ -422,6 +466,8 @@ Var
   error: String;
 Begin
   // Delete
+  If ListBox1.SelCount = 0 Then exit;
+  If MessageDlg('Delete', format('Delete %d selected file(s) from disk ?', [ListBox1.SelCount]), mtConfirmation, [mbYes, mbNo], 0) <> mrYes Then exit;
   error := '';
   For i := ListBox1.Items.Count - 1 Downto 0 Do Begin
     If ListBox1.Selected[i] Then Begin
@@ -495,7 +541,7 @@ Begin
   Constraints.MinHeight := Height;
   Application.Title := caption;
 {$IFDEF Linux}
-  edit1.text := '\';
+  edit1.text := '/';
 {$ELSE}
   edit1.text := 'c:\';
 {$ENDIF}
@@ -559,6 +605,7 @@ Var
   i: Integer;
   Startime: int64;
   EndTime: int64;
+  s: String;
 Begin
   If button1.Caption = 'Scan' Then Begin
     If Not DirectoryExistsUTF8(Edit1.Text) Then Begin
@@ -574,30 +621,43 @@ Begin
     sl := Tstringlist.create;
     sl.CommaText := lowercase(Edit2.Text);
     // Abschneiden eines "*" wenn z.B. *.pas steht
-    For i := 0 To sl.count - 1 Do Begin
-      If (sl[i][1] = '*') And (length(sl[i]) > 1) Then Begin
+    For i := sl.count - 1 Downto 0 Do Begin
+      If sl[i] = '' Then Begin // z.B. "*.pas,"
+        sl.Delete(i);
+        Continue;
+      End;
+      If sl[i] = '*.*' Then sl[i] := '*';
+      If (sl[i][1] = '*') And (length(sl[i]) > 1) And (Not HasWildcards(copy(sl[i], 2, length(sl[i])))) Then Begin
         sl[i] := copy(sl[i], 2, length(sl[i]));
       End;
       // Case Insensitiv suchen
       If Not CheckBox2.Checked Then
         sl[i] := lowercase(sl[i]);
     End;
+    If sl.Count = 0 Then sl.Add('*');
     BasePath := path;
+    UnreadableFiles := 0;
     If CheckBox3.Checked Then Begin
       rex.RegexString := edit2.text;
     End;
     startime := GetTickCount64;
-    GetFilesInDirectory(path, sl, CheckBox1.Checked);
+    Try
+      GetFilesInDirectory(path, sl, CheckBox1.Checked);
+    Finally
+      sl.free;
+      button1.Caption := 'Scan';
+    End;
     EndTime := GetTickCount64;
-    sl.free;
-    button1.Caption := 'Scan';
     ListBox1.Invalidate;
+    s := '';
+    If UnreadableFiles <> 0 Then s := format(', %d files not readable', [UnreadableFiles]);
     If panik Then Begin
-      StatusBar1.Panels[0].Text := format('Search canceled, %d elements found. [Time: %s]', [ListBox1.Items.Count, prettyTime(EndTime - Startime)]);
+      StatusBar1.Panels[0].Text := format('Search canceled, %d elements found%s. [Time: %s]', [ListBox1.Items.Count, s, prettyTime(EndTime - Startime)]);
     End
     Else Begin
-      StatusBar1.Panels[0].Text := format('Search done, %d elements found. [Time: %s]', [ListBox1.Items.Count, prettyTime(EndTime - Startime)]);
+      StatusBar1.Panels[0].Text := format('Search done, %d elements found%s. [Time: %s]', [ListBox1.Items.Count, s, prettyTime(EndTime - Startime)]);
     End;
+    If CloseAfterScan Then close;
   End
   Else Begin
     // Stop
@@ -612,6 +672,13 @@ End;
 
 Procedure TForm1.FormCloseQuery(Sender: TObject; Var CanClose: boolean);
 Begin
+  If button1.Caption <> 'Scan' Then Begin
+    // Erst die laufende Suche beenden, Button1Click schließt dann das Fenster
+    panik := true;
+    CloseAfterScan := true;
+    CanClose := false;
+    exit;
+  End;
   rex.free;
 End;
 
