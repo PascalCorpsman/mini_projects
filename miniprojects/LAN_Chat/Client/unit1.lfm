@@ -414,6 +414,7 @@ object Form1: TForm1
   end
   object SaveDialog1: TSaveDialog
     Filter = 'Arbiture file|*'
+    Options = [ofOverwritePrompt, ofEnableSizing, ofViewDetail]
     Left = 379
     Top = 98
   end

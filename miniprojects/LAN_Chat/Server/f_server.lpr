@@ -78,7 +78,7 @@ Begin
   InstallSigHandler;
 {$ENDIF}
   writeln('LAN chat server ver. 0.07');
-  LanChatVersion := 006;
+  LanChatVersion := 007;
   info.StartTimeStamp := GetTickCount64;
   info.Restarts := 0;
   info.LastRestartReason := '';

@@ -81,6 +81,7 @@ Const
   File_Transfer_Abort_Missing_Endpoint = $F009;
 
   Error_Not_Allowed_to_Delet_Online_User = $F00A;
+  Error_Invalid_Username = $F00B;
 
 Function ErrorcodeToString(aValue: uint16): String;
 
@@ -109,6 +110,7 @@ Begin
     File_Transfer_Abort_Missing_Endpoint: result := 'Endpoint disconnected';
 
     Error_Not_Allowed_to_Delet_Online_User: result := 'It''s not allowed to a user that is online';
+    Error_Invalid_Username: result := 'invalid user name';
   End;
 End;
 
@@ -221,24 +223,17 @@ Begin
 End;
 
 (*
- * https://www.freepascal.org/docs-html/rtl/system/filesize.html
+ * Ohne die Datei zu öffnen, reset würde bei schreibgeschützten Dateien scheitern
  *)
 
 Function GetFileSize(Const Filename: String): int64;
 Var
-  f: File Of Byte;
+  sr: TSearchRec;
 Begin
-  If FileExists(Filename) Then Begin
-    assignfile(f, Filename);
-    Try
-      reset(f);
-      result := FileSize(f);
-    Finally
-      close(f);
-    End;
-  End
-  Else Begin
-    result := 0;
+  result := 0;
+  If FileExists(Filename) And (FindFirst(Filename, faAnyFile, sr) = 0) Then Begin
+    result := sr.Size;
+    FindClose(sr);
   End;
 End;
 

@@ -61,6 +61,7 @@ Type
     Procedure OnUDPReceiveEvent(aSocket: TLSocket);
 
     Procedure OnReceivedChunk(Sender: TObject; Const Chunk: TChunk);
+    Procedure HandleChunk(Const Chunk: TChunk);
 
     Procedure HandleNewParticipant(Const aChunk: TChunk);
     Procedure HandleMessageForwarding(Const aChunk: TChunk);
@@ -75,6 +76,7 @@ Type
     Procedure HandleRemoveKnownParticipant(Const aChunk: TChunk);
     Procedure HandleInfoRequest(Const aChunk: TChunk);
 
+    Procedure RemoveParticipant(index: Integer);
     Procedure SendKnownParticipantList();
     Function GetParticipantIndex(aName: String): Integer;
     Function GetParticipantIndex(uID: Integer): Integer;
@@ -101,6 +103,41 @@ Var
 Implementation
 
 Uses Crt, IniFiles, md5;
+
+(*
+ * Für jeden Benutzer der Offline ist wird eine Datei mit seinem Namen angelegt
+ * => Der Name darf weder einen Pfad enthalten, noch wie eine Datei des Servers heißen
+ *    und auch das Format der known.txt nicht verletzen.
+ * Windows ignoriert Punkte und Leerzeichen am Ende ("known.txt." = "known.txt")
+ * und öffnet statt einer Datei "con" das Gerät, der Server würde dann ewig warten.
+ *)
+
+Function IsValidUserName(Const aName: String): Boolean;
+Var
+  i: Integer;
+  s: String;
+Begin
+  s := lowercase(trim(aName));
+  result := (s <> '') And (s = lowercase(aName)) And (s[1] <> '.') And (s[length(s)] <> '.')
+    And (s <> 'known.txt') And (s <> 'settings.ini')
+    And (s <> lowercase(ExtractFileName(ParamStr(0))));
+  Case copy(s, 1, pos('.', s + '.') - 1) Of
+    'con', 'conin$', 'conout$', 'nul', 'aux', 'prn', 'com1'..'com9', 'lpt1'..'lpt9': result := false;
+  End;
+  For i := 1 To length(aName) Do Begin
+    If aName[i] In [#0..#31, '/', '\', ':', ';', '*', '?', '"', '<', '>', '|'] Then result := false;
+  End;
+End;
+
+(*
+ * Datei der noch nicht zugestellten Nachrichten eines Benutzers, eine alte
+ * known.txt kann noch Namen mit Pfad enthalten.
+ *)
+
+Function MessageFilename(Const aName: String): String;
+Begin
+  result := lowercase(ExtractFileName(aName));
+End;
 
 { TLANChatServer }
 
@@ -174,6 +211,23 @@ End;
 
 Procedure TLANChatServer.OnReceivedChunk(Sender: TObject; Const Chunk: TChunk);
 Begin
+  // Vor dem Login ist nur der Login erlaubt, danach alles andere
+  If (Chunk.UserDefinedID = MSG_New_Participant) <> (GetParticipantIndex(Chunk.UID) = -1) Then Begin
+    writeln('Ignore message id: ' + inttostr(Chunk.UserDefinedID) + ' from connection ' + inttostr(Chunk.UID));
+    exit;
+  End;
+  Try
+    HandleChunk(Chunk);
+  Except
+    // Ein ungültiges Paket eines einzelnen darf nicht den ganzen Server neu starten
+    On av: Exception Do Begin
+      writeln('Ignore invalid message id: ' + inttostr(Chunk.UserDefinedID) + ' -> ' + av.Message);
+    End;
+  End;
+End;
+
+Procedure TLANChatServer.HandleChunk(Const Chunk: TChunk);
+Begin
   Case Chunk.UserDefinedID Of
     MSG_New_Participant: HandleNewParticipant(Chunk);
     Msg_Message: HandleMessageForwarding(Chunk);
@@ -200,7 +254,7 @@ End;
 
 Procedure TLANChatServer.OnDisconnect(aSocket: TLSocket);
 Var
-  index, id, j: Integer;
+  index, id: Integer;
 Begin
   id := fConnection.SocketToUID(aSocket);
   If id = 0 Then Begin
@@ -212,6 +266,13 @@ Begin
     writeln('Lost unknown user');
     exit;
   End;
+  RemoveParticipant(index);
+End;
+
+Procedure TLANChatServer.RemoveParticipant(index: Integer);
+Var
+  j: Integer;
+Begin
   writeln('Lost: ' + fParticipants[index].Name);
   For j := index To high(fParticipants) - 1 Do Begin
     fParticipants[j] := fParticipants[j + 1];
@@ -292,6 +353,10 @@ Begin
       break;
     End;
   End;
+  If (Not found) And ((Not IsValidUserName(nName)) Or (pos(#10, nPWHash) <> 0) Or (pos(#13, nPWHash) <> 0)) Then Begin
+    allowed := false;
+    aError := Error_Invalid_Username;
+  End;
   data := TMemoryStream.Create;
   data.Write(Allowed, SizeOf(Allowed));
   data.Write(aError, SizeOf(aError));
@@ -333,7 +398,8 @@ Var
   Index: Integer;
 Begin
   Recipient := aChunk.Data.ReadAnsiString;
-  Sender := aChunk.Data.ReadAnsiString;
+  aChunk.Data.ReadAnsiString; // Den Absender kennen wir besser als der Client
+  Sender := fParticipants[GetParticipantIndex(aChunk.UID)].Name;
   MSG := aChunk.Data.ReadAnsiString;
   Index := GetParticipantIndex(Recipient);
   If index = -1 Then Begin // Der Empfänger ist gerade nicht Online -> Wir Speichern die Nachricht für Später
@@ -564,11 +630,12 @@ Begin
     End;
     // Alles gut, den User Platt machen
     If aResult = Error_No_Error Then Begin
-      If FileExists(aUser) Then Begin
-        DeleteFile(aUser);
-      End;
       For i := 0 To high(fKnownParticipants) Do Begin
         If lowercase(trim(aUser)) = lowercase(trim(fKnownParticipants[i].Name)) Then Begin
+          // Die noch nicht zugestellten Nachrichten, siehe StoreMessage
+          If FileExists(MessageFilename(fKnownParticipants[i].Name)) Then Begin
+            DeleteFile(MessageFilename(fKnownParticipants[i].Name));
+          End;
           For j := i To high(fKnownParticipants) - 1 Do Begin
             fKnownParticipants[j] := fKnownParticipants[j + 1];
           End;
@@ -672,13 +739,21 @@ End;
 Procedure TLANChatServer.StoreMessage(aRecipient, aSender, aMsg: String);
 Var
   sl: TStringList;
+  i: Integer;
+  known: Boolean;
 Begin
+  // Nur für bekannte Benutzer speichern, sonst könnte man beliebige Dateien anlegen
+  known := false;
+  For i := 0 To high(fKnownParticipants) Do Begin
+    If lowercase(fKnownParticipants[i].Name) = lowercase(aRecipient) Then known := true;
+  End;
+  If Not known Then exit;
   sl := TStringList.Create;
-  If FileExists(lowercase(aRecipient)) Then Begin
-    sl.LoadFromFile(lowercase(aRecipient));
+  If FileExists(MessageFilename(aRecipient)) Then Begin
+    sl.LoadFromFile(MessageFilename(aRecipient));
   End;
   sl.Append(aSender + ';' + aMsg);
-  sl.SaveToFile(lowercase(aRecipient));
+  sl.SaveToFile(MessageFilename(aRecipient));
   sl.free;
 End;
 
@@ -701,9 +776,9 @@ Var
   aMsg, aSender, s: String;
   i: Integer;
 Begin
-  If FileExists(lowercase(aRecipient)) Then Begin
+  If FileExists(MessageFilename(aRecipient)) Then Begin
     sl := TStringList.Create;
-    sl.LoadFromFile(lowercase(aRecipient));
+    sl.LoadFromFile(MessageFilename(aRecipient));
     For i := 0 To sl.Count - 1 Do Begin
       s := sl[i];
       aSender := copy(s, 1, pos(';', s) - 1);
@@ -711,7 +786,7 @@ Begin
       SendMessage(aRecipient, aSender, aMsg);
     End;
     sl.free;
-    DeleteFile(lowercase(aRecipient));
+    DeleteFile(MessageFilename(aRecipient));
   End;
 End;
 
@@ -726,7 +801,7 @@ Begin
   PWHash := MD5Print(MD5String('Default'));
   fSettings.PasswordHash := ini.ReadString('Settings', 'Passwordhash', PWHash);
   // TODO: Add more Settings if needed
-
+  ini.free;
 End;
 
 Procedure TLANChatServer.StoreSettings;
@@ -739,12 +814,14 @@ Begin
   ini.WriteInteger('Settings', 'Port', fSettings.Port);
   ini.WriteString('Settings', 'Passwordhash', fSettings.PasswordHash);
   // TODO: Add more Settings if needed
-
+  ini.free;
 End;
 
 Procedure TLANChatServer.Execute;
 Var
+  i: Integer;
   c: Char;
+  aSocket: TLSocket;
 Begin
   If Not fConnection.Listen(fSettings.Port) Then Begin
     writeln('Error, could not listen on port: ' + inttostr(fSettings.Port));
@@ -754,6 +831,11 @@ Begin
   While frunning Do Begin
     fConnection.CallAction();
     fUDP.CallAction();
+    // Reißt eine Verbindung beim Senden ab, dann ruft L-Net kein OnDisconnect auf
+    For i := high(fParticipants) Downto 0 Do Begin
+      aSocket := fConnection.UIDToSocket(fParticipants[i].uID);
+      If (aSocket = Nil) Or (aSocket.ConnectionStatus <> scConnected) Then RemoveParticipant(i);
+    End;
     // At least one Participant is lost -> Send new state to all
     If fNeedSendKnownParticipantList Then Begin
       fNeedSendKnownParticipantList := false;
