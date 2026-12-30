@@ -92,12 +92,16 @@ Type
     Procedure Button9Click(Sender: TObject);
     Procedure SynEdit1KeyPress(Sender: TObject; Var Key: Char);
     Procedure SynEdit1Change(Sender: TObject);
+    Procedure ListBox1Click(Sender: TObject);
   private
     { Private-Deklarationen }
-
+    Function DiscardSource(Const Hint_: String): Boolean;
+    Procedure RestoreRescueFile;
   public
     { Public-Deklarationen }
     Interpreter: Tinterpreter;
+    Procedure SaveRescueFile;
+    Procedure DeleteRescueFile;
   End;
 
   TTestCase = Record
@@ -113,6 +117,7 @@ Var
   Form1: TForm1;
   Fehler: Boolean;
   changed_: Boolean = false;
+  TaskLoaded: Boolean = false;
 
 Implementation
 
@@ -138,6 +143,46 @@ Begin
     result := result + value[i].Value + ' ' + inttostr(value[i].Line) + LineEnding;
   End;
 
+End;
+
+// Sucht die Zeilennummer in einer Fehlermeldung ("at line : 3"), 0 = keine enthalten
+
+Function FindLineNumber(Const Msg: String; Out Start, Len: Integer): Integer;
+Begin
+  result := 0;
+  Len := 0;
+  Start := pos('at line', lowercase(Msg));
+  If Start = 0 Then exit;
+  Start := Start + length('at line');
+  While (Start <= length(Msg)) And (Msg[Start] In [' ', ':']) Do
+    inc(Start);
+  While (Start + Len <= length(Msg)) And (Msg[Start + Len] In ['0'..'9']) Do
+    inc(Len);
+  result := strtointdef(copy(Msg, Start, Len), 0);
+End;
+
+// Der Interpreter bekommt die Funktionsdeklaration als 1. Zeile, die steht aber nicht im Editor
+
+Function ToEditorLine(Msg: String): String;
+Var
+  Line, Start, Len: Integer;
+Begin
+  Line := FindLineNumber(Msg, Start, Len);
+  If Line > 1 Then Begin
+    delete(Msg, Start, Len);
+    insert(inttostr(Line - 1), Msg, Start);
+  End;
+  result := Msg;
+End;
+
+(*
+ * Der Interpreter kann eine Endlosschleife nicht abbrechen, der Schüler muss QProgrammer dann "abschießen".
+ * Damit sein Quellcode nicht verloren ist, wird er vor dem Ausführen in diese Datei gesichert.
+ *)
+
+Function RescueFilename: String;
+Begin
+  result := IncludeTrailingPathDelimiter(GetAppConfigDir(false)) + 'last_run.src';
 End;
 
 // Zum finden des Monitors auf dem sich die Maus befindet
@@ -202,14 +247,66 @@ Begin
   s := ExtractFilePath(paramstr(0));
   OpenDialog1.InitialDir := s;
   OpenDialog2.InitialDir := s;
+  If DirectoryExists(s + 'tasks') Then OpenDialog2.InitialDir := s + 'tasks';
   saveDialog1.InitialDir := s;
   Interpreter := TInterpreter.create;
   Splitter1.visible := False;
   Listbox1.visible := False;
 End;
 
+Function TForm1.DiscardSource(Const Hint_: String): Boolean;
+Begin
+  result := true;
+  If changed_ Then
+    result := application.Messagebox(
+      pchar('Source was not saved yet. ' + Hint_ + LineEnding + 'Would you really want to continue ?'), 'Warning', MB_ICONWARNING Or MB_YESNO) = ID_YES;
+End;
+
+Procedure TForm1.SaveRescueFile;
+Var
+  sl: TStringList;
+Begin
+  sl := TStringList.Create;
+  Try
+    sl.Text := label1.caption + LineEnding + SynEdit1.Text;
+    ForceDirectories(ExtractFilePath(RescueFilename));
+    sl.SaveToFile(RescueFilename);
+  Except
+    // Geht das nicht, dann eben ohne Sicherung
+  End;
+  sl.free;
+End;
+
+Procedure TForm1.DeleteRescueFile;
+Begin
+  If FileExists(RescueFilename) Then DeleteFile(RescueFilename);
+End;
+
+Procedure TForm1.RestoreRescueFile;
+Var
+  sl: TStringList;
+Begin
+  If Not FileExists(RescueFilename) Then exit;
+  sl := TStringList.Create;
+  Try
+    sl.LoadFromFile(RescueFilename);
+    If (sl.Count > 1) And (sl[0] = label1.caption) Then Begin
+      If application.Messagebox(
+        pchar('The last run of this task did not finish (maybe an endless loop).' + LineEnding + 'Restore the source code ?'), 'Question', MB_ICONQUESTION Or MB_YESNO) = ID_YES Then Begin
+        sl.Delete(0);
+        SynEdit1.Text := sl.Text;
+        changed_ := true;
+      End;
+      DeleteRescueFile;
+    End;
+  Finally
+    sl.free;
+  End;
+End;
+
 Procedure TForm1.FormCloseQuery(Sender: TObject; Var CanClose: Boolean);
 Begin
+  If Not DiscardSource('Closing will discard the source.') Then CanClose := false;
   If canclose Then Begin
     Interpreter.free;
   End;
@@ -217,6 +314,7 @@ End;
 
 Procedure TForm1.LoadSource1Click(Sender: TObject);
 Begin
+  If Not DiscardSource('Loading will replace the source.') Then exit;
   If opendialog1.execute Then Begin
     opendialog1.InitialDir := ExtractFilePath(opendialog1.FileName);
     SynEdit1.Lines.LoadFromFile(opendialog1.FileName);
@@ -239,17 +337,39 @@ Begin
 End;
 
 Procedure TForm1.Button2Click(Sender: TObject);
+Var
+  i: Integer;
 Begin
-  Fehler := Not Interpreter.Compile(label1.caption + LineEnding + SynEdit1.Text);
-  If Fehler Then Begin
-    splitter1.visible := True;
-    Listbox1.visible := True;
-    listbox1.items.text := Interpreter.Errormessage;
-  End
-  Else Begin
-    splitter1.visible := false;
-    Listbox1.visible := false;
+  Fehler := true;
+  Listbox1.visible := True;
+  splitter1.visible := True;
+  splitter1.top := Listbox1.top - 1;
+  If Not TaskLoaded Then Begin
+    listbox1.items.text := 'Please load a task first.';
+    exit;
   End;
+  Try
+    Fehler := Not Interpreter.Compile(label1.caption + LineEnding + SynEdit1.Text);
+    listbox1.items.text := trim(Interpreter.Errormessage);
+  Except
+    // z.B. bei einer nicht geschlossenen Klammer
+    listbox1.items.text := 'Error, could not parse the source, please check all brackets and semicolons.';
+  End;
+  For i := 0 To listbox1.items.count - 1 Do
+    listbox1.items[i] := ToEditorLine(listbox1.items[i]);
+  If Not Fehler Then listbox1.items.text := 'Compiled without errors.';
+End;
+
+Procedure TForm1.ListBox1Click(Sender: TObject);
+Var
+  Line, Start, Len: Integer;
+Begin
+  // Zur fehlerhaften Zeile springen
+  If ListBox1.ItemIndex < 0 Then exit;
+  Line := FindLineNumber(ListBox1.Items[ListBox1.ItemIndex], Start, Len);
+  If Line = 0 Then exit;
+  SynEdit1.CaretXY := Point(1, Line);
+  SynEdit1.SetFocus;
 End;
 
 Procedure TForm1.Button6Click(Sender: TObject);
@@ -268,8 +388,8 @@ Begin
   button2.onclick(Nil);
   If Not Fehler Then Begin
     f := Interpreter.giveFirstFunction As TFunction;
-    fname := f.name;
     If assigned(f) Then Begin
+      fname := f.name;
       setlength(paras, f.ParamVarcount);
       setlength(names, f.ParamVarcount);
       oi := 0;
@@ -314,19 +434,21 @@ Var
   st, stt: String;
   v, t: Integer;
 Begin
-  If changed_ Then
-    If application.Messagebox(
-      pchar('Source was not saved yet. Loading a new task will empty the source field' + LineEnding + 'Would you really want to continue ?'), 'Warning', MB_ICONWARNING Or MB_YESNO) = ID_NO Then
-      exit;
+  If Not DiscardSource('Loading a new task will empty the source field.') Then exit;
   If opendialog2.execute Then Begin
     s := TStringList.create;
     s.LoadFromFile(opendialog2.FileName);
     // Ausgabe der Aufgabenstellung
     v := pos('{', s.text);
     t := pos('}', s.text);
+    If (v = 0) Or (t < v) Or (pos('function', lowercase(copy(s.text, t, length(s.text)))) = 0) Then Begin
+      showmessage('Error, "' + ExtractFileName(opendialog2.FileName) + '" is not a valid task.');
+      s.free;
+      exit;
+    End;
     st := copy(s.text, v + 1, t - v - 1);
     //    showmessage(st);
-    form4.memo1.text := st;
+    form4.memo1.text := trim(st);
     form4.show;
     stt := s.text;
     delete(stt, 1, length(st));
@@ -334,15 +456,20 @@ Begin
     delete(stt, 1, v - 1);
     s.text := stt;
     label1.caption := s[0];
-    setlength(Testcases, s.count - 1);
+    TaskLoaded := true;
+    setlength(Testcases, 0);
     For t := 1 To s.count - 1 Do Begin
-      Testcases[t - 1] := toCase(s[t]);
+      If trim(s[t]) = '' Then Continue;
+      setlength(Testcases, high(Testcases) + 2);
+      Testcases[high(Testcases)] := toCase(s[t]);
     End;
     s.free;
     synedit1.text := '';
     synedit1.Lines.add('begin');
     synedit1.Lines.add(' result := ??;');
     synedit1.Lines.add('end;');
+    changed_ := false;
+    RestoreRescueFile;
   End;
 End;
 
@@ -364,26 +491,34 @@ Begin
       paras := Nil;
       setlength(paras, f.ParamVarcount);
       fname := f.name;
+      SaveRescueFile;
       For i := 0 To high(Testcases) Do Begin
-        // Auslesen des Testcases in die Parameterliste
+        // Auslesen des Testcases in die Parameterliste (ist Leer, wenn die Funktion keine Parameter hat)
         s := trim(Testcases[i].case_);
         If length(s) <> 0 Then Begin
           delete(s, 1, 1);
           s[length(s)] := ',';
-          For j := 0 To high(paras) Do Begin
-            paras[j] := copy(s, 1, pos(',', s) - 1);
-            delete(s, 1, pos(',', s));
-          End;
-          // Aufruf der Fnuction
+        End;
+        For j := 0 To high(paras) Do Begin
+          paras[j] := copy(s, 1, pos(',', s) - 1);
+          delete(s, 1, pos(',', s));
+        End;
+        // Aufruf der Fnuction
+        Try
           erg := Interpreter.CallFunction(fname, Paras);
-          // Prüfen der Ergebnisse und Ausgabe
-          If lowercase(Erg) <> lowercase(Testcases[i].erg) Then Begin
-            inc(c);
-            Ausgabe := Ausgabe + LineEnding +
-              Testcases[i].name + ' , Parameters : "' + Testcases[i].case_ + '" results to : "' + erg + '" , this is not as expected';
+        Except
+          On e: Exception Do Begin
+            erg := e.Message;
           End;
         End;
+        // Prüfen der Ergebnisse und Ausgabe
+        If lowercase(Erg) <> lowercase(trim(Testcases[i].erg)) Then Begin
+          inc(c);
+          Ausgabe := Ausgabe + LineEnding +
+            Testcases[i].name + ' , Parameters : "' + Testcases[i].case_ + '" results to : "' + erg + '" , this is not as expected';
+        End;
       End;
+      DeleteRescueFile;
       If c = 0 Then Begin
         Ausgabe := 'Congratulation all ' + inttostr(high(testcases) + 1) + ' test cases could be validated.';
       End

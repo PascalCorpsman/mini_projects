@@ -161,6 +161,7 @@ object Form2: TForm2
     Top = 264
     Width = 278
     Anchors = [akTop, akLeft, akRight]
+    Cancel = True
     Caption = 'OK'
     TabOrder = 2
     OnClick = Button2Click

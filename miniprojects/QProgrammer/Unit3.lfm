@@ -52,6 +52,7 @@ object Form3: TForm3
     Top = 349
     Width = 473
     Anchors = [akLeft, akRight, akBottom]
+    Cancel = True
     Caption = 'OK'
     TabOrder = 1
     OnClick = Button1Click
