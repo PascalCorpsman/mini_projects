@@ -53,6 +53,7 @@ Type
     Button2: TButton;
     Button3: TButton;
     Button4: TButton;
+    Button5: TButton;
     CheckBox1: TCheckBox;
     CheckBox2: TCheckBox;
     Edit1: TEdit;
@@ -73,6 +74,7 @@ Type
     Procedure Button2Click(Sender: TObject);
     Procedure Button3Click(Sender: TObject);
     Procedure Button4Click(Sender: TObject);
+    Procedure Button5Click(Sender: TObject);
     Procedure Edit4KeyDown(Sender: TObject; Var Key: Word; Shift: TShiftState);
     Procedure Edit5KeyDown(Sender: TObject; Var Key: Word; Shift: TShiftState);
     Procedure FormCloseQuery(Sender: TObject; Var CanClose: Boolean);
@@ -81,7 +83,10 @@ Type
   private
     StartTime: Int64;
     FrameCounter: integer;
+    ImgCount: integer; // Anzahl der Bilder seit Programmstart
     Procedure PlotPs();
+    Function TakeCoords(): Boolean;
+    Procedure StopWithError(aMsg: String);
   public
     p1, p2: TPoint;
     Psel: Boolean;
@@ -131,16 +136,37 @@ Begin
   result := TBitmap.Create;
   ScreenDC := GetDC(0);
   IntfImg := TLazIntfImage.Create(0, 0, []);
-  R.TopLeft := aTopLeft;
-  R.BottomRight := aBottomRight;
-  If Not RawImage_FromDevice(RawImage, ScreenDC, R) Then
-    Raise FPImageException.Create('Failed to get raw image from device');
-  IntfImg.SetRawImage(RawImage);
-  result.LoadFromIntfImage(IntfImg);
-  IntfImg.free;
-  ReleaseDC(0, ScreenDC);
+  Try
+    R.TopLeft := aTopLeft;
+    // Wie unter Windows gehört der rechte untere Punkt mit zum Bild
+    R.BottomRight := point(aBottomRight.X + 1, aBottomRight.Y + 1);
+    If Not RawImage_FromDevice(RawImage, ScreenDC, R) Then Begin
+      FreeAndNil(result);
+      Raise FPImageException.Create('Failed to get raw image from device');
+    End;
+    IntfImg.SetRawImage(RawImage);
+    result.LoadFromIntfImage(IntfImg);
+  Finally
+    IntfImg.free;
+    ReleaseDC(0, ScreenDC);
+  End;
 End;
 {$ENDIF}
+
+(*
+ * Wandelt "x / y" in einen Punkt um, false wenn das nicht geht.
+ *)
+
+Function TryStrToCoord(Const aText: String; Out aPoint: TPoint): Boolean;
+Var
+  i: Integer;
+Begin
+  i := pos('/', aText);
+  aPoint := point(0, 0);
+  result := (i > 0) And
+    TryStrToInt(trim(copy(aText, 1, i - 1)), aPoint.X) And
+    TryStrToInt(trim(copy(aText, i + 1, length(aText))), aPoint.Y);
+End;
 
 { TForm1 }
 
@@ -151,8 +177,11 @@ End;
 
 Procedure TForm1.Button3Click(Sender: TObject);
 Var
-  p: TPoint;
+  p, t: TPoint;
 Begin
+  // Von Hand eingegebene, noch nicht bestätigte Koordinaten nicht verlieren
+  If TryStrToCoord(Edit4.Text, t) Then p1 := t;
+  If TryStrToCoord(Edit5.Text, t) Then p2 := t;
   // Einlesen der Cursor Positionen
   p := Mouse.CursorPos;
   If Psel Then Begin
@@ -185,6 +214,7 @@ Begin
   End
   Else Begin
     (* Auf Windows erhöhen wir die angeforderten FPS ein kleines Bisschen, weil da irgendwie alles langsammer ist ..*)
+    If Not TakeCoords() Then exit;
     t := 1000 Div max(1, strtointdef(edit1.text, 0){$IFDEF Windows} + 4{$ENDIF}); // Umrechnen FPS in ms pro Periode
     Timer1.Interval := max(10, t);
     Button4.Caption := 'stop capturing';
@@ -194,23 +224,27 @@ Begin
   End;
 End;
 
+Procedure TForm1.Button5Click(Sender: TObject);
+Var
+  s: String;
+Begin
+  s := Edit2.text;
+  If SelectDirectory('Select folder for the screenshots', s, s) Then Begin
+    Edit2.text := s;
+  End;
+End;
+
 Procedure TForm1.Edit4KeyDown(Sender: TObject; Var Key: Word; Shift: TShiftState
   );
 Var
-  a, b, s: String;
-  x, y: integer;
+  p: TPoint;
 Begin
   If key = VK_RETURN Then Begin
-    s := Edit4.Text;
-    a := trim(copy(s, 1, pos('/', s) - 1));
-    b := trim(copy(s, pos('/', s) + 1, length(s)));
-    Try
-      x := strtoint(a);
-      y := strtoint(b);
-      p1.X := x;
-      p1.Y := y;
+    If TryStrToCoord(Edit4.Text, p) Then Begin
+      p1 := p;
       showmessage('new coords set.');
-    Except
+    End
+    Else Begin
       showmessage('Error, during convertion, no changes made.');
     End;
   End;
@@ -219,20 +253,14 @@ End;
 Procedure TForm1.Edit5KeyDown(Sender: TObject; Var Key: Word; Shift: TShiftState
   );
 Var
-  a, b, s: String;
-  x, y: integer;
+  p: TPoint;
 Begin
   If key = VK_RETURN Then Begin
-    s := Edit5.Text;
-    a := trim(copy(s, 1, pos('/', s) - 1));
-    b := trim(copy(s, pos('/', s) + 1, length(s)));
-    Try
-      x := strtoint(a);
-      y := strtoint(b);
-      p2.X := x;
-      p2.Y := y;
+    If TryStrToCoord(Edit5.Text, p) Then Begin
+      p2 := p;
       showmessage('new coords set.');
-    Except
+    End
+    Else Begin
       showmessage('Error, during convertion, no changes made.');
     End;
   End;
@@ -253,7 +281,7 @@ Begin
   Constraints.MaxHeight := Height;
   Constraints.MinWidth := Width;
   p1 := point(0, 0);
-  p2 := point(0, 0);
+  p2 := point(Screen.Width - 1, Screen.Height - 1); // Default = Ganzer Bildschirm
   p1.x := IniPropStorage1.ReadInteger('p1x', p1.x);
   p1.y := IniPropStorage1.ReadInteger('p1y', p1.y);
   p2.x := IniPropStorage1.ReadInteger('p2x', p2.x);
@@ -268,70 +296,101 @@ Begin
   edit3.text := 'screenshoot';
   Edit2.text := IncludeTrailingPathDelimiter(ExtractFilePath(ParamStr(0))) + 'tmp';
   n := 0;
+  ImgCount := 0;
 End;
 
 Procedure TForm1.Timer1Timer(Sender: TObject);
 Var
   bm: TBitmap;
   d: QWord;
-  s: String;
+  s, ext: String;
   png: TPortableNetworkGraphic;
 Begin
   d := GetTickCount64();
   s := IncludeTrailingBackslash(Edit2.text);
   If Not ForceDirectories(s) Then Begin
-    Button4Click(Nil); // Stop recording
-    showmessage('Error, could not create : ' + s);
+    StopWithError('Error, could not create : ' + s);
     exit;
   End;
-  bm := CaptureScreenRect(point(min(p1.x, p2.x), min(p1.y, p2.Y)), point(max(p1.x, p2.x), max(p1.y, p2.Y)));
+  ext := '.bmp';
+  If CheckBox1.Checked Then ext := '.png';
+  // Keine Bilder aus einem früheren Lauf überschreiben
+  While FileExists(s + edit3.text + format('%0.5d', [n]) + ext) Do
+    inc(n);
+  bm := Nil;
+  png := Nil;
   Try
-    If CheckBox1.Checked Then Begin
-      png := TPortableNetworkGraphic.Create;
-      png.Assign(bm);
-      Try
-        png.SaveToFile(s + edit3.text + format('%0.5d', [n]) + '.png');
-      Except
-        On av: exception Do Begin
-          Button4Click(Nil); // Stop recording
-          showmessage(av.Message);
-          png.free;
-          bm.Free;
-          exit;
-        End;
+    Try
+      bm := CaptureScreenRect(point(min(p1.x, p2.x), min(p1.y, p2.Y)), point(max(p1.x, p2.x), max(p1.y, p2.Y)));
+      If CheckBox1.Checked Then Begin
+        png := TPortableNetworkGraphic.Create;
+        png.Assign(bm);
+        png.SaveToFile(s + edit3.text + format('%0.5d', [n]) + ext);
+      End
+      Else Begin
+        bm.SaveToFile(s + edit3.text + format('%0.5d', [n]) + ext);
       End;
+    Finally
       png.free;
-    End
-    Else Begin
-      bm.SaveToFile(s + edit3.text + format('%0.5d', [n]) + '.bmp');
+      bm.Free;
     End;
   Except
     On av: exception Do Begin
-      Button4Click(Nil); // Stop recording
-      showmessage(av.Message);
-      bm.Free;
+      StopWithError(av.Message);
       exit;
     End;
   End;
-  bm.Free;
   inc(n);
+  inc(ImgCount);
   inc(FrameCounter);
   d := GetTickCount64() - d;
   label7.caption :=
     inttostr(d) + LineEnding +
     inttostr(1000 Div max(d, 1)) + LineEnding +
-    inttostr(n);
+    inttostr(ImgCount);
+End;
+
+Procedure TForm1.StopWithError(aMsg: String);
+Begin
+  // Bei "1 screenshot" läuft der Timer nicht, Button4Click würde ihn dann starten
+  If Timer1.Enabled Then Button4Click(Nil);
+  showmessage(aMsg);
+End;
+
+(*
+ * Übernimmt die Koordinaten aus den Eingabefeldern, auch ohne Return
+ *)
+
+Function TForm1.TakeCoords(): Boolean;
+Var
+  a, b: TPoint;
+Begin
+  result := TryStrToCoord(Edit4.Text, a) And TryStrToCoord(Edit5.Text, b);
+  If Not result Then Begin
+    showmessage('Error, P1 and P2 need to have the format "x / y".');
+    exit;
+  End;
+  p1 := a;
+  p2 := b;
 End;
 
 Procedure TForm1.PlotPs();
 Begin
   edit4.text := format('%d / %d', [p1.x, p1.y]);
   edit5.text := format('%d / %d', [p2.x, p2.y]);
+  // Anzeigen, welcher Punkt als nächstes gesetzt wird
+  If Psel Then Begin
+    Button3.Caption := 'Set P2 by mousepos';
+  End
+  Else Begin
+    Button3.Caption := 'Set P1 by mousepos';
+  End;
 End;
 
 Procedure TForm1.Button1Click(Sender: TObject);
 Begin
   // Macht genau 1 Bild
+  If Not TakeCoords() Then exit;
   Timer1Timer(Nil);
 End;
 

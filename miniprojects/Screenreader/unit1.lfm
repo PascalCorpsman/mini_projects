@@ -53,10 +53,23 @@ object Form1: TForm1
     Left = 66
     Height = 23
     Top = 176
-    Width = 121
+    Width = 92
     Anchors = [akTop, akLeft, akRight]
     TabOrder = 2
     Text = 'Edit2'
+  end
+  object Button5: TButton
+    Left = 162
+    Height = 23
+    Hint = 'Select folder'
+    Top = 176
+    Width = 25
+    Anchors = [akTop, akRight]
+    Caption = '...'
+    ParentShowHint = False
+    ShowHint = True
+    TabOrder = 3
+    OnClick = Button5Click
   end
   object Button1: TButton
     Left = 8
@@ -94,6 +107,9 @@ object Form1: TForm1
     Width = 179
     Anchors = [akTop, akLeft, akRight]
     Caption = 'Set Coord by mousepos'
+    Hint = 'Keep this button focused, move the mouse to the position and press Space'
+    ParentShowHint = False
+    ShowHint = True
     TabOrder = 0
     OnClick = Button3Click
   end
