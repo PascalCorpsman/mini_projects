@@ -3,17 +3,18 @@ object Form3: TForm3
   Height = 240
   Top = 107
   Width = 320
-  Caption = 'Form3'
+  ActiveControl = Edit1
+  Caption = 'Server settings'
   ClientHeight = 240
   ClientWidth = 320
   Position = poScreenCenter
   LCLVersion = '4.99.0.0'
   object Button1: TButton
-    Left = 16
+    Left = 96
     Height = 25
     Top = 144
-    Width = 75
-    Caption = 'Testlogin'
+    Width = 100
+    Caption = 'Test login'
     TabOrder = 0
     OnClick = Button1Click
   end
@@ -28,7 +29,8 @@ object Form3: TForm3
     Left = 96
     Height = 26
     Top = 8
-    Width = 152
+    Width = 212
+    Anchors = [akTop, akLeft, akRight]
     TabOrder = 1
     Text = 'Edit1'
   end
@@ -43,7 +45,8 @@ object Form3: TForm3
     Left = 96
     Height = 26
     Top = 38
-    Width = 152
+    Width = 212
+    Anchors = [akTop, akLeft, akRight]
     TabOrder = 2
     Text = 'Edit2'
   end
@@ -58,7 +61,8 @@ object Form3: TForm3
     Left = 96
     Height = 26
     Top = 70
-    Width = 152
+    Width = 212
+    Anchors = [akTop, akLeft, akRight]
     TabOrder = 3
     Text = 'Edit3'
   end
@@ -73,7 +77,8 @@ object Form3: TForm3
     Left = 96
     Height = 26
     Top = 102
-    Width = 152
+    Width = 212
+    Anchors = [akTop, akLeft, akRight]
     EchoMode = emPassword
     PasswordChar = '*'
     TabOrder = 4
@@ -84,6 +89,8 @@ object Form3: TForm3
     Height = 25
     Top = 208
     Width = 75
+    Anchors = [akRight, akBottom]
+    Default = True
     Caption = 'OK'
     ModalResult = 1
     TabOrder = 5
@@ -93,6 +100,8 @@ object Form3: TForm3
     Height = 25
     Top = 208
     Width = 75
+    Anchors = [akLeft, akBottom]
+    Cancel = True
     Caption = 'Cancel'
     ModalResult = 2
     TabOrder = 6

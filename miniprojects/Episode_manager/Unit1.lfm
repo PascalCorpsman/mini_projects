@@ -3,9 +3,9 @@ object Form1: TForm1
   Height = 363
   Top = 107
   Width = 645
-  ActiveControl = Button14
-  BorderIcons = [biSystemMenu, biMinimize]
-  BorderStyle = bsSingle
+  Constraints.MinWidth = 645
+  Constraints.MinHeight = 363
+  ActiveControl = Edit1
   Caption = 'Form1'
   ClientHeight = 363
   ClientWidth = 645
@@ -20,7 +20,7 @@ object Form1: TForm1
     Height = 16
     Top = 8
     Width = 91
-    Caption = 'Actuall database :'
+    Caption = 'Actual database :'
     ParentColor = False
   end
   object Label2: TLabel
@@ -36,6 +36,7 @@ object Form1: TForm1
     Height = 25
     Top = 328
     Width = 625
+    Anchors = [akLeft, akRight, akBottom]
     Caption = '&Close'
     TabOrder = 0
     OnClick = Button1Click
@@ -91,7 +92,7 @@ object Form1: TForm1
     Height = 168
     Top = 144
     Width = 305
-    Caption = 'Datensatz Editor '
+    Caption = 'Dataset editor '
     ClientHeight = 151
     ClientWidth = 303
     TabOrder = 2
@@ -160,7 +161,7 @@ object Form1: TForm1
       Height = 25
       Top = 112
       Width = 110
-      Caption = '&Empty fields'
+      Caption = 'Empty &fields'
       TabOrder = 4
       OnClick = Button6Click
     end
@@ -170,6 +171,7 @@ object Form1: TForm1
     Height = 280
     Top = 32
     Width = 305
+    Anchors = [akTop, akLeft, akRight, akBottom]
     Caption = ' Work with the database '
     ClientHeight = 263
     ClientWidth = 303
@@ -187,6 +189,7 @@ object Form1: TForm1
       Height = 16
       Top = 69
       Width = 43
+      Anchors = [akTop, akRight]
       Caption = 'Season :'
       ParentColor = False
     end
@@ -195,7 +198,8 @@ object Form1: TForm1
       Height = 25
       Top = 40
       Width = 272
-      Caption = '&Show random entry'
+      Anchors = [akTop, akLeft, akRight]
+      Caption = 'Show &random entry'
       TabOrder = 0
       OnClick = Button7Click
     end
@@ -204,6 +208,7 @@ object Form1: TForm1
       Height = 25
       Top = 193
       Width = 49
+      Anchors = [akLeft, akBottom]
       Caption = '&All'
       TabOrder = 1
       OnClick = Button8Click
@@ -213,6 +218,7 @@ object Form1: TForm1
       Height = 25
       Top = 193
       Width = 49
+      Anchors = [akLeft, akBottom]
       Caption = '&None'
       TabOrder = 2
       OnClick = Button9Click
@@ -222,17 +228,18 @@ object Form1: TForm1
       Height = 25
       Top = 224
       Width = 272
-      Caption = 'Show selected database parts'
+      Anchors = [akLeft, akRight, akBottom]
+      Caption = 'Show / edit the &episodes'
       TabOrder = 3
       OnClick = Button12Click
     end
     object CheckBox1: TCheckBox
       Left = 14
       Height = 22
-      Hint = 'nutze auch als gesehen markierte Einträge'
+      Hint = 'The random entry is also chosen from the entries that are marked as seen'
       Top = 5
       Width = 97
-      Caption = 'U&se all entries'
+      Caption = '&Use also seen entries'
       ParentShowHint = False
       ShowHint = True
       TabOrder = 4
@@ -242,6 +249,7 @@ object Form1: TForm1
       Height = 97
       Top = 88
       Width = 174
+      Anchors = [akTop, akLeft, akRight, akBottom]
       ItemHeight = 0
       TabOrder = 5
       TopIndex = -1
@@ -251,6 +259,7 @@ object Form1: TForm1
       Height = 97
       Top = 88
       Width = 90
+      Anchors = [akTop, akRight, akBottom]
       ItemHeight = 0
       TabOrder = 6
       TopIndex = -1
@@ -260,6 +269,7 @@ object Form1: TForm1
       Height = 25
       Top = 193
       Width = 35
+      Anchors = [akRight, akBottom]
       Caption = 'A&ll'
       TabOrder = 7
       OnClick = Button10Click
@@ -269,6 +279,7 @@ object Form1: TForm1
       Height = 25
       Top = 193
       Width = 49
+      Anchors = [akRight, akBottom]
       Caption = 'N&one'
       TabOrder = 8
       OnClick = Button11Click
@@ -289,6 +300,9 @@ object Form1: TForm1
     Height = 24
     Top = 1
     Width = 24
+    ShowHint = True
+    Hint = 'Upload the database to the server'
+    Anchors = [akTop, akRight]
     Images = ImageList1
     ImageIndex = 0
     OnClick = SpeedButton1Click
@@ -298,6 +312,9 @@ object Form1: TForm1
     Height = 24
     Top = 1
     Width = 24
+    ShowHint = True
+    Hint = 'Server settings'
+    Anchors = [akTop, akRight]
     Images = ImageList1
     ImageIndex = 2
     OnClick = SpeedButton2Click
@@ -307,19 +324,23 @@ object Form1: TForm1
     Height = 24
     Top = 2
     Width = 24
+    ShowHint = True
+    Hint = 'Download the database from the server and compare it'
+    Anchors = [akTop, akRight]
     Images = ImageList1
     ImageIndex = 1
     OnClick = SpeedButton3Click
   end
   object OpenDialog1: TOpenDialog
     DefaultExt = '.edb'
-    Filter = 'Episoden Datenbank|*.edb|Alle|*.*'
+    Filter = 'Episode database|*.edb|All|*.*'
     Left = 112
     Top = 80
   end
   object SaveDialog1: TSaveDialog
+    Options = [ofOverwritePrompt, ofEnableSizing, ofViewDetail]
     DefaultExt = '.edb'
-    Filter = 'Episoden Datenbank|*.edb|Alle|*.*'
+    Filter = 'Episode database|*.edb|All|*.*'
     Left = 272
     Top = 80
   end

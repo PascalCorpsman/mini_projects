@@ -3,7 +3,7 @@ object Form2: TForm2
   Height = 514
   Top = 107
   Width = 796
-  ActiveControl = CheckListBox1
+  ActiveControl = Edit1
   Caption = 'Form2'
   ClientHeight = 514
   ClientWidth = 796
@@ -12,6 +12,7 @@ object Form2: TForm2
   Position = poScreenCenter
   LCLVersion = '4.99.0.0'
   OnCreate = FormCreate
+  OnShow = FormShow
   object Label1: TLabel
     Left = 16
     Height = 16
@@ -25,21 +26,31 @@ object Form2: TForm2
     Left = 8
     Height = 25
     Top = 432
-    Width = 200
+    Width = 130
     Anchors = [akLeft, akBottom]
     Caption = 'Mark as seen'
-    TabOrder = 0
+    TabOrder = 2
     OnClick = Button1Click
   end
   object Button2: TButton
-    Left = 216
+    Left = 144
     Height = 25
     Top = 432
-    Width = 200
+    Width = 130
     Anchors = [akLeft, akBottom]
     Caption = 'Mark as unseen'
-    TabOrder = 1
+    TabOrder = 3
     OnClick = Button2Click
+  end
+  object Button6: TButton
+    Left = 280
+    Height = 25
+    Top = 432
+    Width = 130
+    Anchors = [akLeft, akBottom]
+    Caption = '&Edit / delete'
+    TabOrder = 4
+    OnClick = Button6Click
   end
   object Button3: TButton
     Left = 714
@@ -48,7 +59,7 @@ object Form2: TForm2
     Width = 73
     Anchors = [akRight, akBottom]
     Caption = '&None'
-    TabOrder = 2
+    TabOrder = 6
     OnClick = Button3Click
   end
   object Button4: TButton
@@ -58,7 +69,7 @@ object Form2: TForm2
     Width = 75
     Anchors = [akRight, akBottom]
     Caption = '&All'
-    TabOrder = 3
+    TabOrder = 5
     OnClick = Button4Click
   end
   object Button5: TButton
@@ -66,25 +77,70 @@ object Form2: TForm2
     Height = 25
     Top = 472
     Width = 779
+    Cancel = True
     Anchors = [akLeft, akRight, akBottom]
     Caption = '&Close'
-    TabOrder = 4
+    TabOrder = 7
     OnClick = Button5Click
   end
-  object CheckListBox1: TCheckListBox
+  object Label2: TLabel
     Left = 8
-    Height = 384
+    Height = 16
+    Top = 14
+    Width = 34
+    Caption = 'Filter :'
+    ParentColor = False
+  end
+  object Edit1: TEdit
+    Left = 64
+    Height = 26
     Top = 8
+    Width = 723
+    Anchors = [akTop, akLeft, akRight]
+    TabOrder = 0
+    OnChange = Edit1Change
+  end
+  object StringGrid1: TStringGrid
+    Left = 8
+    Height = 352
+    Top = 40
     Width = 779
     Anchors = [akTop, akLeft, akRight, akBottom]
-    Font.CharSet = ANSI_CHARSET
-    Font.Height = -13
-    Font.Name = 'Monospace'
-    Font.Pitch = fpFixed
-    ItemHeight = 0
-    ParentFont = False
-    TabOrder = 5
-    TopIndex = -1
-    OnDblClick = CheckListBox1DblClick
+    AutoFillColumns = True
+    ColCount = 5
+    Columns = <    
+      item
+        ButtonStyle = cbsCheckboxColumn
+        MaxSize = 32
+        SizePriority = 0
+        Title.Caption = ''
+        Width = 32
+      end    
+      item
+        ReadOnly = True
+        SizePriority = 0
+        Title.Caption = 'Seen'
+        Width = 56
+      end    
+      item
+        ReadOnly = True
+        Title.Caption = 'Series'
+      end    
+      item
+        ReadOnly = True
+        SizePriority = 0
+        Title.Caption = 'Season'
+        Width = 72
+      end    
+      item
+        ReadOnly = True
+        Title.Caption = 'Episode'
+      end>
+    FixedCols = 0
+    Options = [goFixedVertLine, goFixedHorzLine, goVertLine, goHorzLine, goColSizing, goEditing, goRowHighlight, goThumbTracking, goSmoothScroll]
+    RowCount = 1
+    TabOrder = 1
+    OnDblClick = StringGrid1DblClick
+    OnKeyDown = StringGrid1KeyDown
   end
 end
