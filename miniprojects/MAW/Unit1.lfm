@@ -200,6 +200,7 @@ object Form1: TForm1
   object SaveDialog1: TSaveDialog
     DefaultExt = '.maw'
     Filter = 'Marionette|*.maw|All|*.*'
+    Options = [ofOverwritePrompt, ofEnableSizing, ofViewDetail]
     Left = 48
     Top = 32
   end

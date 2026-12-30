@@ -240,12 +240,16 @@ End;
 
 Procedure TForm1.Panel1MouseDown(Sender: TObject; Button: TMouseButton;
   Shift: TShiftState; X, Y: Integer);
+Var
+  i: Integer;
 Begin
   mouse.x := x;
   mouse.y := y;
   // Wenn wir nur Teile des Mänches Auswählen wollen.
   If ssleft In shift Then Begin
-    Selected := man.Select(x, form1.OpenGLControl1.height - 1 - y);
+    i := man.Select(x, form1.OpenGLControl1.height - 1 - y);
+    // Klick daneben: die Auswahl bleibt, SelectBodyPart ignoriert die 0 ja auch
+    If i <> 0 Then Selected := i;
     man.SelectBodyPart(Selected);
     //    Caption := inttostr(Selected);
   End;
