@@ -96,7 +96,8 @@ End;
 
 Procedure TForm6.FormCloseQuery(Sender: TObject; Var CanClose: Boolean);
 Begin
-  If form7.Visible Then Form7.Hide;
+  CanClose := AskChange();
+  If CanClose And form7.Visible Then Form7.Hide;
 End;
 
 Procedure TForm6.FormDestroy(Sender: TObject);
@@ -178,7 +179,7 @@ Var
   f: String;
 Begin
   // Save
-  If fChanged Then Begin
+  If fChanged And (ListBox1.ItemIndex <> -1) Then Begin
     sl := TStringList.Create;
     sl.Text := SynEdit1.Text;
     f := fPath + ListBox1.Items[ListBox1.ItemIndex] + '.script';
@@ -194,13 +195,14 @@ Var
 Begin
   // Delete
   If ListBox1.ItemIndex = -1 Then exit;
-  If id_yes = Application.MessageBox(pchar('Are you shure you want to delete the script: ' + ListBox1.Items[ListBox1.ItemIndex]), 'Question', MB_YESNO Or MB_ICONQUESTION) Then Begin
+  If id_yes = Application.MessageBox(pchar('Are you sure you want to delete the script: ' + ListBox1.Items[ListBox1.ItemIndex]), 'Question', MB_YESNO Or MB_ICONQUESTION) Then Begin
     f := fPath + ListBox1.Items[ListBox1.ItemIndex] + '.script';
     If Not DeleteFileUTF8(f) Then Begin
       showmessage('Error, could not delete: ' + f);
     End
     Else Begin
       ListBox1.Items.Delete(ListBox1.ItemIndex);
+      fChanged := false; // Die Änderungen sind mit gelöscht
       LoadFirstOrEmpty();
     End;
   End;
@@ -238,7 +240,7 @@ End;
 
 Procedure TForm6.ToolButton8Click(Sender: TObject);
 Begin
-  If AskChange() Then close;
+  close;
 End;
 
 Procedure TForm6.LoadFirstOrEmpty();
@@ -250,13 +252,14 @@ Begin
   Else Begin
     SynEdit1.text := 'Create a new script';
     SynEdit1.ReadOnly := true;
+    fChanged := false;
   End;
 End;
 
 Function TForm6.AskChange(): Boolean;
 Begin
   If fChanged Then Begin
-    If ID_YES = application.MessageBox('You did some changes, they get lost if you switch to a other script, change now?', 'Warning', MB_YESNO Or MB_ICONQUESTION) Then Begin
+    If ID_YES = application.MessageBox('You did some changes, they get lost if you proceed now, do you want to continue?', 'Warning', MB_YESNO Or MB_ICONQUESTION) Then Begin
       result := true;
     End
     Else Begin
@@ -273,6 +276,7 @@ Var
   sl: TStringList;
   i: Integer;
 Begin
+  fChanged := false;
   ListBox1.Clear;
   fPath := IncludeTrailingPathDelimiter(Path);
   sl := FindAllFiles(fpath, '*.script', false);

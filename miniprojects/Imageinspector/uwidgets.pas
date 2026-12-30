@@ -41,6 +41,10 @@ Type
 
   { TKnob }
 
+  (*
+   * Left / Top ist die Mitte des Knopfes in Bildkoordinaten, nur so ist die Position
+   * unabhängig von der Zoomstufe (der Knopf selbst ist immer 10x10 Bildschirmpixel groß).
+   *)
   TKnob = Class(TEventerClass)
   private
     fParent: TMeasureElement;
@@ -64,6 +68,7 @@ Type
     Function TextHeight(Text: String): integer;
     Function TextWidth(Text: String): Integer;
   protected
+    Function GetClientRect: Trect; override;
     Procedure DblClick; override;
   public
     ReadOnly: Boolean;
@@ -424,6 +429,11 @@ Const
     (index: 10; Cls: TArrow)
     );
 
+  (*
+   * In der Projektdatei stehen die Punkte wie immer schon 5 Pixel links oberhalb
+   *)
+  FileKnobOffset = 5;
+
 Procedure Nop;
 Begin
 
@@ -486,13 +496,12 @@ End;
 
 Procedure RenderCircle(Const Canvas: TCanvas; M: Tpoint; r: integer);
 Var
-  d, rr, mm: TPoint;
+  rr, mm: TPoint;
 Begin
   mm := InverseTransformRoutine(m.x, m.y);
   rr := InverseTransformRoutine(r, r, true);
-  d := Point(5, 5);
   Canvas.brush.Style := bsClear;
-  Canvas.Ellipse(mm.x - rr.x + d.x, mm.y - rr.y + d.y, mm.x + rr.x + d.x, mm.y + rr.y + d.y);
+  Canvas.Ellipse(mm.x - rr.x, mm.y - rr.y, mm.x + rr.x, mm.y + rr.y);
   Canvas.brush.Style := bsSolid;
 End;
 
@@ -502,28 +511,26 @@ End;
 
 Procedure RenderArc(Const Canvas: TCanvas; Center: TPoint; r: integer; Start, Stop: TPoint);
 Var
-  st, sp, d, rr, mm: TPoint;
+  st, sp, rr, mm: TPoint;
 Begin
   // TODO: Das Problem ist beim nicht 1:1 Scallieren verzieht es den Arc leider :(
   mm := InverseTransformRoutine(Center.x, Center.y);
   rr := InverseTransformRoutine(r, r, true);
-  d := point(5, 5);
   sp := InverseTransformRoutine(Start.x, Start.y);
   st := InverseTransformRoutine(Stop.x, Stop.y);
   // TODO: Eigentlich sollt der Brush unsichtbar sein, das klappt aber aus irgend einem Grund nicht :(
   Canvas.brush.Style := bsClear;
-  Canvas.Arc(mm.x - rr.x + d.x, mm.y - rr.y + d.y, mm.x + rr.x + d.x, mm.y + rr.y + d.y, st.X, st.y, sp.x, sp.y);
+  Canvas.Arc(mm.x - rr.x, mm.y - rr.y, mm.x + rr.x, mm.y + rr.y, st.X, st.y, sp.x, sp.y);
   Canvas.brush.Style := bsSolid;
 End;
 
 Procedure RenderLine(Const Canvas: TCanvas; p1, p2: TPoint);
 Var
-  d, pp1, pp2: Tpoint;
+  pp1, pp2: Tpoint;
 Begin
   pp1 := InverseTransformRoutine(p1.x, p1.y);
   pp2 := InverseTransformRoutine(p2.x, p2.y);
-  d := Point(5, 5);
-  Canvas.Line(pp1.x + d.x, pp1.y + d.y, pp2.x + d.x, pp2.y + d.y);
+  Canvas.Line(pp1.x, pp1.y, pp2.x, pp2.y);
 End;
 
 Function toPoint(Const Knob: TKnob): Tpoint;
@@ -722,7 +729,7 @@ End;
 
 Procedure TArrow.Render;
 Var
-  p1, p2, d: TPoint;
+  p1, p2: TPoint;
 Begin
   If Enabled Then Begin
     fOwner.Canvas.pen.Color := clGreen;
@@ -733,8 +740,7 @@ Begin
   fOwner.Canvas.pen.Width := 2;
   p1 := InverseTransformRoutine(fPoints[0].Left, fPoints[0].Top);
   p2 := InverseTransformRoutine(fPoints[1].Left, fPoints[1].Top);
-  d := point(5, 5);
-  RenderArrow(fOwner.Canvas, p1 + d, p2 + d);
+  RenderArrow(fOwner.Canvas, p1, p2);
   fOwner.Canvas.pen.Width := 1;
   // Der Pfeil Rendert seine Knöpfe nicht, obwohl sie da sind ;)
   //  fPoints[0].Render;
@@ -1121,7 +1127,7 @@ Begin
   End;
   Stringgrid.Cells[GridIndexID, i] := inttostr(Index);
   Stringgrid.Cells[GridIndexObjType, i] := '3-Point-Circle';
-  Stringgrid.Cells[GridIndexMUnit, i] := 'Circumfence';
+  Stringgrid.Cells[GridIndexMUnit, i] := 'Circumference';
   Stringgrid.Cells[GridIndexValue, i] := format('%0.2f', [GetCircumfence()]);
   Stringgrid.Cells[GridIndexUnit, i] := GetPixelUnit();
 
@@ -1168,7 +1174,7 @@ End;
 Procedure T3PointCircle.RefreshText;
 Begin
   fText.Text :=
-    format('Circumfence: %0.2f %s', [GetCircumfence(), GetPixelUnit()]) + LineEnding +
+    format('Circumference: %0.2f %s', [GetCircumfence(), GetPixelUnit()]) + LineEnding +
   format('Area: %0.2f %s', [GetArea(), GetPixelAreaUnit()]) + LineEnding +
   format('Diameter: %0.2f %s', [GetDiameter(), GetPixelUnit()]);
 End;
@@ -1287,7 +1293,7 @@ Begin
   End;
   Stringgrid.Cells[GridIndexID, i] := inttostr(Index);
   Stringgrid.Cells[GridIndexObjType, i] := 'Circle';
-  Stringgrid.Cells[GridIndexMUnit, i] := 'Circumfence';
+  Stringgrid.Cells[GridIndexMUnit, i] := 'Circumference';
   Stringgrid.Cells[GridIndexValue, i] := format('%0.2f', [GetCircumfence()]);
   Stringgrid.Cells[GridIndexUnit, i] := GetPixelUnit();
 
@@ -1327,7 +1333,7 @@ End;
 Procedure T2PointCircle.RefreshText;
 Begin
   fText.Text :=
-    format('Circumfence: %0.2f %s', [GetCircumfence(), GetPixelUnit()]) + LineEnding +
+    format('Circumference: %0.2f %s', [GetCircumfence(), GetPixelUnit()]) + LineEnding +
   format('Area: %0.2f %s', [GetArea(), GetPixelAreaUnit()]) + LineEnding +
   format('Diameter: %0.2f %s', [GetDiameter(), GetPixelUnit()]);
 End;
@@ -1698,7 +1704,7 @@ End;
 Procedure TRectangle.Render;
 Var
   i: Integer;
-  pp1, pp2, pp3, pp4, d: TPoint;
+  pp1, pp2, pp3, pp4: TPoint;
 Begin
   If Visible Then Begin
     fOwner.canvas.Pen.Color := clblack;
@@ -1709,15 +1715,14 @@ Begin
     Else Begin
       fOwner.canvas.Pen.Color := clRed;
     End;
-    d := Point(5, 5);
     pp1 := InverseTransformRoutine(fPoints[0].left, fPoints[0].top);
     pp2 := InverseTransformRoutine(p1.left, p1.top);
     pp3 := InverseTransformRoutine(fPoints[1].left, fPoints[1].top);
     pp4 := InverseTransformRoutine(p2.left, p2.top);
-    fOwner.Canvas.Line(pp1 + d, pp2 + d);
-    fOwner.Canvas.Line(pp2 + d, pp3 + d);
-    fOwner.Canvas.Line(pp3 + d, pp4 + d);
-    fOwner.Canvas.Line(pp4 + d, pp1 + d);
+    fOwner.Canvas.Line(pp1, pp2);
+    fOwner.Canvas.Line(pp2, pp3);
+    fOwner.Canvas.Line(pp3, pp4);
+    fOwner.Canvas.Line(pp4, pp1);
     fOwner.canvas.Pen.Width := 1;
     p1.Render;
     p2.Render;
@@ -1744,7 +1749,7 @@ End;
 Procedure TPolygon.Render;
 Var
   i: integer;
-  pp1, pp2, d: TPoint;
+  pp1, pp2: TPoint;
 Begin
   If Visible Then Begin
     fOwner.canvas.Pen.Color := clblack;
@@ -1755,15 +1760,14 @@ Begin
     Else Begin
       fOwner.canvas.Pen.Color := clRed;
     End;
-    d := Point(5, 5);
     For i := 0 To high(fPoints) - 1 Do Begin
       pp1 := InverseTransformRoutine(fPoints[i].left, fPoints[i].top);
       pp2 := InverseTransformRoutine(fPoints[i + 1].left, fPoints[i + 1].top);
-      fOwner.canvas.Line(pp1.X + d.x, pp1.Y + d.y, pp2.X + d.x, pp2.Y + d.y);
+      fOwner.canvas.Line(pp1.X, pp1.Y, pp2.X, pp2.Y);
     End;
     pp1 := InverseTransformRoutine(fPoints[high(fPoints)].left, fPoints[high(fPoints)].top);
     pp2 := InverseTransformRoutine(fPoints[0].left, fPoints[0].top);
-    fOwner.canvas.Line(pp1.X + d.x, pp1.Y + d.y, pp2.X + d.x, pp2.Y + d.y);
+    fOwner.canvas.Line(pp1.X, pp1.Y, pp2.X, pp2.Y);
     fOwner.canvas.Pen.Width := 1;
   End;
   For i := 0 To high(fPoints) Do Begin
@@ -1889,7 +1893,7 @@ End;
 Procedure TMultiLine.Render;
 Var
   i: integer;
-  pp1, pp2, d: TPoint;
+  pp1, pp2: TPoint;
 Begin
   If Visible Then Begin
     fOwner.canvas.Pen.Color := clblack;
@@ -1900,11 +1904,10 @@ Begin
     Else Begin
       fOwner.canvas.Pen.Color := clRed;
     End;
-    d := point(5, 5);
     For i := 0 To high(fPoints) - 1 Do Begin
       pp1 := InverseTransformRoutine(fPoints[i].left, fPoints[i].top);
       pp2 := InverseTransformRoutine(fPoints[i + 1].left, fPoints[i + 1].top);
-      fOwner.canvas.Line(pp1.X + d.x, pp1.Y + d.y, pp2.X + d.x, pp2.Y + d.y);
+      fOwner.canvas.Line(pp1.X, pp1.Y, pp2.X, pp2.Y);
     End;
     fOwner.canvas.Pen.Width := 1;
   End;
@@ -1941,6 +1944,15 @@ Begin
   result := uwidgets.TextWidth(FOwner.Canvas, Text);
 End;
 
+Function TTextField.GetClientRect: Trect;
+Var
+  p: TPoint;
+Begin
+  // Bei den Texten ist Left / Top die linke obere Ecke
+  p := TransformRoutine2(width, Height, true);
+  result := Rect(left, top, left + p.X, top + p.Y);
+End;
+
 Procedure TTextField.DblClick;
 Begin
   If assigned(FOwner.OnDblClick) Then Begin
@@ -1962,6 +1974,9 @@ Begin
     FOwner.canvas.Pen.Color := clred;
   End;
   FOwner.canvas.Brush.Color := clBlack;
+  // Beim Laden im FormCreate stimmt die Schrift des Canvas noch nicht
+  width := TextWidth(fText) + 10;
+  Height := TextHeight(fText) + 10;
   p := InverseTransformRoutine(left, top);
   d := point(Width, Height);
   FOwner.canvas.Rectangle(p.x, p.y, p.x + d.x, p.y + d.y);
@@ -2112,14 +2127,11 @@ End;
 Function TMeasureElement.Hit(x, y: Integer): Boolean;
 Var
   i: Integer;
-  p: TPoint;
 Begin
-  p := TransformRoutine2(fText.width, fText.Height, true);
-  result := PointInRect(point(x, y), Rect(fText.left, fText.top, fText.left + p.X, fText.top + p.Y));
+  result := PointInRect(point(x, y), fText.ClientRect);
   If Not result Then Begin
     For i := 0 To high(fPoints) Do Begin
-      p := TransformRoutine2(fPoints[i].width, fPoints[i].Height, true);
-      If PointInRect(point(x, y), Rect(fPoints[i].left, fPoints[i].top, fPoints[i].left + p.X, fPoints[i].top + p.Y)) Then Begin
+      If PointInRect(point(x, y), fPoints[i].ClientRect) Then Begin
         result := true;
         break;
       End;
@@ -2167,7 +2179,7 @@ Begin
   j := length(fPoints);
   stream.Write(j, SizeOf(j));
   For i := 0 To high(fPoints) Do Begin
-    p := point(fPoints[i].Left, fPoints[i].Top);
+    p := point(fPoints[i].Left - FileKnobOffset, fPoints[i].Top - FileKnobOffset);
     stream.Write(p, SizeOf(p));
   End;
   // Die Position der Beschriftung Speichern
@@ -2185,20 +2197,24 @@ Var
 Begin
   pts := Nil;
   j := 0;
-  Stream.Read(j, SizeOf(j));
+  Stream.ReadBuffer(j, SizeOf(j));
+  If (j < 0) Or (j > (Stream.Size - Stream.Position) Div sizeof(TPoint)) Then Begin
+    Raise Exception.Create('Invalid number of points.');
+  End;
   setlength(pts, j);
   For i := 0 To high(pts) Do Begin
-    Stream.Read(pts[i], sizeof(pts[i]));
+    Stream.ReadBuffer(pts[i], sizeof(pts[i]));
+    pts[i] := pts[i] + point(FileKnobOffset, FileKnobOffset);
   End;
   SetPoints(pts);
   // Die Beschriftung muss zuerst Erzeugt und Initialisiert werden
   InitText();
   // Dann kann sie gesetzt werden
   j := 0;
-  Stream.Read(j, SizeOf(j));
+  Stream.ReadBuffer(j, SizeOf(j));
   fText.Left := j;
   j := 0;
-  Stream.Read(j, SizeOf(j));
+  Stream.ReadBuffer(j, SizeOf(j));
   fText.Top := j;
 End;
 
@@ -2209,10 +2225,15 @@ Var
   j: int32;
 Begin
   j := -1;
-  stream.Read(j, SizeOf(j));
+  stream.ReadBuffer(j, SizeOf(j));
   cls := IdentifierToClass(j);
   result := cls.Create(Owner);
-  result.LoadFromStream(Stream);
+  Try
+    result.LoadFromStream(Stream);
+  Except
+    result.free;
+    Raise;
+  End;
 End;
 
 { TMetrik }
@@ -2235,7 +2256,7 @@ Procedure TMetrik.LoadFromStream(Const Stream: TStream);
 Begin
   Inherited LoadFromStream(Stream);
   fDistance := 0;
-  stream.Read(fDistance, sizeof(fDistance));
+  stream.ReadBuffer(fDistance, sizeof(fDistance));
   (*
    * LoadfromStream Initialisiert den Text, die Metrik hat aber keinen,
    * also machen wir das hier wieder rückgängig.
@@ -2294,7 +2315,7 @@ Var
   p: TPoint;
 Begin
   p := TransformRoutine2(width, Height, true);
-  result := Rect(left, top, left + p.X, top + p.Y);
+  result := Rect(left - p.X Div 2, top - p.Y Div 2, left + p.X Div 2, top + p.Y Div 2);
 End;
 
 Procedure TKnob.MouseDown(Button: TMouseButton; Shift: TShiftState; X,
@@ -2328,8 +2349,8 @@ Begin
   Else Begin
     fOwner.canvas.Brush.Color := clred;
   End;
-  p := InverseTransformRoutine(left, top);
   d := point(Width, height);
+  p := InverseTransformRoutine(left, top) - point(Width Div 2, height Div 2);
   fOwner.canvas.Rectangle(p.x, p.y, p.x + d.x, p.y + d.y);
 End;
 
@@ -2359,8 +2380,8 @@ Procedure TPreview.Render(Const Canvas: TCanvas);
   Begin
     canvas.Brush.Color := clgreen;
     Canvas.pen.Color := clblack;
-    p := InverseTransformRoutine(p.x, p.y);
     d := Point(10, 10);
+    p := InverseTransformRoutine(p.x, p.y) - point(5, 5);
     canvas.Rectangle(p.x, p.y, p.x + d.x, p.y + d.y);
   End;
 Var

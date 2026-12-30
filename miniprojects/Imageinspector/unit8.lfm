@@ -154,7 +154,7 @@ object Form8: TForm8
     ItemIndex = 0
     Items.Strings = (
       'Separat'
-      'Commulativ'
+      'Cumulative'
     )
     OnClick = ComboBox1Change
     TabOrder = 3
