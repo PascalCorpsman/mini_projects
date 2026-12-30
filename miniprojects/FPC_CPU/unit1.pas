@@ -363,7 +363,7 @@ Begin
   If fCMDs[PipeLine[i]].PipelineStep = psFetch Then Begin
     aLine := fCMDs[PipeLine[i]].Line - 1;
     If (aline < SynEdit1.TopLine) Or
-      (aline > SynEdit1.BottomLine - 3) Then Begin
+      (aline > SynEdit1.TopLine + SynEdit1.LinesInWindow - 3) Then Begin
       SynEdit1.TopLine := max(0, aLine - SynEdit1.LinesInWindow + 5);
     End;
   End;
@@ -540,7 +540,7 @@ Begin
     button3.caption := 'Auto step [ms]';
   End
   Else Begin
-    timer1.interval := strtointdef(edit7.text, DefaultAutoStepTimeInMS);
+    timer1.interval := max(1, strtointdef(edit7.text, DefaultAutoStepTimeInMS)); // 0 = der Timer feuert nie
     Timer1.Enabled := true;
     button3.caption := 'Stop';
   End;
