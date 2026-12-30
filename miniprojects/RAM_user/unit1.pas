@@ -163,7 +163,16 @@ Var
   j: Integer;
 Begin
   If fBlockIndex <= high(fBlocks) Then Begin
-    setlength(fBlocks[fBlockIndex], fBlocksize);
+    Try
+      setlength(fBlocks[fBlockIndex], fBlocksize);
+    Except
+      On e: Exception Do Begin
+        Timer1.Enabled := false; // Sonst kommt die Meldung bei jedem Timer Event
+        updateRAMUsageInfo;
+        showmessage('Allocation stopped: ' + e.Message);
+        exit;
+      End;
+    End;
     If CheckBox1.Checked Then Begin
       For j := 0 To high(fBlocks[fBlockIndex]) Do Begin
         fBlocks[fBlockIndex, j] := Random(256);
@@ -182,7 +191,7 @@ Var
   i: integer;
   s: UInt64;
 Begin
-  s := length(fBlocks) * 4;
+  s := length(fBlocks) * sizeof(Pointer);
   For i := 0 To high(fBlocks) Do Begin
     s := s + length(fBlocks[i]);
   End;
@@ -208,20 +217,26 @@ Procedure TForm1.Button1Click(Sender: TObject);
 Var
   i, Delta, j: integer;
 Begin
-  fBlocksize := strtointdef(edit1.text, 0);
-  fBlockCount := strtointdef(edit2.text, 0);
+  fBlocksize := max(0, strtointdef(edit1.text, 0));
+  fBlockCount := max(0, strtointdef(edit2.text, 0));
   // Allocate
   Button1.Enabled := false;
+  Button2.Enabled := true;
   If RadioButton1.Checked Then Begin
     // Instant
-    setlength(fBlocks, fBlockCount);
-    For i := 0 To fBlockCount - 1 Do Begin
-      setlength(fblocks[i], fBlocksize);
-      If CheckBox1.Checked Then Begin
-        For j := 0 To high(fBlocks[i]) Do Begin
-          fBlocks[i, j] := Random(256);
+    Try
+      setlength(fBlocks, fBlockCount);
+      For i := 0 To fBlockCount - 1 Do Begin
+        setlength(fblocks[i], fBlocksize);
+        If CheckBox1.Checked Then Begin
+          For j := 0 To high(fBlocks[i]) Do Begin
+            fBlocks[i, j] := Random(256);
+          End;
         End;
       End;
+    Except
+      On e: Exception Do
+        showmessage('Allocation stopped: ' + e.Message);
     End;
     updateRAMUsageInfo;
   End
@@ -233,7 +248,6 @@ Begin
     setlength(fBlocks, fBlockCount);
     fBlockIndex := 0;
   End;
-  Button2.Enabled := true;
 End;
 
 End.
