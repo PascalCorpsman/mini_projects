@@ -27,7 +27,7 @@ object Form1: TForm1
     Height = 30
     Top = 8
     Width = 60
-    Caption = 'Normal :'#13#10'Simualtion:'
+    Caption = 'Normal :'#13#10'Simulation:'
     ParentColor = False
     ParentFont = False
   end
@@ -178,7 +178,7 @@ object Form1: TForm1
     end
   end
   object Button5: TButton
-    Left = 365
+    Left = 504
     Height = 25
     Top = 8
     Width = 75
@@ -208,6 +208,7 @@ object Form1: TForm1
     OnReceive = LTCPComponent2Receive
     OnError = LTCPComponent2Error
     OnConnect = LTCPComponent2Connect
+    OnDisconnect = LTCPComponent2Disconnect
     OnCanSend = LTCPComponent2CanSend
     Timeout = 0
     ReuseAddress = False

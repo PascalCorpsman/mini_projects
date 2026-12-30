@@ -84,6 +84,7 @@ Type
     Procedure LTCPComponent1Receive(aSocket: TLSocket);
     Procedure LTCPComponent2CanSend(aSocket: TLSocket);
     Procedure LTCPComponent2Connect(aSocket: TLSocket);
+    Procedure LTCPComponent2Disconnect(aSocket: TLSocket);
     Procedure LTCPComponent2Error(Const msg: String; aSocket: TLSocket);
     Procedure LTCPComponent2Receive(aSocket: TLSocket);
   private
@@ -246,6 +247,7 @@ Begin
         sent := 0;
         setlength(p^.Data, 0);
         dispose(p);
+        aSocket.UserData := Nil; // Sonst greift ein spätes OnCanSend auf p zu
         pc2_to_pc1.Pop;
       End;
     Until sent = 0;
@@ -322,6 +324,7 @@ Begin
         sent := 0;
         setlength(p^.Data, 0);
         dispose(p);
+        aSocket.UserData := Nil; // Sonst greift ein spätes OnCanSend auf p zu
         pc1_to_pc2.Pop;
       End;
     Until sent = 0;
@@ -331,6 +334,11 @@ End;
 Procedure TForm1.LTCPComponent2Connect(aSocket: TLSocket);
 Begin
   Button4.caption := 'Disconnect';
+End;
+
+Procedure TForm1.LTCPComponent2Disconnect(aSocket: TLSocket);
+Begin
+  Button4.caption := 'Connect';
 End;
 
 Procedure TForm1.LTCPComponent2Error(Const msg: String; aSocket: TLSocket);
