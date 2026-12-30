@@ -31,6 +31,26 @@ Function FormatShaderProgramm(Const aShaderProgram: String): String;
 
 Implementation
 
+(*
+ * True, wenn das + oder - an Position aIndex zu einem Exponenten gehört ( 1.0e-5 )
+ *)
+
+Function IsExponent(Const aLine: String; aIndex: Integer): Boolean;
+Var
+  i: Integer;
+Begin
+  Result := False;
+  i := aIndex - 1;
+  If (i < 2) Or Not (aLine[i] In ['e', 'E']) Then
+    Exit;
+  Dec(i);
+  If Not (aLine[i] In ['0'..'9', '.']) Then
+    Exit;
+  While (i > 0) And (aLine[i] In ['0'..'9', '.']) Do
+    Dec(i);
+  Result := (i = 0) Or Not (aLine[i] In ['a'..'z', 'A'..'Z', '_']); // vec2e-1 ist kein Exponent
+End;
+
 Function AddSpacesAroundOperators(Const aLine: String): String;
 Var
   i: Integer;
@@ -39,6 +59,7 @@ Var
   _Operator: String;
   Result2: String;
   CommentStart: Integer;
+  s: String;
 Begin
   Result2 := '';
   InString := False;
@@ -80,14 +101,26 @@ Begin
       If i < Length(aLine) Then
         NextC := aLine[i + 1];
 
-      // Zwei-Zeichen Operatoren (aber NICHT //)
+      // Zwei- und Drei-Zeichen Operatoren (aber NICHT //)
       _Operator := '';
-      If (i < Length(aLine)) And (Pos(c + NextC, '==!=<=>=&&||') > 0) Then Begin
-        _Operator := c + NextC;
+      s := Copy(aLine, i, 3);
+      If (s = '<<=') Or (s = '>>=') Then
+        _Operator := s;
+      s := Copy(aLine, i, 2);
+      If (_Operator = '') And (Length(s) = 2) And (Pos(' ' + s + ' ', ' == != <= >= && || ^^ += -= *= /= %= &= |= ^= << >> ') > 0) Then
+        _Operator := s;
+      If _Operator <> '' Then Begin
         // Space vor Operator
         If (Length(Result2) > 0) And (Result2[Length(Result2)] <> ' ') Then
           Result2 := Result2 + ' ';
         Result2 := Result2 + _Operator + ' ';
+        Inc(i, Length(_Operator));
+        Continue;
+      End;
+
+      // ++ und -- gehören direkt an die Variable
+      If (s = '++') Or (s = '--') Then Begin
+        Result2 := Result2 + s;
         Inc(i, 2);
         Continue;
       End;
@@ -96,7 +129,9 @@ Begin
       If Pos(c, '=+-*/%<>') > 0 Then Begin
         // Ausnahmen: + und - könnten Zahlenvorzeichen sein
         If (c = '+') Or (c = '-') Then Begin
-          If (Length(Result2) > 0) And (PrevC <> ' ') And (PrevC <> '(') And (PrevC <> ',') Then Begin
+          s := Trim(Result2);
+          If (s <> '') And (PrevC <> ' ') And Not (s[Length(s)] In ['(', ',', '[', '=', '<', '>', '*', '/', '%', '+', '-', '&', '|', '^', '?', ':', ';', '!'])
+            And Not IsExponent(aLine, i) Then Begin
             If Result2[Length(Result2)] <> ' ' Then
               Result2 := Result2 + ' ';
             Result2 := Result2 + c + ' ';
@@ -155,7 +190,7 @@ Begin
       CurrentPart := Trim(Parts[i]);
       If CurrentPart <> '' Then Begin
         If i = 0 Then
-          Result := Result + CurrentPart + #10
+          Result := Result + CurrentPart
         Else
           Result := Result + StringOfChar(' ', (IndentLevel + 1) * 2) + CurrentPart;
 
@@ -173,63 +208,47 @@ Var
   Condition: String;
   RestOfLine: String;
   BracketLevel: Integer;
-  i: Integer;
-  InString: Boolean;
-  c: Char;
-  ConditionLines: TStringList;
+  i, StartPos, EndPos: Integer;
 Begin
-  ConditionLines := TStringList.Create;
-  Try
-    // Finde den Anfang der Bedingung
-    i := Pos('(', Statement);
-    If i = 0 Then Begin
-      Result := StringOfChar(' ', IndentLevel * 2) + Statement;
-      Exit;
-    End;
-
-    // Extrahiere die komplette Bedingung
-    Condition := '';
-    BracketLevel := 0;
-    InString := False;
-
-    For i := i To Length(Statement) Do Begin
-      c := Statement[i];
-      If c = '"' Then
-        InString := Not InString;
-
-      If Not InString Then Begin
-        If c = '(' Then
-          Inc(BracketLevel)
-        Else If c = ')' Then Begin
-          Dec(BracketLevel);
-          Condition := Condition + c;
-          If BracketLevel = 0 Then
-            Break;
+  // Finde Anfang und Ende der Bedingung
+  StartPos := Pos('(', Statement);
+  EndPos := 0;
+  BracketLevel := 0;
+  If StartPos > 0 Then Begin
+    For i := StartPos To Length(Statement) Do Begin
+      If Statement[i] = '(' Then
+        Inc(BracketLevel);
+      If Statement[i] = ')' Then Begin
+        Dec(BracketLevel);
+        If BracketLevel = 0 Then Begin
+          EndPos := i;
+          Break;
         End;
       End;
-      Condition := Condition + c;
     End;
-
-    RestOfLine := Trim(Copy(Statement, Length(Condition) + 1, MaxInt));
-
-    // Wenn Bedingung kurz, auf eine Zeile
-    If Length(Condition) < 50 Then Begin
-      Result := StringOfChar(' ', IndentLevel * 2) + 'if ' + AddSpacesAroundOperators(Condition);
-      If RestOfLine <> '' Then
-        Result := Result + ' ' + RestOfLine;
-    End
-    Else Begin
-      // Lange Bedingung: umbrechen bei && und ||
-      Result := StringOfChar(' ', IndentLevel * 2) + 'if (';
-      Condition := Copy(Condition, 2, Length(Condition) - 2); // Remove ( )
-      BreakLongCondition(Condition, Result, IndentLevel);
-      Result := Result + ')';
-      If RestOfLine <> '' Then
-        Result := Result + ' ' + RestOfLine;
-    End;
-  Finally
-    ConditionLines.Free;
   End;
+  If EndPos = 0 Then Begin
+    // Keine Bedingung, oder diese geht in der nächsten Zeile weiter
+    Result := StringOfChar(' ', IndentLevel * 2) + AddSpacesAroundOperators(Statement);
+    Exit;
+  End;
+
+  Condition := AddSpacesAroundOperators(Copy(Statement, StartPos, EndPos - StartPos + 1));
+  RestOfLine := AddSpacesAroundOperators(Copy(Statement, EndPos + 1, MaxInt));
+
+  // Wenn Bedingung kurz, auf eine Zeile
+  If Length(Condition) < 50 Then Begin
+    Result := StringOfChar(' ', IndentLevel * 2) + 'if ' + Condition;
+  End
+  Else Begin
+    // Lange Bedingung: umbrechen bei && und ||
+    Result := StringOfChar(' ', IndentLevel * 2) + 'if (';
+    Condition := Copy(Condition, 2, Length(Condition) - 2); // Remove ( )
+    BreakLongCondition(Condition, Result, IndentLevel);
+    Result := Result + ')';
+  End;
+  If RestOfLine <> '' Then
+    Result := Result + ' ' + RestOfLine;
 End;
 
 Function FormatShaderProgramm(Const aShaderProgram: String): String;
@@ -247,6 +266,7 @@ Var
   k: Integer;
   Part: String;
   InBlockComment: Boolean;
+  InPreprocessor: Boolean;
   HasBlockStart: Integer;
   HasBlockEnd: Integer;
 Begin
@@ -258,6 +278,7 @@ Begin
     IndentLevel := 0;
     LastWasEmpty := False;
     InBlockComment := False;
+    InPreprocessor := False;
 
     For i := 0 To Lines.Count - 1 Do Begin
       TrimmedLine := Trim(Lines[i]);
@@ -271,6 +292,13 @@ Begin
         Continue;
       End;
       LastWasEmpty := False;
+
+      // Präprozessor Zeilen (inklusive der Folgezeilen nach einem \) nicht ändern
+      If Not InBlockComment And (InPreprocessor Or (TrimmedLine[1] = '#')) Then Begin
+        FormattedLines.Add(TrimmedLine);
+        InPreprocessor := TrimmedLine[Length(TrimmedLine)] = '\';
+        Continue;
+      End;
 
       // Prüfe auf Block-Kommentar-Status
       HasBlockStart := Pos('/*', TrimmedLine);
@@ -301,6 +329,12 @@ Begin
 
       For j := 1 To Length(TrimmedLine) Do Begin
         c := TrimmedLine[j];
+
+        // Klammern in Kommentaren gehören nicht zum Code
+        If Copy(TrimmedLine, j, 2) = '//' Then Begin
+          Part := Part + Copy(TrimmedLine, j, MaxInt);
+          Break;
+        End;
 
         // String-Status verfolgen
         If c = '"' Then

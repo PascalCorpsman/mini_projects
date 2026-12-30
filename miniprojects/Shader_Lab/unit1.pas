@@ -74,6 +74,7 @@ Type
     Procedure Button2Click(Sender: TObject);
     Procedure Button3Click(Sender: TObject);
     Procedure Button4Click(Sender: TObject);
+    Procedure FormCloseQuery(Sender: TObject; Var CanClose: Boolean);
     Procedure FormCreate(Sender: TObject);
     Procedure FormDestroy(Sender: TObject);
     Procedure OpenGLControl1MakeCurrent(Sender: TObject; Var Allow: boolean);
@@ -92,6 +93,7 @@ Type
     Procedure SaveTextBlock(Ini: TCustomIniFile; Const Section, aText: String);
     Procedure LoadProjectFromFile(Const AFileName: String);
     Procedure SaveProjectToFile(Const AFileName: String);
+    Function DiscardChanges(): Boolean;
     Procedure UpdateUniformPanel;
     Function LoadImageAsTexture(Const AFileName: String): GLuint;
   public
@@ -264,6 +266,19 @@ Begin
       Ini.WriteString(Section, Format('Line%.4d', [I]), '"' + Lines[I] + '"');
   Finally
     Lines.Free;
+  End;
+End;
+
+(*
+ * True, wenn es keine ungespeicherten Änderungen gibt, oder der User diese verwerfen will
+ *)
+
+Function TForm1.DiscardChanges(): Boolean;
+Begin
+  result := true;
+  If SynEdit1.Modified Or SynEdit2.Modified Then Begin
+    result := MessageDlg('Question', 'The shaders have been changed, but not saved. Discard the changes ?',
+      mtConfirmation, [mbYes, mbNo], 0) = mrYes;
   End;
 End;
 
@@ -569,6 +584,7 @@ End;
 
 Procedure TForm1.Button2Click(Sender: TObject);
 Begin
+  If Not DiscardChanges() Then exit;
   If OpenDialog1.Execute Then Begin
     LoadProjectFromFile(OpenDialog1.FileName);
   End;
@@ -662,6 +678,8 @@ Begin
   Try
     SynEdit1.Text := LoadTextBlock(Ini, 'Shaders.Fragment', DefaultFragmentSrc);
     SynEdit2.Text := LoadTextBlock(Ini, 'Shaders.Vertex', DefaultVertexSrc);
+    SynEdit1.Modified := false;
+    SynEdit2.Modified := false;
     PageControl1.ActivePageIndex := Ini.ReadInteger('UI', 'ActiveTabIndex', 0);
     Memo1.Clear;
     Memo1.Lines.Add('Loaded project: ' + ExtractFileName(AFileName));
@@ -686,12 +704,19 @@ Begin
     SaveTextBlock(Ini, 'Shaders.Fragment', SynEdit1.Text);
     SaveTextBlock(Ini, 'Shaders.Vertex', SynEdit2.Text);
     Ini.UpdateFile;
+    SynEdit1.Modified := false;
+    SynEdit2.Modified := false;
     Memo1.Clear;
     Memo1.Lines.Add('Saved project: ' + ExtractFileName(AFileName));
     caption := defcaption + ': ' + ExtractFileName(AFileName);
   Finally
     Ini.Free;
   End;
+End;
+
+Procedure TForm1.FormCloseQuery(Sender: TObject; Var CanClose: Boolean);
+Begin
+  CanClose := DiscardChanges();
 End;
 
 Procedure TForm1.FormCreate(Sender: TObject);
@@ -764,6 +789,8 @@ Begin
   // Initialize both editors with default shaders
   SynEdit1.Text := DefaultFragmentSrc;
   SynEdit2.Text := DefaultVertexSrc;
+  SynEdit1.Modified := false;
+  SynEdit2.Modified := false;
 
   PageControl1.ActivePageIndex := 1; // Default Fragment Shader
 
