@@ -25,6 +25,7 @@ object Form1: TForm1
     Height = 297
     Top = 208
     Width = 420
+    OnPaint = PaintBox1Paint
   end
   object Button2: TButton
     Left = 9

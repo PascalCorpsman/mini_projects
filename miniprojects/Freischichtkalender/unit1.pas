@@ -72,9 +72,11 @@ Type
     Procedure FormCloseQuery(Sender: TObject; Var CanClose: boolean);
     Procedure FormCreate(Sender: TObject);
     Procedure FormDestroy(Sender: TObject);
+    Procedure PaintBox1Paint(Sender: TObject);
   private
     FCal: TFCal;
     fchanged: Boolean;
+    fpreview: Boolean; // True, sobald das erste mal Preview geklickt wurde
     Procedure LCLToCal();
     Procedure DaysToLCL();
   public
@@ -162,9 +164,15 @@ Var
   i: integer;
 Begin
   If OpenDialog1.Execute Then Begin
-    fchanged := false;
     sl := TStringList.Create;
     sl.LoadFromFile(OpenDialog1.FileName);
+    If (sl.Count < 7) Or (sl[4] <> 'Holidays') Or (sl.IndexOf('Vacationdays') < 5) Or
+      (sl.IndexOf('Labeleddays') < sl.IndexOf('Vacationdays')) Then Begin
+      showmessage('Error: "' + OpenDialog1.FileName + '" is not a valid calender file.');
+      sl.free;
+      exit;
+    End;
+    fchanged := false;
     setlength(FCal.Holidays, 0);
     setlength(FCal.VacationDays, 0);
     setlength(FCal.LabeledDays, 0);
@@ -238,6 +246,7 @@ Begin
   // Add
   form2.cal := FCal;
   If form2.Showmodal = mrOK Then Begin
+    fchanged := true;
     DaysToLCL();
   End;
 End;
@@ -314,6 +323,17 @@ End;
 Procedure TForm1.Button1Click(Sender: TObject);
 Begin
   LCLToCal();
+  If (FCal.Year < 1) Or (FCal.Year > 9999) Then Begin
+    showmessage('Error: invalid year.');
+    exit;
+  End;
+  fpreview := true;
+  PaintBox1.Invalidate;
+End;
+
+Procedure TForm1.PaintBox1Paint(Sender: TObject);
+Begin
+  If (Not fpreview) Or (FCal.Year < 1) Or (FCal.Year > 9999) Then exit; // Sonst käme die Fehlermeldung bei jedem Neuzeichnen
   PaintBox1.Canvas.Pen.Color := clblack;
   PaintBox1.Canvas.Brush.Color := clWhite;
   PaintBox1.Canvas.Rectangle(-1, -1, PaintBox1.Width + 1, PaintBox1.Height + 1);
