@@ -270,14 +270,18 @@ Begin
   setlength(Gefunden, 0);
   ClearStack;
   Findefelder(Afield);
+  Listbox1.items.BeginUpdate;
   Drawfield(canvas, xoff, yoff, afield);
   While Not isemptystack Do Begin
     setlength(Gefunden, high(Gefunden) + 2);
     Gefunden[High(gefunden)] := PopStack;
     Listbox1.items.add('LSG' + inttostr(Listbox1.items.count + 1));
   End;
+  Listbox1.items.EndUpdate;
   If Listbox1.items.Count = 0 Then
     showmessage('No solutions found for these parts !!');
+  If Listbox1.items.Count >= MaxLoesungen Then
+    showmessage(format('Search stopped after %d solutions.', [MaxLoesungen]));
 End;
 
 Procedure TForm1.Button2Click(Sender: TObject);
@@ -348,8 +352,8 @@ Var
   Part: Integer;
   Item: Integer;
 Begin
-  If (x >= Xoff) And (X <= xoff + 300) And
-    (y >= Yoff) And (Y <= Yoff + 300) Then Begin
+  If (x >= Xoff) And (X < xoff + 300) And
+    (y >= Yoff) And (Y < Yoff + 300) Then Begin
     x := x - xoff;
     y := y - yoff;
     px := x Div 100;
@@ -362,6 +366,7 @@ Begin
     If (y > 75) And (x In [25..75]) Then Item := 2;
     If (x > 75) And (y In [25..75]) Then Item := 1;
     If (x < 25) And (y In [25..75]) Then Item := 3;
+    If item = -1 Then exit; // Keine Kante getroffen
     If Ssleft In shift Then Begin
       px := Afield[Part].Teilitems[item] + 1;
       If Px = 5 Then px := -4;
@@ -376,11 +381,9 @@ Begin
     End;
     Drawfield(canvas, xoff, yoff, afield);
     (* Löschen der Suchergebnisse *)
-    If item <> -1 Then Begin
-      Listbox1.items.clear;
-      setlength(Gefunden, 0);
-      ClearStack;
-    End;
+    Listbox1.items.clear;
+    setlength(Gefunden, 0);
+    ClearStack;
   End;
 End;
 
@@ -388,14 +391,27 @@ Procedure TForm1.Button5Click(Sender: TObject);
 Var
   f: Tfilestream;
   s: String;
+  tmp: Tfield;
+  i, j: Integer;
+  ok: Boolean;
 Begin
   If Opendialog1.execute Then Begin
     f := TFileStream.create(opendialog1.FileName, fmopenread);
     s := IncludeTrailingBackslash(ExtractFilePath(opendialog1.FileName));
     opendialog1.initialdir := s;
     savedialog1.initialdir := s;
-    f.read(Afield, sizeof(afield));
+    ok := f.read(tmp, sizeof(tmp)) = sizeof(tmp);
     f.free;
+    For i := 1 To 9 Do
+      For j := 0 To 3 Do
+        If Not (abs(tmp[i].Teilitems[j]) In [1..4]) Then ok := false;
+    If Not ok Then Begin
+      showmessage('Error, this is not a valid puzzle file.');
+      exit;
+    End;
+    Afield := tmp;
+    Listbox1.items.clear;
+    setlength(Gefunden, 0);
     Drawfield(canvas, xoff, yoff, afield);
   End;
 End;
