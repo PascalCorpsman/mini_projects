@@ -212,7 +212,7 @@ End;
 Procedure TForm1.FormCreate(Sender: TObject);
 Begin
   Label2.Caption := '';
-  caption := 'PNG-Editor ver. 0.06 by Corpsman';
+  caption := 'PNG-Editor ver. 0.07 by Corpsman';
   Application.Title := caption;
   fNormalImage := Nil;
   fAlphaImage := Nil;
@@ -254,10 +254,11 @@ End;
 
 Procedure TForm1.LoadNormal(Const FileName: String);
 Var
-  ScaledImage: TBitmap;
+  ScaledImage, NewImage: TBitmap;
 Begin
+  NewImage := LoadImage(FileName); // Erst laden, bei einem Fehler bleibt so das alte Bild erhalten
   Clear(true, false);
-  fNormalImage := LoadImage(FileName);
+  fNormalImage := NewImage;
   fNormalImage.Transparent := false;
   ScaledImage := CreateScaledImage(fNormalImage);
   Image1.Picture.Assign(ScaledImage);
@@ -295,10 +296,11 @@ Procedure TForm1.LoadAlpha(Const FileName: String);
     TempIntfImg.free;
   End;
 Var
-  ScaledImage: TBitmap;
+  ScaledImage, NewImage: TBitmap;
 Begin
+  NewImage := LoadImage(FileName);
   Clear(false, true);
-  fAlphaImage := LoadImage(FileName);
+  fAlphaImage := NewImage;
   fAlphaImage.Transparent := false;
   If CheckBox1.Checked Then Begin
     BinariseByCLFuchsia(fAlphaImage);
@@ -380,13 +382,16 @@ Var
   gc: TGraphicClass;
   g: TGraphic;
 Begin
-  result := TBitmap.Create;
   // So generisch wie es eben nur geht Das Bild laden und als TBitmap wieder raus ;)
   gc := TPicture.FindGraphicClassWithFileExt(ExtractFileExt(Filename));
   g := gc.Create;
-  g.LoadFromFile(FileName);
-  result.Assign(g);
-  g.free;
+  Try
+    g.LoadFromFile(FileName);
+    result := TBitmap.Create;
+    result.Assign(g);
+  Finally
+    g.free;
+  End;
 End;
 
 Procedure TForm1.LoadPNG(Const Filename: String);
@@ -402,9 +407,14 @@ Begin
   OpenDialog2.InitialDir := ExtractFileDir(Filename);
   SaveDialog1.InitialDir := ExtractFileDir(Filename);
   SaveDialog2.InitialDir := ExtractFileDir(Filename);
-  Clear(true, true);
   PNG := TPortableNetworkGraphic.Create;
-  PNG.LoadFromFile(FileName);
+  Try
+    PNG.LoadFromFile(FileName);
+  Except
+    PNG.free;
+    Raise;
+  End;
+  Clear(true, true);
   fNormalImage := TBitmap.Create;
   fNormalImage.Assign(PNG);
   PNG.free;

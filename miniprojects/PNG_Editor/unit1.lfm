@@ -126,12 +126,14 @@ object Form1: TForm1
   object SaveDialog1: TSaveDialog
     DefaultExt = '.bmp'
     Filter = 'Bitmap|*.bmp|All|*.*'
+    Options = [ofOverwritePrompt, ofEnableSizing, ofViewDetail]
     Left = 536
     Top = 328
   end
   object SaveDialog2: TSaveDialog
     DefaultExt = '.png'
     Filter = 'PNG-File|*.png|All|*.*'
+    Options = [ofOverwritePrompt, ofEnableSizing, ofViewDetail]
     Left = 536
     Top = 368
   end
