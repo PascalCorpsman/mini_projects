@@ -50,6 +50,7 @@ Type
     fn: integer;
     fp: integer;
     fsigned: Boolean;
+    Function Clamp(AValue: int64): uint64;
     Function getValue: Double;
     Procedure setValue(AValue: Double);
   public
@@ -68,6 +69,8 @@ Operator / (a, b: TFixedComma): TFixedComma;
 
 Implementation
 
+Uses math;
+
 Procedure Check(a, b: TFixedComma);
 Begin
   If (a.fp <> b.fp) Then Raise exception.create('Oparand with different comma position');
@@ -75,45 +78,69 @@ Begin
   If (a.fsigned <> b.fsigned) Then Raise exception.create('Oparand with different signing');
 End;
 
+// Erzeugt das Ergebnis einer Operation im Format von a, begrenzt auf dessen Wertebereich
+
+Function CreateResult(Const a: TFixedComma; Value: int64): TFixedComma;
+Begin
+  If a.fsigned Then Begin
+    result := TFixedComma.Create(a.fn, a.fp, a.fsigned);
+  End
+  Else Begin
+    result := TFixedComma.Create(a.fn, a.fp - 1, a.fsigned); // Der Constructor addiert die 1 wieder dazu
+  End;
+  result.fvalue := result.Clamp(Value);
+End;
+
 Operator + (a, b: TFixedComma): TFixedComma;
 Begin
   Check(a, b);
-  result := TFixedComma.Create(a.fn, a.fp, a.fsigned);
-  result.fvalue := a.fvalue + b.fvalue;
-  // Todo: Overflow detection => Clamt to Upper Border
-  If result.fvalue >= (1 Shl result.fp) Then Begin
-    result.fvalue := (1 Shl result.fp) - 1;
-  End;
+  result := CreateResult(a, int64(a.fvalue) + int64(b.fvalue));
 End;
-
 
 Operator - (a, b: TFixedComma): TFixedComma;
 Begin
   Check(a, b);
-  result := TFixedComma.Create(a.fn, a.fp, a.fsigned);
-  result.fvalue := a.fvalue - b.fvalue;
-  // Todo: Underflow detection => Clamt to Upper Border
+  result := CreateResult(a, int64(a.fvalue) - int64(b.fvalue));
 End;
 
 Operator * (a, b: TFixedComma): TFixedComma;
 Begin
   Check(a, b);
-  result := TFixedComma.Create(a.fn, a.fp, a.fsigned);
-  result.fvalue := a.fvalue * b.fvalue;
-  result.fvalue := result.fvalue Shr (a.fp);
+  If a.fsigned Then Begin
+    result := CreateResult(a, SarInt64(int64(a.fvalue) * int64(b.fvalue), a.fp));
+  End
+  Else Begin
+    result := CreateResult(a, (a.fvalue * b.fvalue) Shr a.fp);
+  End;
 End;
-
 
 Operator / (a, b: TFixedComma): TFixedComma;
+Var
+  v: uint64;
 Begin
   Check(a, b);
-  result := TFixedComma.Create(a.fn, a.fp, a.fsigned);
-  result.fvalue := a.fvalue Div b.fvalue;
-  // Todo: Overflow detection => Clamt to Upper Border
+  If b.fvalue = 0 Then Raise exception.create('Division by zero.');
+  If a.fsigned Then Begin
+    result := CreateResult(a, (int64(a.fvalue) * int64(a.fone)) Div int64(b.fvalue));
+  End
+  Else Begin
+    v := (a.fvalue * a.fone) Div b.fvalue;
+    If v > High(uint32) Then v := High(uint32);
+    result := CreateResult(a, v);
+  End;
 End;
 
-
 { TFixedComma }
+
+Function TFixedComma.Clamp(AValue: int64): uint64;
+Begin
+  If fsigned Then Begin
+    result := uint64(EnsureRange(AValue, -(int64(1) Shl (fn - 1)), (int64(1) Shl (fn - 1)) - 1));
+  End
+  Else Begin
+    result := EnsureRange(AValue, 0, (int64(1) Shl fn) - 1);
+  End;
+End;
 
 Function TFixedComma.getValue: Double;
 Begin
@@ -127,7 +154,8 @@ End;
 
 Procedure TFixedComma.setValue(AValue: Double);
 Begin
-  fvalue := trunc(AValue * fone);
+  // Erst grob als Float begrenzen, damit trunc nicht überläuft
+  fvalue := Clamp(trunc(EnsureRange(AValue * fone, -High(uint32), High(uint32))));
 End;
 
 Constructor TFixedComma.Create(N, P: integer; Signed: Boolean);
