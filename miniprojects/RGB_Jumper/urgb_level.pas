@@ -229,6 +229,14 @@ Function TRGB_Level.CollideWith(Var aPlayer: TRGB_Player): TContactReasons;
 
 Const
   Delta = 1 / 8; // Eine Koordinate ist 8 Pixel Breit
+
+  // Die Level haben keinen Rand, der Spieler kann sie also in alle Richtungen verlassen
+  Function InLevel(ax, ay: integer): Boolean;
+  Begin
+    result := (ax >= 0) And (ax <= high(fLevelData)) And
+      (ay >= 0) And (ay <= high(fLevelData[ax]));
+  End;
+
 Var
   i, x, y: integer;
   p: Array[0..11] Of TVector2;
@@ -239,7 +247,7 @@ Begin
   // Trigger die den Spieler gegen die Welt Blocken
 
   // World Leave Events ..
-  If (y >= high(fLevelData)) Then Begin
+  If (y > high(fLevelData[0])) Then Begin
     result := result + [crDie];
     exit;
   End;
@@ -269,7 +277,7 @@ Begin
   For i := 0 To 1 Do Begin
     x := trunc(p[i].x);
     y := trunc(p[i].y);
-    If y <= high(fLevelData[x]) Then Begin
+    If InLevel(x, y) Then Begin
       Case aPlayer.Color Of
         pcRed: If faR In fLevelData[x, y] Then result := result + [crRemoveDown];
         pcGreen: If faG In fLevelData[x, y] Then result := result + [crRemoveDown];
@@ -282,7 +290,7 @@ Begin
   For i := 10 To 11 Do Begin
     x := trunc(p[i].x);
     y := trunc(p[i].y);
-    If y <= high(fLevelData[x]) Then Begin
+    If InLevel(x, y) Then Begin
       Case aPlayer.Color Of
         pcRed: If faR In fLevelData[x, y] Then result := result + [crRemoveUp];
         pcGreen: If faG In fLevelData[x, y] Then result := result + [crRemoveUp];
@@ -295,7 +303,7 @@ Begin
   For i := 2 To 3 Do Begin
     x := trunc(p[i].x);
     y := trunc(p[i].y);
-    If y <= high(fLevelData[x]) Then Begin
+    If InLevel(x, y) Then Begin
       Case aPlayer.Color Of
         pcRed: If faR In fLevelData[x, y] Then result := result + [crRemoveLeft];
         pcGreen: If faG In fLevelData[x, y] Then result := result + [crRemoveLeft];
@@ -308,7 +316,7 @@ Begin
   For i := 4 To 5 Do Begin
     x := trunc(p[i].x);
     y := trunc(p[i].y);
-    If y <= high(fLevelData[x]) Then Begin
+    If InLevel(x, y) Then Begin
       Case aPlayer.Color Of
         pcRed: If faR In fLevelData[x, y] Then result := result + [crRemoveRight];
         pcGreen: If faG In fLevelData[x, y] Then result := result + [crRemoveRight];
@@ -321,8 +329,7 @@ Begin
   For i := 6 To 9 Do Begin
     x := trunc(p[i].x);
     y := trunc(p[i].y);
-    If (x >= 0) And (x <= high(fLevelData)) And
-      (y >= 0) And (y <= high(fLevelData[x])) Then Begin
+    If InLevel(x, y) Then Begin
       If faChangeToR In fLevelData[x, y] Then result := result + [crChangeToR];
       If faChangeToG In fLevelData[x, y] Then result := result + [crChangeToG];
       If faChangeToB In fLevelData[x, y] Then result := result + [crChangeToB];
