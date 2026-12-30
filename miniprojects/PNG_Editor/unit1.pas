@@ -58,8 +58,10 @@ Type
     CheckBox1: TCheckBox;
     Image1: TImage;
     Image2: TImage;
+    Image3: TImage;
     Label1: TLabel;
     Label2: TLabel;
+    Label3: TLabel;
     OpenDialog1: TOpenDialog;
     OpenDialog2: TOpenDialog;
     SaveDialog1: TSaveDialog;
@@ -80,6 +82,7 @@ Type
     Procedure LoadAlpha(Const FileName: String);
     Procedure LoadNormal(Const FileName: String);
     Procedure RefreshDimensions();
+    Procedure RefreshPreview();
     Procedure Clear(Normal, Alpha: Boolean);
     Function CreateScaledImage(Const Source: TBitmap): TBitmap;
     Function LoadImage(Const Filename: String): TBitmap;
@@ -212,6 +215,7 @@ End;
 Procedure TForm1.FormCreate(Sender: TObject);
 Begin
   Label2.Caption := '';
+  Label3.Visible := false;
   caption := 'PNG-Editor ver. 0.07 by Corpsman';
   Application.Title := caption;
   fNormalImage := Nil;
@@ -250,6 +254,69 @@ Begin
     s := s + format('Alpha: %d x %d', [fAlphaImage.Width, fAlphaImage.Height]);
   End;
   label2.caption := s;
+  RefreshPreview();
+End;
+
+(*
+ * Zeigt die gespeicherte .png Datei auf einem Schachbrettmuster an
+ *)
+
+Procedure TForm1.RefreshPreview;
+Const
+  Light: Array[Boolean] Of Integer = ($99, $CC); // Farben des Schachbrettmusters
+
+  Function Mix(Color, Alpha: Word; Back: Integer): Word;
+  Begin
+    // Alle Werte erst auf 8-Bit reduzieren, genau wie beim Speichern
+    result := (((Color Shr 8) * (Alpha Shr 8) + Back * (255 - (Alpha Shr 8))) Div 255) * 257;
+  End;
+
+Var
+  b: TBitmap;
+  NormalSource, AlphaSource, Dest: TLazIntfImage;
+  c: TFPColor;
+  a: Word;
+  i, j, sx, sy, w, h, back: Integer;
+  scale: Single;
+Begin
+  Image3.Picture.Clear;
+  Label3.Visible := assigned(fNormalImage) And assigned(fAlphaImage);
+  If Not Label3.Visible Then exit;
+  w := fNormalImage.Width;
+  h := fNormalImage.Height;
+  If (w <> fAlphaImage.Width) Or (h <> fAlphaImage.Height) Then Begin
+    label3.caption := 'Error, sizes differ.';
+    exit;
+  End;
+  label3.caption := 'Result:';
+  scale := max(w, h) / Image3.Width;
+  b := TBitmap.Create;
+  b.PixelFormat := pf24bit;
+  b.Width := min(Image3.Width, max(1, trunc(w / scale)));
+  b.Height := min(Image3.Height, max(1, trunc(h / scale)));
+  NormalSource := fNormalImage.CreateIntfImage;
+  AlphaSource := fAlphaImage.CreateIntfImage;
+  Dest := b.CreateIntfImage;
+  For i := 0 To b.Width - 1 Do Begin
+    For j := 0 To b.Height - 1 Do Begin
+      sx := min(w - 1, trunc(i * scale));
+      sy := min(h - 1, trunc(j * scale));
+      c := NormalSource.Colors[sx, sy];
+      a := AlphaSource.Colors[sx, sy].red;
+      back := Light[odd((i Div 8) + (j Div 8))];
+      c.red := Mix(c.red, a, back);
+      c.green := Mix(c.green, a, back);
+      c.blue := Mix(c.blue, a, back);
+      c.alpha := alphaOpaque;
+      Dest.Colors[i, j] := c;
+    End;
+  End;
+  b.LoadFromIntfImage(Dest);
+  Image3.Picture.Assign(b);
+  Dest.free;
+  NormalSource.free;
+  AlphaSource.free;
+  b.free;
 End;
 
 Procedure TForm1.LoadNormal(Const FileName: String);
