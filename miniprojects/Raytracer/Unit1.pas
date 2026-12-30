@@ -150,22 +150,6 @@ Begin
   End;
 End;
 
-// Wird ein Index im Text überge ben so Ermittelt die Function die Zeile in der der Index steht
-
-Function IndextoLine(Const Data: Tstrings; Index: Integer): integer;
-Var
-  erg: Integer;
-  x: integer;
-Begin
-  erg := 0;
-  x := 0;
-  While x < index Do Begin
-    If data.Text[x] = #13 Then inc(erg);
-    inc(x);
-  End;
-  result := erg;
-End;
-
 Function gedwordat(index: Integer; Text: String): String;
 Var
   i: Integer;
@@ -362,7 +346,15 @@ Begin
     label3.caption := 'Status : rendering...                             '#13'                                              ';
     label3.Refresh;
     d1 := GetTickCount;
-    ray.Render(bm.canvas, bm.width, bm.height);
+    Try
+      ray.Render(bm.canvas, bm.width, bm.height);
+    Except
+      On e: Exception Do Begin // z.B. keine Lichtquelle, keine Objekte
+        label3.caption := 'Status : ready';
+        showmessage(e.Message);
+        exit;
+      End;
+    End;
     Form2.width := bm.width + 45;
     form2.height := bm.height + 40 + 24;
     form2.Constraints.MinHeight := bm.height + 40 + 24;
@@ -420,9 +412,10 @@ Procedure TForm1.ListBox1DblClick(Sender: TObject);
 Var
   s: String;
 Begin
+  If listbox1.itemindex < 0 Then exit;
   s := listbox1.items[listbox1.itemindex];
   s := copy(s, ReversePos(' ', s) + 1, length(s));
-  SynEdit1.CaretY := strtoint(s);
+  SynEdit1.CaretY := strtointdef(s, 1);
   SynEdit1.SelectLine(true);
   SynEdit1.SetFocus;
 End;
@@ -545,9 +538,10 @@ Var
 Begin
   changed_ := True;
   caption := cpt + ' : ' + extractfilename(Filename) + ' [Changed]';
-  sa := IndextoLine(synedit1.Lines, synedit1.selstart);
-  se := IndextoLine(synedit1.Lines, synedit1.selEnd);
-  If (sa = 0) And (se = 0) Then Begin
+  sa := synedit1.BlockBegin.Y - 1;
+  se := synedit1.BlockEnd.Y - 1;
+  If (se > sa) And (synedit1.BlockEnd.X = 1) Then dec(se); // Aus dieser Zeile ist nichts markiert
+  If Not synedit1.SelAvail Then Begin
     sa := synedit1.CaretY - 1;
     se := sa;
   End;
