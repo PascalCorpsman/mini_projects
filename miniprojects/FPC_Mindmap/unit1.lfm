@@ -3,6 +3,7 @@ object Form1: TForm1
   Height = 524
   Top = 119
   Width = 519
+  ShowHint = True
   Caption = 'Form1'
   ClientHeight = 524
   ClientWidth = 519
@@ -11,6 +12,7 @@ object Form1: TForm1
   OnCreate = FormCreate
   OnDestroy = FormDestroy
   OnShow = FormShow
+  OnCloseQuery = FormCloseQuery
   object Label1: TLabel
     Left = 8
     Height = 16
@@ -23,6 +25,7 @@ object Form1: TForm1
     Height = 30
     Top = 8
     Width = 430
+    Hint = 'Separated by comma'
     Anchors = [akTop, akLeft, akRight]
     TabOrder = 0
     Text = 'Edit1'
@@ -39,6 +42,7 @@ object Form1: TForm1
     Height = 280
     Top = 128
     Width = 430
+    Hint = 'Ctrl+Enter = Add'
     Anchors = [akTop, akLeft, akRight, akBottom]
     Lines.Strings = (
       'Memo1'
@@ -46,6 +50,7 @@ object Form1: TForm1
     ScrollBars = ssAutoBoth
     TabOrder = 3
     WordWrap = False
+    OnKeyDown = Memo1KeyDown
   end
   object Label3: TLabel
     Left = 8
@@ -83,20 +88,31 @@ object Form1: TForm1
     OnClick = Button1Click
   end
   object Button2: TButton
+    Left = 300
+    Height = 25
+    Top = 488
+    Width = 210
+    Cancel = True
+    Anchors = [akLeft, akRight, akBottom]
+    Caption = 'Close'
+    TabOrder = 7
+    OnClick = Button2Click
+  end
+  object Button3: TButton
     Left = 80
     Height = 25
     Top = 488
-    Width = 430
-    Anchors = [akLeft, akRight, akBottom]
-    Caption = 'Close'
+    Width = 212
+    Anchors = [akLeft, akBottom]
+    Caption = 'Search and edit ...'
     TabOrder = 6
-    OnClick = Button2Click
+    OnClick = Button3Click
   end
   object CheckBox1: TCheckBox
     Left = 80
     Height = 20
     Top = 416
-    Width = 118
+    Width = 430
     Anchors = [akLeft, akRight, akBottom]
     Caption = 'Close after add'
     Checked = True
@@ -108,6 +124,7 @@ object Form1: TForm1
     Height = 30
     Top = 440
     Width = 30
+    Hint = 'Settings'
     Anchors = [akLeft, akBottom]
     Images = ImageList1
     ImageIndex = 0
@@ -118,6 +135,7 @@ object Form1: TForm1
     Height = 30
     Top = 378
     Width = 30
+    Hint = 'Chat'
     Anchors = [akLeft, akBottom]
     Images = ImageList1
     ImageIndex = 1

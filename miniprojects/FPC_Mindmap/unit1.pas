@@ -1,7 +1,7 @@
 (******************************************************************************)
 (* FPC Mindmap                                                     18.12.2026 *)
 (*                                                                            *)
-(* Version     : 0.01                                                         *)
+(* Version     : 0.02                                                         *)
 (*                                                                            *)
 (* Author      : Uwe Schächterle (Corpsman)                                   *)
 (*                                                                            *)
@@ -23,6 +23,9 @@
 (* Known Issues: none                                                         *)
 (*                                                                            *)
 (* History     : 0.01 - Initial version                                       *)
+(*               0.02 - ADD: Window to search and edit the facts              *)
+(*                      FIX: Several instances can write into one database    *)
+(*                      FIX: Links to not existing facts were possible        *)
 (*                                                                            *)
 (******************************************************************************)
 Unit Unit1;
@@ -33,8 +36,8 @@ Interface
 
 Uses
   Classes, SysUtils, Forms, Controls, Graphics, Dialogs, StdCtrls, Buttons,
-  IniPropStorage, SQLDB, SQLite3Conn, lNetComponents, Unit2, ufpc_mindmap,
-  umcp_server;
+  IniPropStorage, LCLType, SQLDB, SQLite3Conn, lNetComponents, Unit2, Unit3,
+  ufpc_mindmap, umcp_server;
 
 Type
 
@@ -43,6 +46,7 @@ Type
   TForm1 = Class(TForm)
     Button1: TButton;
     Button2: TButton;
+    Button3: TButton;
     CheckBox1: TCheckBox;
     ComboBox1: TComboBox;
     Edit1: TEdit;
@@ -63,9 +67,12 @@ Type
     SQLTransaction1: TSQLTransaction;
     Procedure Button1Click(Sender: TObject);
     Procedure Button2Click(Sender: TObject);
+    Procedure Button3Click(Sender: TObject);
+    Procedure FormCloseQuery(Sender: TObject; Var CanClose: Boolean);
     Procedure FormCreate(Sender: TObject);
     Procedure FormDestroy(Sender: TObject);
     Procedure FormShow(Sender: TObject);
+    Procedure Memo1KeyDown(Sender: TObject; Var Key: Word; Shift: TShiftState);
     Procedure SpeedButton1Click(Sender: TObject);
     Procedure SpeedButton2Click(Sender: TObject);
   private
@@ -77,6 +84,7 @@ Type
     Procedure SaveSettings;
     Procedure ApplySettings;
     Procedure UpdateFactCount;
+    Function CheckDatabase: Boolean;
     Procedure DBFactsChanged(Sender: TObject);
   public
 
@@ -132,16 +140,22 @@ Begin
   UpdateFactCount;
   If Assigned(fMCPServer) And (fSettings.MCPPort > 0) Then Begin
     If Not fMCPServer.Start(fSettings.MCPPort, fSettings.MCPBearerToken) Then
-      ShowMessage('Could not start MCP server on port ' + IntToStr(fSettings.MCPPort) + '.');
+      ShowMessage('Could not start MCP server on port ' + IntToStr(fSettings.MCPPort) + '.' + LineEnding +
+        'Maybe FPC Mindmap is already running? You can add facts here anyway.');
   End;
 End;
 
 Procedure TForm1.UpdateFactCount;
+Var
+  Count: Int64;
 Begin
+  Count := 0;
   If Assigned(fDB) Then
-    Label5.Caption := Format('%d facts', [fDB.GetFactCount])
+    Count := fDB.GetFactCount;
+  If Count = 1 Then
+    Label5.Caption := '1 fact'
   Else
-    Label5.Caption := '0 facts';
+    Label5.Caption := Format('%d facts', [Count]);
 End;
 
 Procedure TForm1.DBFactsChanged(Sender: TObject);
@@ -153,7 +167,7 @@ Procedure TForm1.FormCreate(Sender: TObject);
 Var
   s: String;
 Begin
-  caption := 'FPC Mindmap ver. 0.01 by Corpsman';
+  caption := 'FPC Mindmap ver. 0.02 by Corpsman';
   s := GetAppConfigFile(false);
   IniPropStorage1.IniFileName := s;
   IniPropStorage1.IniSection := 'Settings';
@@ -210,17 +224,41 @@ Begin
   close;
 End;
 
+Procedure TForm1.Button3Click(Sender: TObject);
+Begin
+  If Not CheckDatabase Then Exit;
+  Form3.Init(fDB);
+  Form3.ShowModal;
+End;
+
+Procedure TForm1.FormCloseQuery(Sender: TObject; Var CanClose: Boolean);
+Begin
+  If Trim(Memo1.Text) <> '' Then
+    CanClose := MessageDlg('Question', 'The entered fact is not added yet, close anyway?',
+      mtConfirmation, [mbYes, mbNo], 0) = mrYes;
+End;
+
+Procedure TForm1.Memo1KeyDown(Sender: TObject; Var Key: Word; Shift: TShiftState);
+Begin
+  If (Key = VK_RETURN) And (Shift = [ssCtrl]) Then Begin
+    Key := 0;
+    Button1.Click;
+  End;
+End;
+
+Function TForm1.CheckDatabase: Boolean;
+Begin
+  Result := fDB.IsConnected Or fDB.Open(fSettings.DatabasePath);
+  If Not Result Then
+    ShowMessage('Database is not connected:' + LineEnding + fDB.LastError);
+End;
+
 Procedure TForm1.Button1Click(Sender: TObject);
 Var
   NewID: Int64;
   KindStr: String;
 Begin
-  If Not fDB.IsConnected Then Begin
-    If Not fDB.Open(fSettings.DatabasePath) Then Begin
-      ShowMessage('Database is not connected:' + LineEnding + fDB.LastError);
-      Exit;
-    End;
-  End;
+  If Not CheckDatabase Then Exit;
 
   If Trim(Memo1.Text) = '' Then Begin
     ShowMessage('Please enter a fact.');
@@ -239,6 +277,7 @@ Begin
   End;
 
   // Teardown
+  Memo1.Text := '';
   If CheckBox1.Checked Then Begin
     button2.Click; // Close
   End
@@ -248,7 +287,6 @@ Begin
     Edit1.text := '';
     Edit2.text := '';
     ComboBox1.ItemIndex := 0; // fact
-    Memo1.Text := '';
   End;
 End;
 
