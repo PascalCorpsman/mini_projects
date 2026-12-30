@@ -272,10 +272,10 @@ Begin
     res2 := res2 Or (Set2Comboboxes[i].ItemIndex <> 0);
   End;
   result := result And res2;
-  // 2. Sind alle Attribute gesetzt ?
+  // 2. Sind alle Attribute gesetzt (und gültige Abstände) ?
   If result Then Begin
     For i := 0 To high(AttribEdits) Do Begin
-      result := result And (trim(AttribEdits[i].Text) <> '');
+      result := result And (strtointdef(trim(AttribEdits[i].Text), -1) >= 0);
     End;
   End;
 End;
@@ -286,19 +286,19 @@ Begin
   Case Rule Of
     rsDistanceLeftOf: Begin
         result := TLeftDistanceDependsOf.Create(GetSet(0), GetSet(1));
-        TLeftDistanceDependsOf(result).Distance := strtointdef(AttribEdits[0].Text, 1);
+        TLeftDistanceDependsOf(result).Distance := strtointdef(trim(AttribEdits[0].Text), 1);
       End;
     rsDistanceDependsOn: Begin
         result := TDistanceDependsOn.Create(GetSet(0), GetSet(1));
-        TDistanceDependsOn(result).Distance := strtointdef(AttribEdits[0].Text, 1);
+        TDistanceDependsOn(result).Distance := strtointdef(trim(AttribEdits[0].Text), 1);
       End;
     rsDistanceRightOf: Begin
         result := TRightDistanceDependsOf.Create(GetSet(0), GetSet(1));
-        TRightDistanceDependsOf(result).Distance := strtointdef(AttribEdits[0].Text, 1);
+        TRightDistanceDependsOf(result).Distance := strtointdef(trim(AttribEdits[0].Text), 1);
       End;
     rsDistanceEliminate: Begin
         result := TDistanceEliminate.Create(GetSet(0), GetSet(1));
-        TDistanceEliminate(result).Distance := strtointdef(AttribEdits[0].Text, 1);
+        TDistanceEliminate(result).Distance := strtointdef(trim(AttribEdits[0].Text), 1);
       End;
   Else Begin
       Raise exception.Create('Fehler nicht implementierte Regel : TTwoSetAttribRuleFrame.DeriveRule.' + RuleSelectorToString(rule));

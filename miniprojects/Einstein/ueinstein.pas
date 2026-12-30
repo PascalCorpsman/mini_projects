@@ -309,7 +309,7 @@ Procedure Nop; // Debug nur zum Setzen eines Haltepunktes
 
 Implementation
 
-Uses Dialogs;
+Uses Dialogs, math;
 
 Procedure Nop; // Debug nur zum Setzen eines Haltepunktes
 Begin
@@ -543,7 +543,7 @@ Begin
   result := Nichts;
   el := Eval(ResolveXY(Setindex, Element));
   // In der Menge schauen, welchen Index das gesuchte Element hat
-  For i := 0 To EinsteinHeight - 1 Do Begin
+  For i := 0 To EinsteinWidth - 1 Do Begin
     If Eval(ResolveXY(Setindex, i)) = El + difference Then Begin
       result := i;
       exit;
@@ -588,8 +588,8 @@ Begin
     If data[i][fElement2Set].Value = fElement2Element Then Begin
       // Ist die zu betrachtende Kathegorie auch gesetzt ?
       If data[i][fCathegory].Value <> nichts Then Begin
-        // Nun da alle Vorbedingungen Gegeben sind, suchen wir
-        n := ResolveDifferingElement(fCathegory, data[i][fCathegory].Value, fDifference);
+        // Nun da alle Vorbedingungen Gegeben sind, suchen wir (von Element 2 aus gesehen gilt die Differenz andersrum)
+        n := ResolveDifferingElement(fCathegory, data[i][fCathegory].Value, -fDifference);
         If n = -1 Then Begin
           // Todo : Werfen wir hier auch eine Exception ?
           exit;
@@ -1376,7 +1376,7 @@ Var
 Begin
   result := false;
   // Wenn etwas Links mit Abstand stehen soll, dann kann es Unmöglich in den Distance-1 Spalten Rechts stehen
-  For x := EinsteinWidth - Distance To EinsteinWidth - 1 Do Begin
+  For x := max(0, EinsteinWidth - Distance) To EinsteinWidth - 1 Do Begin
     For y := 0 To EinsteinHeight - 1 Do Begin
       If (fRule1[y] <> Nichts) Then Begin
         result := ClearPencil(x, y, fRule1[y]) Or result;
@@ -1384,7 +1384,7 @@ Begin
     End;
   End;
   // Wenn etwas Rechts mit Abstand stehen soll, dann kann es Unmöglich in den Distance-1 Spalten Links stehen
-  For x := 0 To Distance - 1 Do Begin
+  For x := 0 To min(Distance, EinsteinWidth) - 1 Do Begin
     For y := 0 To EinsteinHeight - 1 Do Begin
       If (fRule2[y] <> Nichts) Then Begin
         result := ClearPencil(x, y, fRule2[y]) Or result;
@@ -1420,7 +1420,7 @@ Begin
     If Not bool Then Begin // Regel 1 kann unmöglich in Spalte x liegen => in X+Distance kann alles aus Regel2 ausgeschlossen werden
       For y := 0 To EinsteinHeight - 1 Do Begin
         If (fRule2[y] <> Nichts) Then Begin
-          result := ClearPencil(x + Distance, y, fRule2[y]);
+          result := ClearPencil(x + Distance, y, fRule2[y]) Or result;
         End;
       End;
     End;
@@ -1436,7 +1436,8 @@ Var
   x, Y: Integer;
   bool: Boolean;
 Begin
-  result := true;
+  result := Distance < EinsteinWidth; // So weit auseinander geht gar nicht
+  If Not result Then exit;
   For x := 0 To EinsteinWidth - 1 Do Begin
     // 1. Suchen ob das Linke feststeht
     bool := false;
