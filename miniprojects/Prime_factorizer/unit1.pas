@@ -76,12 +76,13 @@ Begin
     memo1.Append('Error, could not handle: ' + Edit1.Text);
     exit;
   End;
-  // 1 is not a prime, but we need to plot at least something
-  If n = 1 Then Begin
-    memo1.Append('1');
+  // 0 and 1 are not prime, but we need to plot at least something
+  If n <= 1 Then Begin
+    memo1.Append(IntToStr(n));
     exit;
   End;
-  sqrtn := ceil(sqrt(n)); // Calc upper boarder for shortcut testing ;) -> This speedsup the test by a lot if n is a high prime !
+  // ceil only returns 32-Bit, this is not enough for n > 2^62
+  sqrtn := ceil64(sqrt(n)); // Calc upper boarder for shortcut testing ;) -> This speedsup the test by a lot if n is a high prime !
   // Calc all prime factors
   // The algorithm is a bit like the Sieve of Eratosthenes algorithm, but only for n and not all below n
   // Loop Unroll for i = 2
