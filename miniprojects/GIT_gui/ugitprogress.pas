@@ -53,6 +53,7 @@ Type
     Function RunProcess(Workdir, Executeable: String; Params: Array Of String): Boolean;
 
   public
+    AutoContinue: Boolean; // True = bei Erfolg gleich weiter mit dem Button aus SetContinueButtonTo, ohne auf den User zu warten
     Function RunVisualCommand(aDir, aCommand: String; params: Array Of String): boolean;
     Procedure SetContinueButtonTo(aCaption: String); // TODO: um die Popup Einträge Erweitern ...
     Procedure InitProgressbar(aMax: integer);
@@ -108,7 +109,7 @@ Begin
 {$IFDEF Windows}
         fn := fn + '.exe';
 {$ENDIF}
-        p.Options := [poWaitOnExit, poNoConsole];
+        p.Options := [poNoConsole]; // Nicht warten, sonst steht dieses Programm so lange "eingefroren" daneben
         p.Executable := fn;
         p.Parameters.Add(ProjectRoot);
         p.Execute;
@@ -124,7 +125,7 @@ Begin
 {$IFDEF Windows}
         fn := fn + '.exe';
 {$ENDIF}
-        p.Options := [poWaitOnExit, poNoConsole];
+        p.Options := [poNoConsole]; // Nicht warten, sonst steht dieses Programm so lange "eingefroren" daneben
         p.Executable := fn;
         p.Parameters.Add(ProjectRoot);
         p.Execute;
@@ -143,6 +144,7 @@ End;
 Procedure TGitProgress.FormCreate(Sender: TObject);
 Begin
   ProjectRoot := '';
+  AutoContinue := false;
   button3.Enabled := false;
   fScrollTimer := TTimer.Create(Self);
   fScrollTimer.Enabled := false;
@@ -455,7 +457,7 @@ Begin
     ProgressBar1.Position := ProgressBar1.Max;
     Status := 'Success';
     ProgressBar1.Color := clGreen;
-    Button3.Enabled := true;
+    Button3.Enabled := (Button3.Caption = 'Commit') Or (Button3.Caption = 'Push'); // Alles andere gibt es noch nicht
   End
   Else Begin
     If fAbort Then Status := 'Aborted' Else Status := 'Failed';
@@ -469,6 +471,7 @@ Begin
   Finally
     StatusLines.Free;
   End;
+  If result And AutoContinue Then Button3Click(Nil);
   // Wir Warten bis der User Beendet
   While (ModalResult = mrNone) And (Not fAbort) And
     (Not Application.Terminated) Do Begin

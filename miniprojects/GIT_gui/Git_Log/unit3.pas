@@ -51,7 +51,7 @@ Implementation
 {$R *.lfm}
 
 Uses
-  ugitprogress;
+  ugitprogress, ugit_common;
 
 { TForm3 }
 
@@ -65,6 +65,7 @@ End;
 Procedure TForm3.RadioButton2Change(Sender: TObject);
 Begin
   ComboBox3.Enabled := RadioButton2.Checked;
+  ComboBox2.Enabled := RadioButton3.Checked;
   ComboBox1.Enabled := RadioButton4.Checked;
 End;
 
@@ -76,10 +77,29 @@ End;
 Procedure TForm3.Button3Click(Sender: TObject);
 Var
   params: Array Of String;
-  s: String;
+  s, Target: String;
   i: Integer;
+
+  Procedure AddParam(Const aParam: String);
+  Begin
+    setlength(params, high(params) + 2);
+    params[high(params)] := aParam;
+  End;
+
 Begin
   // OK
+  Target := '';
+  If RadioButton2.Checked Then Target := trim(ComboBox3.Text);
+  If RadioButton3.Checked Then Target := trim(ComboBox2.Text);
+  If RadioButton4.Checked Then Target := trim(ComboBox1.Text);
+  If Target = '' Then Begin
+    showmessage('Error, nothing selected to switch to.');
+    exit;
+  End;
+  If CheckBox1.Checked And (Not IsValidBranchName(Edit1.text)) Then Begin
+    showmessage('Error branch name must not be empty or is invalid.');
+    exit;
+  End;
   GitProgress.InitProgressbar(100);
   GitProgress.Memo1.Clear;
   GitProgress.ModalResult := mrNone;
@@ -87,19 +107,14 @@ Begin
   GitProgress.Show;
   Application.ProcessMessages;
   params := Nil;
-  setlength(params, 2);
-  params[0] := 'checkout';
+  AddParam('checkout');
+  If CheckBox2.Checked Then AddParam('--force');
+  If CheckBox3.Checked Then AddParam('--merge');
   If CheckBox1.Checked Then Begin
-    setlength(params, 4);
-    params[1] := '-b';
-    params[2] := Edit1.text;
+    AddParam('-b');
+    AddParam(Edit1.text);
   End;
-  If RadioButton2.Checked Then
-    params[high(params)] := ComboBox3.Text;
-  If RadioButton3.Checked Then
-    params[high(params)] := ComboBox2.Text;
-  If RadioButton4.Checked Then
-    params[high(params)] := ComboBox1.Text;
+  AddParam(Target);
   // Preview des Commands
   s := 'git';
   For i := 0 To high(params) Do Begin
@@ -122,12 +137,22 @@ Begin
   ComboBox2.Text := '';
   ComboBox3.Text := '';
   label1.Caption := '';
+  Edit1.Text := '';
+  CheckBox1.Checked := false;
+  CheckBox2.Checked := false;
+  CheckBox3.Checked := false;
   Edit1.Visible := false;
 
   Case aMode Of
     'Branch': Begin
         RadioButton2.Checked := true;
         ComboBox3.Text := CommitHash;
+        // Ein Remote Branch kann nicht direkt ausgecheckt werden (detached HEAD), der User will einen lokalen Branch dazu
+        If ComboBox3.Items.IndexOf('remotes/' + CommitHash) <> -1 Then Begin
+          CheckBox1.Checked := true;
+          Edit1.Text := copy(CommitHash, pos('/', CommitHash) + 1, length(CommitHash));
+          Edit1.Visible := true;
+        End;
       End;
     'Tag': Begin
         RadioButton3.Checked := true;

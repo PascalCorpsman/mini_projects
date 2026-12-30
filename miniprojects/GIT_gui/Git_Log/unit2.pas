@@ -68,33 +68,36 @@ End;
 Procedure TForm2.Button3Click(Sender: TObject);
 Var
   res: TStringList;
+  Base: String;
+  ExitCode: Integer;
+  Params: Array Of String;
+
+  Procedure AddParam(Const aParam: String);
+  Begin
+    setlength(Params, high(Params) + 2);
+    Params[high(Params)] := aParam;
+  End;
+
 Begin
+  // Von wo aus soll der Branch / Tag erzeugt werden
+  Base := 'HEAD';
+  If RadioButton2.Checked Then Base := ComboBox3.Text;
+  If RadioButton3.Checked Then Base := ComboBox2.Text;
+  If RadioButton4.Checked Then Base := ComboBox1.Text;
+  If trim(Base) = '' Then Begin
+    showmessage('Error, please select a base.');
+    exit;
+  End;
+  Params := Nil;
   If Label1.caption = 'Branch' Then Begin
     If Not IsValidBranchName(edit1.text) Then Begin
       showmessage('Error branch name must not be empty or is invalid.');
       exit;
     End;
     // Create a Branch
-
-    If RadioButton4.Checked Then Begin
-      //git branch <branch-name> <commit-hash>
-      res := RunCommand(ProjectRoot, 'git', ['branch', edit1.text, ComboBox1.Text]);
-      If trim(res.text) <> '' Then Begin
-        ShowMessage(res.text);
-      End
-      Else Begin
-        res.free;
-        ModalResult := mrOK;
-      End;
-    End;
-
-    If ModalResult = mrOK Then Begin // Bei Erfolg wechseln wir gleich in den neuen Branch
-      If CheckBox3.Checked Then Begin
-        res := RunCommand(ProjectRoot, 'git', ['checkout', edit1.text]);
-        showmessage(res.text);
-        res.free;
-      End;
-    End;
+    //git branch <branch-name> <commit-hash>
+    AddParam('branch');
+    If CheckBox2.Checked Then AddParam('--force');
   End
   Else Begin
     // Create a Tag
@@ -102,19 +105,30 @@ Begin
       showmessage('Error tag name mus not be empty or is invalid.');
       exit;
     End;
-    If RadioButton4.Checked Then Begin
-      //git branch <branch-name> <commit-hash>
-      // TODO: Wenn die memo einen Inhalt hat, dann: git tag -a <tag-name> -m "Tag message" <commit-hash>
-      res := RunCommand(ProjectRoot, 'git', ['tag', edit1.text, ComboBox1.Text]);
-      If trim(res.text) <> '' Then Begin
-        ShowMessage(res.text);
-      End
-      Else Begin
-        res.free;
-        ModalResult := mrOK;
-      End;
+    //git tag <tag-name> <commit-hash>
+    AddParam('tag');
+    If CheckBox2.Checked Then AddParam('--force');
+    If trim(Memo1.Text) <> '' Then Begin
+      AddParam('-a');
+      AddParam('-m');
+      AddParam(trim(Memo1.Text));
     End;
   End;
+  AddParam(edit1.text);
+  AddParam(trim(Base));
+  res := RunCommand(ProjectRoot, 'git', Params, ExitCode);
+  If ExitCode <> 0 Then Begin
+    ShowMessage(res.text);
+    res.free;
+    exit;
+  End;
+  res.free;
+  If (Label1.caption = 'Branch') And CheckBox3.Checked Then Begin // Bei Erfolg wechseln wir gleich in den neuen Branch
+    res := RunCommand(ProjectRoot, 'git', ['checkout', edit1.text]);
+    showmessage(res.text);
+    res.free;
+  End;
+  ModalResult := mrOK;
 End;
 
 Procedure TForm2.RadioButton4Click(Sender: TObject);
@@ -134,6 +148,10 @@ Begin
   caption := ProjectRoot + format(DefCaption, [amode]);
   Edit1.text := '';
   Label1.caption := aMode;
+  // ComboBox3 steht auf dem gerade ausgecheckten Branch
+  RadioButton1.Caption := 'HEAD (' + ComboBox3.Text + ')';
+  CheckBox2.Checked := false;
+  CheckBox3.Visible := aMode = 'Branch';
   RadioButton4.Checked := true;
   RadioButton4Click(Nil);
   ComboBox1.Text := CommitHash;

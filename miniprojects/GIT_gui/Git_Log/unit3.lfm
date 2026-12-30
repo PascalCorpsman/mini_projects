@@ -62,6 +62,7 @@ object Form3: TForm3
       Height = 25
       Top = 72
       Width = 25
+      Enabled = False
       Anchors = [akTop, akRight]
       Caption = '...'
       TabOrder = 4
@@ -173,6 +174,7 @@ object Form3: TForm3
     Height = 25
     Top = 360
     Width = 75
+    Default = True
     Anchors = [akRight, akBottom]
     Caption = 'OK'
     TabOrder = 2
@@ -183,6 +185,7 @@ object Form3: TForm3
     Height = 25
     Top = 360
     Width = 75
+    Cancel = True
     Anchors = [akRight, akBottom]
     Caption = 'Cancel'
     ModalResult = 2
@@ -193,6 +196,7 @@ object Form3: TForm3
     Height = 25
     Top = 360
     Width = 75
+    Enabled = False
     Anchors = [akRight, akBottom]
     Caption = 'Help'
     TabOrder = 4

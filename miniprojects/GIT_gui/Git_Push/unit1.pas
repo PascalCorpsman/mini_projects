@@ -108,10 +108,8 @@ Begin
     End;
   End;
   ProjectRoot := GetRepoRoot(aDir);
-  If ProjectRoot = '' Then Begin
-    showmessage('"' + aDir + '" is not a valid git repository.');
-    halt;
-  End;
+  If ProjectRoot = '' Then ProjectRoot := AskForRepoRoot(aDir);
+  If ProjectRoot = '' Then halt;
   LoadLCL();
 End;
 
@@ -143,7 +141,8 @@ Begin
   For i := 0 To high(bi.Destinations) Do Begin
     ComboBox3.Items.Add(bi.Destinations[i]);
   End;
-  ComboBox3.text := bi.Destinations[0]; // Select the first...
+  ComboBox3.text := bi.ActualDestination; // Leer, wenn es noch gar kein Remote gibt
+  CheckBox5.Checked := bi.Upstream = ''; // Sonst weis ein späterer Pull nicht woher
   ComboBox4.Clear;
   ComboBox4.Text := '';
   ComboBox6.Text := '';
@@ -165,10 +164,29 @@ End;
 Procedure TForm1.Button4Click(Sender: TObject);
 Var
   params: Array Of String;
-  s: String;
+  s, Destination: String;
   i: Integer;
+
+  Procedure AddParam(Const aParam: String);
+  Begin
+    setlength(params, high(params) + 2);
+    params[high(params)] := aParam;
+  End;
+
 Begin
   // OK
+  If RadioButton1.Checked Then
+    Destination := trim(ComboBox3.Text)
+  Else
+    Destination := trim(ComboBox4.Text);
+  If Destination = '' Then Begin
+    showmessage('Error, no destination selected.');
+    exit;
+  End;
+  If (Not CheckBox1.Checked) And ((trim(ComboBox1.Text) = '') Or (trim(ComboBox2.Text) = '')) Then Begin
+    showmessage('Error, please select a local and a remote branch.'); // ":" würde Branches auf dem Remote löschen
+    exit;
+  End;
   GitProgress.InitProgressbar(100);
   GitProgress.Memo1.Clear;
   GitProgress.ModalResult := mrNone;
@@ -176,19 +194,20 @@ Begin
   GitProgress.Show;
   Application.ProcessMessages;
   params := Nil;
-  setlength(params, 4);
-  params[0] := 'push';
-  params[1] := '--progress';
-  params[2] := ComboBox3.Text;
-  params[3] := ComboBox1.Text + ':' + ComboBox2.Text;
-  If CheckBox3.Checked Then Begin
-    setlength(params, high(params) + 2);
-    params[high(params)] := '--tags';
+  AddParam('push');
+  AddParam('--progress');
+  If CheckBox3.Checked Then AddParam('--tags');
+  If CheckBox8.Checked Then AddParam('--force');
+  If CheckBox2.Checked And (Not CheckBox8.Checked) Then AddParam('--force-with-lease');
+  If CheckBox5.Checked And RadioButton1.Checked Then AddParam('--set-upstream');
+  Case ComboBox5.ItemIndex Of
+    1: AddParam('--recurse-submodules=check');
+    2: AddParam('--recurse-submodules=on-demand');
   End;
-  If CheckBox8.Checked Then Begin
-    setlength(params, high(params) + 2);
-    params[high(params)] := '--force';
-  End;
+  If trim(ComboBox6.Text) <> '' Then AddParam('--push-option=' + trim(ComboBox6.Text));
+  If CheckBox1.Checked Then AddParam('--all');
+  AddParam(Destination);
+  If Not CheckBox1.Checked Then AddParam(trim(ComboBox1.Text) + ':' + trim(ComboBox2.Text));
   // Preview des Commands
   s := 'git';
   For i := 0 To high(params) Do Begin

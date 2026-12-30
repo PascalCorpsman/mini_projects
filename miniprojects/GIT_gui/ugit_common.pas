@@ -53,6 +53,8 @@ Const
   TextDeleted = 'Deleted';
   TextRenamed = 'Renamed';
   TextCopied = 'Copied';
+  TextConflicted = 'Conflicted';
+  RenameSeparator = ' -> '; // Trenner zwischen altem und neuem Namen, bei umbenannten Dateien
 
 Type
 
@@ -65,7 +67,8 @@ Type
     csAddedDeleted, // Die Datei wurde hinzugefügt in den Stage bereich, aber im Working Tree gelöscht
     csDeleted,
     csRenamed,
-    csCopied
+    csCopied,
+    csConflicted // Merge Konflikt, der noch gelöst werden muss
     );
 
   TCommitFileInfo = Record
@@ -95,7 +98,9 @@ Type
 
   TBranchInfo = Record
     Locals: Array Of String;
-    ActualLocal: String;
+    ActualLocal: String; // Leer, wenn gerade kein Branch ausgecheckt ist (detached HEAD)
+    Upstream: String; // Der Remote Branch, welcher von ActualLocal getrackt wird, z.B. "origin/main", Leer = keiner
+    ActualDestination: String; // Der Remote zu Upstream, wenn es keinen gibt "origin" oder der 1. den es gibt, Leer = keiner
     Remotes: Array Of String;
     Destinations: Array Of String;
   End;
@@ -111,7 +116,7 @@ Function GetCommitInformations(Const aDir, Hash: String): TCommitInformations;
  *)
 Function GetRepoSettings(Const aDir: String; aSource: String): TRepoSettings;
 Function GetEffectiveRepoSettings(Const aDir: String): TRepoSettings; // Leitet aus den verfügbaren konfigurationen diejenige ab, welche "effektiv" gillt
-Procedure SetRepoSettings(Const aDir: String; aSource: String; Const aValue: TRepoSettings);
+Function SetRepoSettings(Const aDir: String; aSource: String; Const aValue: TRepoSettings): String; // Leer = alles gespeichert, sonst Fehlermeldung
 
 Function GetRepoSSHCommand(Const aDir: String): String;
 Function GetRepoRemoteURL(Const aDir: String): String;
@@ -129,14 +134,27 @@ Function GetBrancheInfo(Const aDir: String): TBranchInfo;
 Function GetRepoRoot(Const aDir: String): String;
 
 (*
+ * Fragt den User nach einem Verzeichnis, bis dieses in einem Git Repository liegt
+ * Leer, wenn der User abbricht
+ *)
+Function AskForRepoRoot(aDir: String): String;
+
+(*
  * Helper Routines
  *)
 Function StatusToString(Const Value: TCommitStatus): String;
 
 (*
+ * Bei umbenannten Dateien steht in FileName "alt -> neu", hier kommt immer der aktuelle Name raus
+ *)
+Function GetNewFileName(Const aFileName: String): String;
+Function GetOldFileName(Const aFileName: String): String;
+
+(*
  * Führt direkt einen Befehl in Workdiraus
  *)
 Function RunCommand(WorkDir: String; Command: String; Params: Array Of String): TStringlist;
+Function RunCommand(WorkDir: String; Command: String; Params: Array Of String; Out ExitCode: Integer): TStringlist;
 
 Procedure Nop(); // Debugging only
 
@@ -153,7 +171,7 @@ Function GetActualHeadHash(Const aDir: String): String;
 Implementation
 
 Uses UTF8Process, process
-  , dialogs // Debug remove !
+  , dialogs
   , math
   ;
 
@@ -174,16 +192,27 @@ Begin
     If aBranchName[i] In
       [
       #0..' ' // White Spaces and invisible chars
-    , '''', '~', '^', ':', '?', '*', '[', ']', '\', '.' // ASCII Delimiters
+    , '''', '~', '^', ':', '?', '*', '[', ']', '\' // ASCII Delimiters
     , '@', '#', '$', '%', '&', '(', ')', '{', '}', '`', '"', '<', '>', '|', '!', '+', ';', ',', '=' // ASCII Special Characters
     ]
       Then exit;
   End;
+  // Punkte sind erlaubt (z.B. "release/1.0"), aber nicht überall
+  If (pos('..', aBranchName) <> 0) Or (pos('/.', '/' + aBranchName) <> 0) Then exit;
+  If (aBranchName[length(aBranchName)] = '.') Or (aBranchName[1] = '-') Then exit;
   result := True;
 End;
 
 Function RunCommand(WorkDir: String; Command: String; Params: Array Of String
   ): TStringlist;
+Var
+  ExitCode: Integer;
+Begin
+  result := RunCommand(WorkDir, Command, Params, ExitCode);
+End;
+
+Function RunCommand(WorkDir: String; Command: String; Params: Array Of String;
+  Out ExitCode: Integer): TStringlist;
 Const
   BUF_SIZE = 2048; // Buffer size for reading the output in chunks
 Var
@@ -234,6 +263,7 @@ Begin
     If InBuffer <> '' Then Begin
       result.Append(InBuffer);
     End;
+    ExitCode := p.ExitCode;
     p.free;
   Finally
     SetCurrentDir(cd);
@@ -324,7 +354,24 @@ Begin
         result := csRenamed;
       End
       Else Begin
-        Raise exception.create('StrToStatus: Error, unknown value "' + Value + '"');
+        // Kombinationen aus Stage und Working Tree, wie z.B. "MD", "CM", "T" (Type changed) oder bei Merge Commits "MMM"
+        If (value <> '') And (value[length(value)] = 'D') Then Begin
+          result := csDeleted;
+        End
+        Else Begin
+          If (value <> '') And (value[1] In ['A', 'C', 'D', 'M', 'T']) Then Begin
+            Case value[1] Of
+              'A': result := csAdded;
+              'C': result := csCopied;
+              'D': result := csDeleted;
+            Else
+              result := csModified;
+            End;
+          End
+          Else Begin
+            Raise exception.create('StrToStatus: Error, unknown value "' + Value + '"');
+          End;
+        End;
       End;
     End;
   End;
@@ -343,71 +390,167 @@ Begin
     csDeleted: result := TextDeleted;
     csRenamed: result := TextRenamed;
     csCopied: result := TextCopied;
+    csConflicted: result := TextConflicted;
   Else Begin
       result := TextNotVersioned;
     End;
   End;
 End;
 
+Function GetNewFileName(Const aFileName: String): String;
+Var
+  p: SizeInt;
+Begin
+  result := aFileName;
+  p := pos(RenameSeparator, aFileName);
+  If p <> 0 Then result := copy(aFileName, p + length(RenameSeparator), length(aFileName));
+End;
+
+Function GetOldFileName(Const aFileName: String): String;
+Var
+  p: SizeInt;
+Begin
+  result := aFileName;
+  p := pos(RenameSeparator, aFileName);
+  If p <> 0 Then result := copy(aFileName, 1, p - 1);
+End;
+
+(*
+ * Dateinamen mit Leer- oder Sonderzeichen gibt Git wie einen C-String aus: "a\"b.txt"
+ *)
+
+Function UnquoteFileName(Const aValue: String): String;
+Var
+  i: Integer;
+Begin
+  If (length(aValue) < 2) Or (aValue[1] <> '"') Then exit(aValue);
+  result := '';
+  i := 2;
+  While i < length(aValue) Do Begin
+    If (aValue[i] = '\') And (i + 1 < length(aValue)) Then Begin
+      inc(i);
+      Case aValue[i] Of
+        't': result := result + #9;
+        'n': result := result + #10;
+        'r': result := result + #13;
+        '0'..'3': Begin // Oktal, immer 3 Stellen
+            result := result + chr(StrToIntDef('&' + copy(aValue, i, 3), 0));
+            inc(i, 2);
+          End;
+      Else
+        result := result + aValue[i];
+      End;
+    End
+    Else Begin
+      result := result + aValue[i];
+    End;
+    inc(i);
+  End;
+End;
+
 Function ExtractCommitFileInfo(value: String; Separator: Char): TCommitFileInfo;
+Var
+  s, NewName: String;
+  p: SizeInt;
 Begin
   result.LinesAdded := 0;
   result.LinesRemoved := 0;
   If Separator = #32 Then Begin
-    result.Status := StrToStatus(copy(value, 1, 2));
+    Case copy(value, 1, 2) Of
+      'DD', 'AU', 'UD', 'UA', 'DU', 'AA', 'UU': result.Status := csConflicted;
+    Else
+      result.Status := StrToStatus(copy(value, 1, 2));
+    End;
     result.FileName := copy(value, 4, length(value));
   End
   Else Begin
     result.Status := StrToStatus(copy(value, 1, pos(Separator, value) - 1));
     result.FileName := copy(value, pos(Separator, value) + 1, length(value));
   End;
-  If pos('"', result.FileName) = 1 Then Begin
-    (*
-     * Wenn UTF8-Zeichen "Komisch" aussehen, dann hilft folgender Befehl im Repository Root
-     *   git config core.quotepath false
-     *)
-    delete(result.FileName, 1, 1);
-    delete(result.FileName, length(Result.FileName), 1);
+  NewName := '';
+  If result.Status In [csRenamed, csCopied] Then Begin
+    // Status => alt -> neu, Log => alt #9 neu
+    s := RenameSeparator;
+    If Separator <> #32 Then s := Separator;
+    If pos('"', result.FileName) = 1 Then s := '"' + s;
+    p := pos(s, result.FileName);
+    If p <> 0 Then Begin
+      NewName := copy(result.FileName, p + length(s), length(result.FileName));
+      If s[1] = '"' Then inc(p); // Das Anführungszeichen gehört noch zum alten Namen
+      result.FileName := copy(result.FileName, 1, p - 1);
+    End;
+  End;
+  result.FileName := UnquoteFileName(result.FileName);
+  If NewName <> '' Then Begin
+    result.FileName := result.FileName + RenameSeparator + UnquoteFileName(NewName);
   End;
   If trim(result.FileName) = '' Then Begin
     Raise exception.create('ExtractCommitFileInfo: Invalid value:' + value);
   End;
 End;
 
-Procedure UpdateCommitFileInfo(Var value: TCommitFileInfo; Data: String);
+(*
+ * Trägt bei allen Dateien die Anzahl der hinzugefügten und gelöschten Zeilen ein, mit nur einem Git Aufruf
+ *)
+
+Procedure LoadLineCounts(Const aDir, Hash: String; Var Info: TCommitInformations);
 Var
+  res, Names: TStringList;
+  ExitCode, i, j: Integer;
   sa: TStringArray;
-  s: String;
-  i: Integer;
 Begin
-  sa := data.Split(',');
-  For i := 0 To high(sa) Do Begin
-    If pos('insertion', sa[i]) <> 0 Then Begin
-      s := trim(sa[i]);
-      value.LinesAdded := value.LinesAdded + strtointdef(copy(s, 1, pos(' ', s) - 1), 0);
+  If lowercase(trim(hash)) = '0000000000000000000000000000000000000000' Then Begin
+    // Vergleich mit HEAD, sonst fehlt alles was schon gestaged ist
+    res := RunCommand(aDir, 'git', ['-c', 'core.quotepath=false', 'diff', '--numstat', '--no-renames', 'HEAD'], ExitCode);
+    If ExitCode <> 0 Then Begin // Noch kein einziger Commit im Repository
+      res.free;
+      res := RunCommand(aDir, 'git', ['-c', 'core.quotepath=false', 'diff', '--numstat', '--no-renames', '--cached'], ExitCode);
     End;
-    If pos('deletion', sa[i]) <> 0 Then Begin
-      s := trim(sa[i]);
-      value.LinesRemoved := value.LinesRemoved + strtointdef(copy(s, 1, pos(' ', s) - 1), 0);
+  End
+  Else Begin
+    res := RunCommand(aDir, 'git', ['-c', 'core.quotepath=false', 'show', '--pretty=format:', '--numstat', '--no-renames', Hash], ExitCode);
+  End;
+  Names := TStringList.Create;
+  // Jede Zeile = <hinzugefügt> #9 <gelöscht> #9 <Dateiname>, bei Binärdateien "-" statt der Zahlen
+  For i := 0 To res.Count - 1 Do Begin
+    sa := res[i].Split(#9);
+    If length(sa) = 3 Then Begin
+      Names.AddObject(UnquoteFileName(sa[2]), TObject(PtrInt(i)));
     End;
   End;
+  Names.CaseSensitive := true;
+  Names.Sorted := true;
+  For i := 0 To high(Info.CommitFileInfo) Do Begin
+    // Umbenennungen wären sonst als "alles neu" gezählt
+    If Info.CommitFileInfo[i].Status In [csNotVersioned, csRenamed, csCopied, csConflicted] Then Continue;
+    j := Names.IndexOf(Info.CommitFileInfo[i].FileName);
+    If j = -1 Then Continue;
+    sa := res[PtrInt(Names.Objects[j])].Split(#9);
+    Info.CommitFileInfo[i].LinesAdded := StrToIntDef(sa[0], 0);
+    Info.CommitFileInfo[i].LinesRemoved := StrToIntDef(sa[1], 0);
+  End;
+  Names.free;
+  res.free;
 End;
 
 Function GetCommitInformations(Const aDir, Hash: String): TCommitInformations;
 Var
   Res: TStringlist;
-  i, StartIndex: Integer;
+  i, cnt: Integer;
   Separator: Char;
-  fn: String;
 Begin
   result.RepoRoot := aDir;
   // 1. Liste der Geänderten Dateien und des Aktuellen Branchs auslesen
   If lowercase(trim(hash)) = '0000000000000000000000000000000000000000' Then Begin
     // Working Tree Changes
-    res := RunCommand(aDir, 'git', ['status', '-sb', '--porcelain']);
-    result.BranchSelector := ExtractBranchSelector(res[0]);
+    res := RunCommand(aDir, 'git', ['-c', 'core.quotepath=false', 'status', '-sb', '--porcelain']);
+    result.BranchSelector.Local := '';
+    result.BranchSelector.Remote := '';
+    If res.Count > 0 Then Begin
+      result.BranchSelector := ExtractBranchSelector(res[0]);
+      res.Delete(0);
+    End;
     result.LogMessage := ''; // Gibt es ja keine
-    StartIndex := 1;
     Separator := #32;
   End
   Else Begin
@@ -415,74 +558,23 @@ Begin
     result.LogMessage := res.text;
     res.free;
     // Infos zu einem Bestimmten Commit
-    res := RunCommand(aDir, 'git', ['show', '--pretty=format:""', '--name-status', Hash]);
+    res := RunCommand(aDir, 'git', ['-c', 'core.quotepath=false', 'show', '--pretty=format:', '--name-status', Hash]);
     result.BranchSelector.Local := 'todo..';
     result.BranchSelector.Remote := 'todo..';
-{$IFDEF Windows}
-    StartIndex := 0;
-{$ELSE}
-    StartIndex := 1;
-{$ENDIF}
     Separator := #9;
   End;
-  setlength(result.CommitFileInfo, max(0, Res.Count - StartIndex));
-  For i := StartIndex To Res.Count - 1 Do Begin
-    result.CommitFileInfo[i - StartIndex] := ExtractCommitFileInfo(Res[i], Separator);
+  result.CommitFileInfo := Nil;
+  setlength(result.CommitFileInfo, Res.Count);
+  cnt := 0;
+  For i := 0 To Res.Count - 1 Do Begin
+    If pos(Separator, Res[i]) = 0 Then Continue; // Leerzeilen
+    result.CommitFileInfo[cnt] := ExtractCommitFileInfo(Res[i], Separator);
+    inc(cnt);
   End;
+  setlength(result.CommitFileInfo, cnt);
   res.free;
   // 2. Die "Diffs" nachladen
-  For i := 0 To high(result.CommitFileInfo) Do Begin
-    Case result.CommitFileInfo[i].Status Of
-      csNotVersioned: Begin
-          // Nichts, nicht versionierte Dateien werden nicht Linienmäßig betrachtet
-        End;
-      csAdded: Begin
-          fn := IncludeTrailingPathDelimiter(aDir) + result.CommitFileInfo[i].FileName;
-          If FileExists(fn) Then Begin
-            res := TStringList.Create;
-            res.LoadFromFile(fn);
-            result.CommitFileInfo[i].LinesAdded := res.Count;
-            res.free;
-          End;
-        End;
-      csRenamed: Begin
-          // Nichts war ja nur eine Umbenennung..
-        End;
-      csAddedDeleted: Begin
-          // Nichts wurde ja schon wieder gelöscht
-        End;
-      csDeleted: Begin
-          // Die Gelöschte Datei existiert ja nicht mehr, also lassen wir sie uns "anzeigen" und lesen die Größe von Hand aus ..
-          res := RunCommand(aDir, 'git', ['show', 'HEAD:' + result.CommitFileInfo[i].FileName]);
-          result.CommitFileInfo[i].LinesRemoved := res.Count;
-          res.free;
-        End;
-      csModifiedWithFurtherModifications,
-        csAddedWithModifications,
-        csModified: Begin
-          If lowercase(trim(hash)) = '0000000000000000000000000000000000000000' Then Begin
-            res := RunCommand(aDir, 'git', ['diff', '--stat', result.CommitFileInfo[i].FileName]);
-          End
-          Else Begin
-            res := RunCommand(aDir, 'git', ['show', '--stat', '--pretty=format:', Hash, result.CommitFileInfo[i].FileName]);
-          End;
-          If res.Count = 2 Then Begin
-            UpdateCommitFileInfo(result.CommitFileInfo[i], res[1]);
-          End
-          Else Begin
-            // TODO: Manche Dateien scheint Git einfach nicht mehr zu kennen, da kommt dann eine Fehlermeldung, die als AV raus zu geben macht aber auch keinen Sinn ...
-            //s := res.text;
-            //If s <> '' Then Begin
-              //Raise exception.create('Noch mal genau nachsehen für: ' + result.CommitFileInfo[i].FileName + LineEnding + s);
-            //End;
-          End;
-          res.free;
-        End
-    Else Begin
-        Raise Exception.create('GetCommitInformations: Unhandled Status, need more implementations !');
-      End;
-    End;
-  End;
+  LoadLineCounts(aDir, Hash, result);
 End;
 
 Function GetRepoSSHCommand(Const aDir: String): String;
@@ -519,13 +611,15 @@ End;
 Function GetBrancheInfo(Const aDir: String): TBranchInfo;
 Var
   res: TStringList;
-  i: Integer;
+  i, ExitCode: Integer;
   s: String;
 Begin
   result.Locals := Nil;
   result.Remotes := Nil;
   result.Destinations := Nil;
   result.ActualLocal := '';
+  result.Upstream := '';
+  result.ActualDestination := '';
   // Die Localen
   res := RunCommand(aDir, 'git', ['branch']);
   setlength(result.Locals, res.Count);
@@ -534,6 +628,7 @@ Begin
     result.Locals[i] := trim(copy(s, 3, length(s)));
     If pos('*', copy(s, 1, 2)) <> 0 Then Begin
       result.ActualLocal := result.Locals[i];
+      If pos('(', result.ActualLocal) = 1 Then result.ActualLocal := ''; // (HEAD detached at ...)
     End;
   End;
   res.free;
@@ -543,14 +638,30 @@ Begin
   For i := 0 To res.Count - 1 Do Begin
     Result.Destinations[i] := trim(res[i]);
   End;
+  res.free;
 
   // Die Remotes
   res := RunCommand(aDir, 'git', ['branch', '-r']);
-  setlength(result.Remotes, res.Count);
   For i := 0 To res.Count - 1 Do Begin
-    result.Remotes[i] := trim(res[i]);
+    If pos('->', res[i]) <> 0 Then Continue; // origin/HEAD -> origin/main ist kein eigener Branch
+    setlength(result.Remotes, high(result.Remotes) + 2);
+    result.Remotes[high(result.Remotes)] := trim(res[i]);
   End;
   res.free;
+
+  // Welcher Remote Branch gehört zum aktuellen Branch
+  res := RunCommand(aDir, 'git', ['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{upstream}'], ExitCode);
+  If (ExitCode = 0) And (res.Count > 0) Then result.Upstream := trim(res[0]);
+  res.free;
+  For i := 0 To high(result.Destinations) Do Begin
+    If pos(result.Destinations[i] + '/', result.Upstream) = 1 Then result.ActualDestination := result.Destinations[i];
+  End;
+  If (result.ActualDestination = '') And assigned(result.Destinations) Then Begin
+    result.ActualDestination := result.Destinations[0];
+    For i := 0 To high(result.Destinations) Do Begin
+      If result.Destinations[i] = 'origin' Then result.ActualDestination := 'origin';
+    End;
+  End;
 End;
 
 Function GetActualHeadHash(Const aDir: String): String;
@@ -568,7 +679,13 @@ Var
   Res: TStringlist;
 Begin
   result := '';
-  res := RunCommand(aDir, 'git', ['rev-parse', '--show-toplevel']);
+  If FileExists(aDir) And (Not DirectoryExists(aDir)) Then Begin
+    // In eine Datei kann nicht gewechselt werden, es würde das Repository des Arbeitsverzeichnisses gefunden
+    res := RunCommand(ExtractFilePath(ExpandFileName(aDir)), 'git', ['rev-parse', '--show-toplevel']);
+  End
+  Else Begin
+    res := RunCommand(aDir, 'git', ['rev-parse', '--show-toplevel']);
+  End;
   If res.count > 0 Then Begin
     result := res[0];
 {$IFDEF Windows}
@@ -582,6 +699,21 @@ Begin
     End;
   End;
   res.free;
+End;
+
+Function AskForRepoRoot(aDir: String): String;
+Var
+  s: String;
+Begin
+  result := '';
+  Repeat
+    If aDir = '' Then
+      s := 'Please select the folder of a git repository.'
+    Else
+      s := '"' + aDir + '" is not a valid git repository, please select another folder.';
+    If Not SelectDirectory(s, '', aDir) Then exit;
+    result := GetRepoRoot(aDir);
+  Until result <> '';
 End;
 
 Function GetRepoSettings(Const aDir: String; aSource: String): TRepoSettings;
@@ -637,32 +769,27 @@ Begin
   End;
 End;
 
-Procedure SetRepoSettings(Const aDir: String; aSource: String;
-  Const aValue: TRepoSettings);
-Var
-  Res: TStringlist;
+Function SetRepoSettings(Const aDir: String; aSource: String;
+  Const aValue: TRepoSettings): String;
+
+  Function SetValue(Const aName, aValue: String): String;
+  Var
+    Res: TStringlist;
+    ExitCode: Integer;
+  Begin
+    result := '';
+    If trim(aValue) = '' Then exit;
+    res := RunCommand(adir, 'git', ['config', aSource, aName, trim(aValue)], ExitCode);
+    If ExitCode <> 0 Then result := res.Text;
+    res.free;
+  End;
+
 Begin
   aSource := '--' + aSource;
-  // Username
-  If trim(aValue.UserName) <> '' Then Begin
-    res := RunCommand(adir, 'git', ['config', aSource, 'user.name', trim(aValue.UserName)]);
-    res.free;
-  End;
-  // E-Mail
-  If trim(aValue.EMail) <> '' Then Begin
-    res := RunCommand(adir, 'git', ['config', aSource, 'user.email', trim(aValue.EMail)]);
-    res.free;
-  End;
-  // Difftool
-  If trim(aValue.DiffTool) <> '' Then Begin
-    res := RunCommand(adir, 'git', ['config', aSource, 'diff.tool', trim(aValue.DiffTool)]);
-    res.free;
-  End;
-  // LineEndings
-  If trim(aValue.eof) <> '' Then Begin
-    res := RunCommand(adir, 'git', ['config', aSource, 'core.eol', trim(aValue.eof)]);
-    res.free;
-  End;
+  result := SetValue('user.name', aValue.UserName);
+  result := result + SetValue('user.email', aValue.EMail);
+  result := result + SetValue('diff.tool', aValue.DiffTool);
+  result := result + SetValue('core.eol', aValue.eof);
 End;
 
 End.

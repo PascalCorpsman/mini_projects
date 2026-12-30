@@ -154,6 +154,7 @@ Type
     StringGrid1: TStringGrid;
     StringGrid2: TStringGrid;
     Procedure Button2Click(Sender: TObject);
+    Procedure Button3Click(Sender: TObject);
     Procedure Button5Click(Sender: TObject);
     Procedure Button6Click(Sender: TObject);
     Procedure Button7Click(Sender: TObject);
@@ -174,6 +175,7 @@ Type
     Procedure MenuItem28Click(Sender: TObject);
     Procedure MenuItem29Click(Sender: TObject);
     Procedure MenuItem30Click(Sender: TObject);
+    Procedure MenuItem38Click(Sender: TObject);
     Procedure MenuItem44Click(Sender: TObject);
     Procedure PopupMenu3Popup(Sender: TObject);
     Procedure StringGrid1Click(Sender: TObject);
@@ -204,7 +206,7 @@ Implementation
 Uses
   unit2 // Create Branch Dialog
   , unit3 // Switch to Branch Dialog
-  , LCLType
+  , LCLType, Clipbrd
   , uGITOptions, ugit_common, LazFileUtils, LazUTF8, math, DateUtils, LCLIntf, fgl;
 
 Type
@@ -271,10 +273,18 @@ Begin
   End;
   ProjectRoot := GetRepoRoot(aDir);
   If ProjectRoot = '' Then Begin
-    showmessage('"' + ProjectFileFolder + '" is not a valid git repository.');
-    halt;
+    ProjectFileFolder := '';
+    ProjectRoot := AskForRepoRoot(aDir);
   End;
+  If ProjectRoot = '' Then halt;
   FirstLoadLCL := true;
+  // Alle Menüpunkte die es noch nicht gibt, auch als solche kennzeichnen
+  For i := 0 To ComponentCount - 1 Do Begin
+    If (Components[i] Is TMenuItem) And (TMenuItem(Components[i]).Count = 0) And
+      (Not TMenuItem(Components[i]).IsLine) And (Not assigned(TMenuItem(Components[i]).OnClick)) Then Begin
+      TMenuItem(Components[i]).Enabled := false;
+    End;
+  End;
 End;
 
 Procedure TForm1.FormShow(Sender: TObject);
@@ -318,6 +328,9 @@ Begin
   // Switch Checkout to this
   li := StringGrid1.Selection.Top;
   If li <= 0 Then exit; // Keine Ahnung nichts ausgewählt
+  // Die Auswahllisten kennt schon der Create Branch Dialog
+  form3.ComboBox2.Items.Assign(form2.ComboBox2.Items);
+  form3.ComboBox3.Items.Assign(form2.ComboBox3.Items);
   If Assigned(Additionals[li].Branchs) Then Begin
     form3.Init(ProjectRoot, Additionals[li].Branchs[0].Name, 'Branch');
   End
@@ -391,16 +404,32 @@ Var
   res: TStringList;
 Begin
   // Delete Tag
-  // Create Tag at this version
   li := StringGrid1.Selection.Top;
-  If li <= 0 Then exit; // Keine Ahnung nichts ausgewählt
-  res := RunCommand(ProjectRoot, 'git', ['tag', '-d', copy(MenuItem44.caption, length('Delete refs/tags/') + 1, length(MenuItem44.caption))]);
+  If (li <= 0) Or (Not assigned(Additionals[li].Tags)) Then exit; // Keine Ahnung nichts ausgewählt
+  If MessageDlg('Delete tag "' + Additionals[li].Tags[0] + '" ?', mtConfirmation, [mbYes, mbNo], 0) <> mrYes Then exit;
+  res := RunCommand(ProjectRoot, 'git', ['tag', '-d', Additionals[li].Tags[0]]);
   showmessage(res.text);
   res.free;
   //form2.Init(ProjectRoot, StringGrid1.Cells[5, li], 'Tag');
   //If form2.showmodal = mrOK Then Begin
   LoadLCL;
   //End;
+End;
+
+Procedure TForm1.MenuItem38Click(Sender: TObject);
+Var
+  li: LongInt;
+Begin
+  // Copy to clipboard -> SHA-1
+  li := StringGrid1.Selection.Top;
+  If li <= 1 Then exit;
+  Clipboard.AsText := StringGrid1.Cells[5, li];
+End;
+
+Procedure TForm1.Button3Click(Sender: TObject);
+Begin
+  // Refresh
+  LoadLCL;
 End;
 
 Procedure TForm1.PopupMenu3Popup(Sender: TObject);
@@ -411,8 +440,10 @@ Begin
   li := StringGrid1.Selection.Top;
   If li <= 0 Then exit; // Keine Ahnung nichts ausgewählt
   // TODO: Anpassen aller möglichen Popup Einträge ...
+  MenuItem22.Visible := li > 1; // Switch/Checkout to this
   MenuItem24.Visible := li > 1; // Create Branch at this version
   MenuItem25.Visible := li > 1; // Create Tag at this version
+  MenuItem38.Enabled := li > 1; // Copy SHA-1
   MenuItem44.Visible := assigned(Additionals[li].Tags);
   Separator9.Visible := MenuItem44.Visible;
   If assigned(Additionals[li].Tags) Then Begin
@@ -565,22 +596,21 @@ Begin
     If li <= 0 Then exit;
     hash := StringGrid1.Cells[5, StringGrid1.Selection.Top];
     If hash = '0000000000000000000000000000000000000000' Then Begin
-      // TODO: Wie wird "Deleted" behandelt ?
-      If StringGrid2.Cells[2, li] <> TextModified Then Begin
+      If (StringGrid2.Cells[2, li] <> TextModified) And (StringGrid2.Cells[2, li] <> TextDeleted) Then Begin
         res := TStringList.Create;
-        OpenDocument(IncludeTrailingPathDelimiter(ProjectRoot) + StringGrid2.Cells[0, li]);
+        OpenDocument(IncludeTrailingPathDelimiter(ProjectRoot) + GetNewFileName(StringGrid2.Cells[0, li]));
       End
       Else Begin
-        res := RunCommand(ProjectRoot, 'git', ['difftool', StringGrid2.Cells[0, li], '--no-prompt']);
+        res := RunCommand(ProjectRoot, 'git', ['difftool', '--no-prompt', 'HEAD', '--', StringGrid2.Cells[0, li]]);
       End;
     End
     Else Begin
-      res := RunCommand(ProjectRoot, 'git', ['difftool', '-y', hash, '--', StringGrid2.Cells[0, li]]);
+      res := RunCommand(ProjectRoot, 'git', ['difftool', '-y', hash, '--', GetOldFileName(StringGrid2.Cells[0, li]), GetNewFileName(StringGrid2.Cells[0, li])]);
     End;
     res.free;
   End
   Else Begin
-    showmessage('Error, no difftool set.');
+    showmessage('Error, no difftool set. Click on "Options" to set one (e.g. meld or kdiff3).');
   End;
 End;
 
@@ -673,7 +703,7 @@ Var
   sl: TStringList;
   aParams: Array Of String;
   sa, sa2: TStringArray;
-  aActions, i, j, Row, Count, LaneCount: Integer;
+  aActions, i, j, Row, Count, LaneCount, ExitCode, w: Integer;
   s, tmp: String;
   d, FromDate, ToDate: TDateTime;
   first: Boolean;
@@ -717,7 +747,8 @@ Begin
     aParams[high(aParams) - 1] := '--';
     aParams[high(aParams)] := tmp;
   End;
-  sl := RunCommand(ProjectRoot, 'git', aParams);
+  sl := RunCommand(ProjectRoot, 'git', aParams, ExitCode);
+  If ExitCode <> 0 Then sl.Clear; // z.B. "your current branch does not have any commits yet"
   StringGrid1.BeginUpdate;
   Try
   Count := 0;
@@ -797,6 +828,18 @@ Begin
   If FirstLoadLCL Then Begin
     FirstLoadLCL := false;
     StringGrid1.AutoSizeColumns;
+    // Das AutoSize kennt die Branch und Tag Labels nicht, ohne den Platz dafür ist die eigentliche Nachricht nicht mehr zu lesen
+    StringGrid1.Canvas.Font.Assign(StringGrid1.Font);
+    StringGrid1.Canvas.Font.Style := [fsBold];
+    For Row := 1 To StringGrid1.RowCount - 1 Do Begin
+      s := '';
+      For i := 0 To high(Additionals[Row].Branchs) Do s := s + Additionals[Row].Branchs[i].Name;
+      For i := 0 To high(Additionals[Row].Tags) Do s := s + Additionals[Row].Tags[i];
+      If s = '' Then Continue;
+      w := (length(Additionals[Row].Branchs) + length(Additionals[Row].Tags)) * Scale96ToForm(12) + Scale96ToForm(12);
+      w := w + StringGrid1.Canvas.TextWidth(s + StringGrid1.Cells[2, Row]);
+      StringGrid1.ColWidths[2] := max(StringGrid1.ColWidths[2], w);
+    End;
   End;
   StringGrid1.ColWidths[2] := min(StringGrid1.ColWidths[2], Form1.Width Div 2);
   LaneCount := 1;

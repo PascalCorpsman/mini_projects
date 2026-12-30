@@ -121,8 +121,6 @@ Type
     Separator2: TMenuItem;
     StringGrid1: TStringGrid;
     Procedure Button1Click(Sender: TObject);
-    Procedure Button1MouseDown(Sender: TObject; Button: TMouseButton;
-      Shift: TShiftState; X, Y: Integer);
     Procedure Button2Click(Sender: TObject);
     Procedure Button4Click(Sender: TObject);
     Procedure Button5Click(Sender: TObject);
@@ -130,6 +128,7 @@ Type
     Procedure CheckBox4Click(Sender: TObject);
     Procedure CheckBox8Click(Sender: TObject);
     Procedure FormCreate(Sender: TObject);
+    Procedure FormKeyDown(Sender: TObject; Var Key: Word; Shift: TShiftState);
     Procedure FormShow(Sender: TObject);
     Procedure Label10Click(Sender: TObject);
     Procedure Label4Click(Sender: TObject);
@@ -179,6 +178,8 @@ Type
     Procedure Commit();
     Function AddFileToGitIgnore(Const entry: String): Boolean; // True if .gitignore was created
     Procedure UpdateMemoCursor;
+    Procedure HideUnversionedFiles;
+    Function GetCommitMessage(Const aHash: String): String;
   public
     Procedure LoadCommitInformations();
   End;
@@ -224,10 +225,8 @@ Begin
     End;
   End;
   ProjectRoot := GetRepoRoot(aDir);
-  If ProjectRoot = '' Then Begin
-    showmessage('"' + aDir + '" is not a valid git repository.');
-    halt;
-  End;
+  If ProjectRoot = '' Then ProjectRoot := AskForRepoRoot(aDir);
+  If ProjectRoot = '' Then halt;
   LoadCommitInformations();
   button1.caption := CommitText;
 End;
@@ -359,7 +358,7 @@ End;
 
 Procedure TForm1.MenuItem15Click(Sender: TObject);
 Var
-  j, li: Integer;
+  j, li, ExitCode: Integer;
   BufferList: TBufferList;
   res: TStringList;
   NeedReload: Boolean;
@@ -370,7 +369,8 @@ Begin
   For j := 0 To high(BufferList) Do Begin
     li := GetIndexOfBufferItem(BufferList[j]);
     If li = -1 Then Continue;
-    res := RunCommand(ProjectRoot, 'git', ['rm', '--cached', StringGrid1.Cells[IndexPath, li]]);
+    res := RunCommand(ProjectRoot, 'git', ['rm', '--cached', '--', GetNewFileName(StringGrid1.Cells[IndexPath, li])], ExitCode);
+    If ExitCode <> 0 Then ShowMessage(res.Text);
     NeedReload := true;
     res.free;
   End;
@@ -381,7 +381,7 @@ End;
 
 Procedure TForm1.MenuItem16Click(Sender: TObject);
 Var
-  j, li, i: Integer;
+  j, li, i, ExitCode: Integer;
   BufferList: TBufferList;
   res: TStringList;
   Added, NeedReload: Boolean;
@@ -393,10 +393,11 @@ Begin
   For j := 0 To high(BufferList) Do Begin
     li := GetIndexOfBufferItem(BufferList[j]);
     If li = -1 Then Continue;
-    res := RunCommand(ProjectRoot, 'git', ['rm', '--cached', StringGrid1.Cells[IndexPath, li]]);
+    res := RunCommand(ProjectRoot, 'git', ['rm', '--cached', '--', GetNewFileName(StringGrid1.Cells[IndexPath, li])], ExitCode);
+    If ExitCode <> 0 Then ShowMessage(res.Text);
     NeedReload := true;
     res.free;
-    Added := AddFileToGitIgnore(StringGrid1.Cells[IndexPath, li]) Or added;
+    Added := AddFileToGitIgnore(GetNewFileName(StringGrid1.Cells[IndexPath, li])) Or added;
   End;
   If NeedReload Then Begin
     ReloadStringgridContent();
@@ -419,36 +420,36 @@ End;
 
 Procedure TForm1.MenuItem1Click(Sender: TObject);
 Var
-  li, i, j: integer;
+  li, j, ExitCode: integer;
   res: TStringList;
-  pathbakup: String;
   BufferList: TBufferList;
-  showWarning: Boolean;
+  showWarning, NeedReload: Boolean;
 Begin
   // ADD
   showWarning := false;
+  NeedReload := false;
   BufferList := GetSelection();
   For j := 0 To high(BufferList) Do Begin
-    li := GetIndexOfBufferItem(BufferList[j]);
-    If li = -1 Then Continue;
-    If StringGrid1.Cells[IndexStatus, li] = TextNotVersioned Then Begin
-      pathbakup := StringGrid1.Cells[IndexPath, li];
-      res := RunCommand(ProjectRoot, 'git', ['add', StringGrid1.Cells[IndexPath, li]]);
+    If BufferList[j].IndexStatus = TextNotVersioned Then Begin
+      res := RunCommand(ProjectRoot, 'git', ['add', '--', BufferList[j].IndexPath], ExitCode);
+      If ExitCode <> 0 Then ShowMessage(res.Text);
       res.free;
-      ReloadStringgridContent();
-      // Da wir die Datei ja explizit geadded haben wollten tragen wir nun den "Hacken" ein, der duch das ReloadStringgridContent "erhalten" wurde..
-      For i := 1 To StringGrid1.RowCount - 1 Do Begin
-        If StringGrid1.Cells[IndexPath, i] = pathbakup Then Begin
-          StringGrid1.Cells[IndexChecked, i] := '1';
-          StringGrid1.Row := i; // Select the row that changed :=)
-          break;
-        End;
-      End;
-      UpdateInfo();
+      NeedReload := true;
     End
     Else Begin
       showWarning := true;
     End;
+  End;
+  If NeedReload Then Begin
+    ReloadStringgridContent();
+    // Da wir die Dateien ja explizit geadded haben wollten tragen wir nun den "Hacken" ein, der duch das ReloadStringgridContent "erhalten" wurde..
+    For j := 0 To high(BufferList) Do Begin
+      li := GetIndexOfBufferItem(BufferList[j]);
+      If (li = -1) Or (BufferList[j].IndexStatus <> TextNotVersioned) Then Continue;
+      StringGrid1.Cells[IndexChecked, li] := '1';
+      StringGrid1.Row := li; // Select the row that changed :=)
+    End;
+    UpdateInfo();
   End;
   If showWarning Then Begin
     showmessage('Error, only not versioned files are allowed to be added.');
@@ -457,20 +458,28 @@ End;
 
 Procedure TForm1.MenuItem2Click(Sender: TObject);
 Var
-  li, i, j: integer;
+  li, i, j, ExitCode: integer;
   res: TStringList;
-  pathbakup: String;
+  pathbakup, s: String;
   BufferList: TBufferList;
 Begin
   // Revert
   BufferList := GetSelection();
+  // Die Änderungen sind danach unwiederbringlich weg
+  s := '';
+  For j := 0 To high(BufferList) Do Begin
+    If BufferList[j].IndexStatus = TextModified Then s := s + LineEnding + BufferList[j].IndexPath;
+  End;
+  If (s <> '') And (MessageDlg('Discard all local changes of:' + LineEnding + s + LineEnding + LineEnding + 'This can not be undone.',
+    mtConfirmation, [mbYes, mbNo], 0) <> mrYes) Then exit;
   For j := 0 To high(BufferList) Do Begin
     li := GetIndexOfBufferItem(BufferList[j]);
     If li = -1 Then Continue;
     Case StringGrid1.Cells[IndexStatus, li] Of
       TextDeleted: Begin // Revert Deleted -> wieder her stellen
-          res := RunCommand(ProjectRoot, 'git', ['checkout', '--', StringGrid1.Cells[IndexPath, li]]);
-          If res.count = 0 Then Begin
+          // HEAD, damit auch bereits gestagte Änderungen zurückgenommen werden
+          res := RunCommand(ProjectRoot, 'git', ['checkout', 'HEAD', '--', StringGrid1.Cells[IndexPath, li]], ExitCode);
+          If ExitCode = 0 Then Begin
             StringGrid1.DeleteColRow(false, li);
             UpdateInfo();
           End
@@ -480,14 +489,15 @@ Begin
           res.free;
         End;
       TextModified: Begin // Revert local Changes
-          res := RunCommand(ProjectRoot, 'git', ['checkout', '--', StringGrid1.Cells[IndexPath, li]]);
+          res := RunCommand(ProjectRoot, 'git', ['checkout', 'HEAD', '--', StringGrid1.Cells[IndexPath, li]], ExitCode);
+          If ExitCode <> 0 Then ShowMessage(res.Text);
           res.free;
           ReloadStringgridContent;
           UpdateInfo();
         End;
       TextAdded: Begin // Revert Add -> nicht mehr versionieren
           pathbakup := StringGrid1.Cells[IndexPath, li];
-          res := RunCommand(ProjectRoot, 'git', ['reset', 'HEAD', StringGrid1.Cells[IndexPath, li]]);
+          res := RunCommand(ProjectRoot, 'git', ['reset', '-q', '--', StringGrid1.Cells[IndexPath, li]]);
           res.free;
           ReloadStringgridContent;
           // Da wir die Datei ja explizit nicht geadded haben wollten tragen wir nun den "Hacken" weg, der duch das ReloadStringgridContent "erhalten" wurde..
@@ -511,35 +521,61 @@ Begin
 End;
 
 Procedure TForm1.MenuItem4Click(Sender: TObject);
-Var
-  res: TStringList;
 Begin
   // Paste last recent Message
-  res := RunCommand(ProjectRoot, 'git', ['log', '-1', '--pretty=%B']);
-  Memo1.text := res.Text;
+  Memo1.text := GetCommitMessage('HEAD');
+End;
+
+Function TForm1.GetCommitMessage(Const aHash: String): String;
+Var
+  res: TStringList;
+  ExitCode: Integer;
+Begin
+  result := '';
+  res := RunCommand(ProjectRoot, 'git', ['log', '-1', '--pretty=%B', aHash, '--'], ExitCode);
+  If ExitCode = 0 Then result := res.Text;
   res.free;
 End;
 
 Procedure TForm1.MenuItem5Click(Sender: TObject);
+Var
+  res: TStringList;
+  i, ExitCode: Integer;
 Begin
   // Paste Recent Messages
-  showmessage('Todo: show a list of all last messages and let the user select which one to select ..');
+  res := RunCommand(ProjectRoot, 'git', ['log', '-25', '--pretty=%h %s'], ExitCode);
+  If ExitCode = 0 Then Begin
+    i := InputCombo('Paste recent message', 'Please select a commit:', res);
+    If i <> -1 Then Begin
+      // Der Hash steht am Zeilenanfang
+      Memo1.Text := GetCommitMessage(copy(res[i], 1, pos(' ', res[i]) - 1));
+    End;
+  End
+  Else Begin
+    showmessage('There are no commits so far.');
+  End;
+  res.free;
 End;
 
 Procedure TForm1.MenuItem7Click(Sender: TObject);
 Var
   li, j: integer;
-  fn: String;
+  fn, s: String;
   BufferList: TBufferList;
   needUpdate: Boolean;
 Begin
   // Delete
   BufferList := GetSelection();
   needUpdate := false;
+  s := '';
+  For j := 0 To high(BufferList) Do Begin
+    If GetIndexOfBufferItem(BufferList[j]) <> -1 Then s := s + LineEnding + GetNewFileName(BufferList[j].IndexPath);
+  End;
+  If (s = '') Or (MessageDlg('Delete the following files from disk:' + LineEnding + s, mtConfirmation, [mbYes, mbNo], 0) <> mrYes) Then exit;
   For j := 0 To high(BufferList) Do Begin
     li := GetIndexOfBufferItem(BufferList[j]);
     If li = -1 Then Continue;
-    fn := IncludeTrailingPathDelimiter(ProjectRoot) + StringGrid1.Cells[IndexPath, li];
+    fn := IncludeTrailingPathDelimiter(ProjectRoot) + GetNewFileName(StringGrid1.Cells[IndexPath, li]);
     If FileExistsUTF8(fn) Then Begin
       If DeleteFileUTF8(fn) Then Begin
         needUpdate := true;
@@ -574,7 +610,7 @@ Begin
   For j := 0 To high(BufferList) Do Begin
     li := GetIndexOfBufferItem(BufferList[j]);
     If li = -1 Then Continue;
-    fn := IncludeTrailingPathDelimiter(ProjectRoot) + StringGrid1.Cells[IndexPath, li];
+    fn := IncludeTrailingPathDelimiter(ProjectRoot) + GetNewFileName(StringGrid1.Cells[IndexPath, li]);
     fo := ExtractFileDir(fn);
     OpenDocument(fo);
   End;
@@ -582,33 +618,43 @@ End;
 
 Procedure TForm1.MenuItem9Click(Sender: TObject);
 Var
-  i, li, j: Integer;
-  added, showWarning: Boolean;
+  i, j: Integer;
+  added, showWarning, NeedReload: Boolean;
   BufferList: TBufferList;
+  entry: String;
 Begin
   // Add to Git Ignore
   BufferList := GetSelection();
   showWarning := false;
+  NeedReload := false;
+  added := false;
   For j := 0 To high(BufferList) Do Begin
-    li := GetIndexOfBufferItem(BufferList[j]);
-    If li = -1 Then Continue;
-    If StringGrid1.Cells[IndexStatus, li] = TextNotVersioned Then Begin
-      added := AddFileToGitIgnore(TMenuItem(sender).Caption);
-      ReloadStringgridContent;
-      // Wir wollten ja den Ignore -> also Adden wir die .gitignore
-      If added Then Begin
-        For i := 1 To StringGrid1.RowCount - 1 Do Begin
-          If StringGrid1.Cells[IndexPath, i] = '.gitignore' Then Begin
-            StringGrid1.Cells[IndexChecked, i] := '1';
-            break;
-          End;
-        End;
+    If BufferList[j].IndexStatus = TextNotVersioned Then Begin
+      entry := BufferList[j].IndexPath;
+      If Sender = MenuItem10 Then Begin
+        entry := ExtractFileExt(entry);
+        If entry = '' Then Continue; // "*" würde alles ignorieren
+        entry := '*' + entry;
       End;
-      UpdateInfo();
+      added := AddFileToGitIgnore(entry) Or added;
+      NeedReload := true;
     End
     Else Begin
       showWarning := true;
     End;
+  End;
+  If NeedReload Then Begin
+    ReloadStringgridContent;
+    // Wir wollten ja den Ignore -> also Adden wir die .gitignore
+    If added Then Begin
+      For i := 1 To StringGrid1.RowCount - 1 Do Begin
+        If StringGrid1.Cells[IndexPath, i] = '.gitignore' Then Begin
+          StringGrid1.Cells[IndexChecked, i] := '1';
+          break;
+        End;
+      End;
+    End;
+    UpdateInfo();
   End;
   If showWarning Then Begin
     showmessage('Error, only un versioned files can be ignored.');
@@ -625,14 +671,17 @@ Begin
   MenuItem2.Visible := false; // Revert
   MenuItem15.Visible := false; // Unversion file
   MenuItem6.Visible := false; // Add to Git Ignore
-  If li <> -1 Then Begin
+  If li > 0 Then Begin
     If StringGrid1.Selection.Top = StringGrid1.Selection.Bottom Then Begin
       MenuItem9.Caption := StringGrid1.Cells[IndexPath, li];
+      MenuItem10.Caption := '*' + StringGrid1.Cells[IndexFileExt, li];
+      MenuItem10.Visible := StringGrid1.Cells[IndexFileExt, li] <> ''; // "*" würde alles ignorieren
     End
     Else Begin
       MenuItem9.Caption := 'By name';
+      MenuItem10.Caption := 'By extension';
+      MenuItem10.Visible := true;
     End;
-    MenuItem10.Caption := '*' + StringGrid1.Cells[IndexFileExt, li];
     Case StringGrid1.Cells[IndexStatus, li] Of
       TextDeleted: MenuItem2.Visible := true;
       TextNotVersioned: Begin
@@ -642,7 +691,8 @@ Begin
       TextAdded: MenuItem2.Visible := true;
       TextModified: MenuItem2.Visible := true;
     End;
-    If StringGrid1.Cells[IndexStatus, li] <> TextNotVersioned Then MenuItem15.Visible := true;
+    If (StringGrid1.Cells[IndexStatus, li] <> TextNotVersioned) And
+      (StringGrid1.Cells[IndexStatus, li] <> TextConflicted) Then MenuItem15.Visible := true;
   End
   Else Begin
     // TODO: Verhindern dass das Popup kommt ?
@@ -680,14 +730,15 @@ Begin
   // Diff Anzeigen
   // TODO: Support Multiple Lines !
   li := StringGrid1.Selection.Top;
+  If li <= 0 Then exit;
   Case StringGrid1.Cells[IndexStatus, li] Of
     TextModified: Begin
         If GetEffectiveRepoSettings(ProjectRoot).DiffTool <> '' Then Begin
-          res := RunCommand(ProjectRoot, 'git', ['difftool', StringGrid1.Cells[IndexPath, li], '--no-prompt']);
+          res := RunCommand(ProjectRoot, 'git', ['difftool', '--no-prompt', 'HEAD', '--', StringGrid1.Cells[IndexPath, li]]);
           res.free;
         End
         Else Begin
-          showmessage('Error, no difftool set.');
+          showmessage('Error, no difftool set. Click on "Options" to set one (e.g. meld or kdiff3).');
         End;
       End;
     TextDeleted: Begin
@@ -701,7 +752,7 @@ Begin
         // TODO: Theoretisch sollte man das TMP-File nachdem OpenDocument fertig ist auch wieder löschen ...
       End
   Else Begin
-      OpenDocument(IncludeTrailingPathDelimiter(ProjectRoot) + StringGrid1.Cells[IndexPath, li]);
+      OpenDocument(IncludeTrailingPathDelimiter(ProjectRoot) + GetNewFileName(StringGrid1.Cells[IndexPath, li]));
     End;
   End;
 End;
@@ -746,6 +797,7 @@ Begin
       TextModified: StringGrid1.canvas.Font.Color := clblue;
       TextAdded: StringGrid1.canvas.Font.Color := clPurple;
       TextDeleted: StringGrid1.canvas.Font.Color := clMaroon;
+      TextConflicted: StringGrid1.canvas.Font.Color := clRed;
     Else
       StringGrid1.canvas.Font.Color := clblack;
     End;
@@ -771,7 +823,7 @@ Begin
   bDeleted := false;
   bModified := false;
   For i := 0 To high(r.CommitFileInfo) Do Begin
-    StringGrid1.Cells[0, i + 1] := BoolToStr(r.CommitFileInfo[i].Status <> csNotVersioned, '1', '0');
+    StringGrid1.Cells[0, i + 1] := BoolToStr(Not (r.CommitFileInfo[i].Status In [csNotVersioned, csConflicted]), '1', '0');
     StringGrid1.Cells[1, i + 1] := r.CommitFileInfo[i].FileName;
     StringGrid1.Cells[2, i + 1] := ExtractFileExt(r.CommitFileInfo[i].FileName);
     StringGrid1.Cells[3, i + 1] := StatusToString(r.CommitFileInfo[i].Status);
@@ -796,6 +848,7 @@ Begin
   label8.Enabled := bAdded;
   label9.Enabled := bDeleted;
   label10.Enabled := bModified;
+  If Not CheckBox8.Checked Then HideUnversionedFiles;
   StringGrid1.AutoSizeColumns;
   StringGrid1.ColWidths[0] := Scale96ToForm(50); // Das Autosize scheitert bei der "Checkbox" Spalte
   CheckEnableCommitButton();
@@ -887,6 +940,7 @@ Begin
       If StringGrid1.Cells[IndexStatus, i] = TextDeleted Then allowed := false;
       If StringGrid1.Cells[IndexStatus, i] = TextRenamed Then allowed := false;
       If StringGrid1.Cells[IndexStatus, i] = TextCopied Then allowed := false;
+      If StringGrid1.Cells[IndexStatus, i] = TextConflicted Then allowed := false;
     End;
     If Not allowed Then Begin
       CheckBox4.Checked := false;
@@ -904,23 +958,28 @@ Begin
 End;
 
 Procedure TForm1.CheckBox8Click(Sender: TObject);
-Var
-  i: Integer;
 Begin
   // Show hide versioned files
   If CheckBox8.Checked Then Begin
     ReloadStringgridContent;
   End
   Else Begin
-    StringGrid1.BeginUpdate;
-    For i := StringGrid1.RowCount - 1 Downto 1 Do Begin
-      If StringGrid1.cells[IndexStatus, i] = TextNotVersioned Then Begin
-        StringGrid1.DeleteColRow(false, i);
-      End;
-    End;
-    StringGrid1.EndUpdate(true);
+    HideUnversionedFiles;
     UpdateInfo();
   End;
+End;
+
+Procedure TForm1.HideUnversionedFiles;
+Var
+  i: Integer;
+Begin
+  StringGrid1.BeginUpdate;
+  For i := StringGrid1.RowCount - 1 Downto 1 Do Begin
+    If StringGrid1.cells[IndexStatus, i] = TextNotVersioned Then Begin
+      StringGrid1.DeleteColRow(false, i);
+    End;
+  End;
+  StringGrid1.EndUpdate(true);
 End;
 
 Procedure TForm1.Button2Click(Sender: TObject);
@@ -929,27 +988,26 @@ Begin
 End;
 
 Procedure TForm1.Button1Click(Sender: TObject);
-Begin
-  // Nichts der Code Steht im Mouse Down !
-End;
-
-Procedure TForm1.Button1MouseDown(Sender: TObject; Button: TMouseButton;
-  Shift: TShiftState; X, Y: Integer);
 Var
   p: TPoint;
 Begin
-  If Not Button1.Enabled Then exit;
-  // Entweder der "Button" oder das Popup
-  If x > button1.Width - Button1.Height Then Begin
+  // Entweder der "Button" oder das Popup, bei Tastaturbedienung immer der Button
+  p := Button1.ScreenToClient(Mouse.CursorPos);
+  If (Sender = Button1) And PtInRect(Rect(button1.Width - Button1.Height, 0, Button1.Width, Button1.Height), p) Then Begin
     p := Button1.ClientToScreen(point(0, button1.Height));
     PopupMenu3.PopUp(p.x, p.y);
   End
   Else Begin
-    Case Button1.Caption Of
-      CommitText: Commit();
-      ReCommitText: showmessage('Todo.');
-      CommitAndPushText: showmessage('Todo.');
-    End;
+    Commit();
+  End;
+End;
+
+Procedure TForm1.FormKeyDown(Sender: TObject; Var Key: Word; Shift: TShiftState);
+Begin
+  // Strg + Enter => Commit, wie bei Tortoise
+  If (Key = VK_RETURN) And (ssCtrl In Shift) Then Begin
+    Key := 0;
+    If Button1.Enabled Then Button1Click(Nil);
   End;
 End;
 
@@ -980,21 +1038,42 @@ End;
 
 Procedure TForm1.Commit;
 Var
-  cnt, i: integer;
+  cnt, i, ExitCode: integer;
   sl, res: TStringList;
-  fn: String;
+  fn, fnPaths, aPath, Conflicts, Errors, Paths: String;
+  Partial, CommitOK: Boolean;
   Params: Array Of String;
+
+  Procedure AddParam(Const aParam: String);
+  Begin
+    setlength(Params, high(Params) + 2);
+    Params[high(Params)] := aParam;
+  End;
+
 Begin
   // Commit
   // -- Darf überhaupt Eingecheckt werden ?
   cnt := 0;
+  Partial := false;
+  Conflicts := '';
   For i := 1 To StringGrid1.RowCount - 1 Do Begin
     If StringGrid1.Cells[IndexChecked, i] = '1' Then Begin
       inc(cnt);
+      If StringGrid1.Cells[IndexStatus, i] = TextConflicted Then Begin
+        Conflicts := Conflicts + LineEnding + StringGrid1.Cells[IndexPath, i];
+      End;
+    End
+    Else Begin
+      // Git würde alles einchecken was im Stage liegt, auch wenn es hier abgewählt wurde
+      If StringGrid1.Cells[IndexStatus, i] <> TextNotVersioned Then Partial := true;
     End;
   End;
   If (cnt = 0) And (Not CheckBox4.Checked) Then Begin // Beim Amend lassen wir es zu, dass nichts geändert wird ..
     showmessage('Error, nothing selected.');
+    exit;
+  End;
+  If (Conflicts <> '') And (MessageDlg('The following files had a merge conflict:' + LineEnding + Conflicts + LineEnding + LineEnding +
+    'Are all conflicts resolved ?', mtConfirmation, [mbYes, mbNo], 0) <> mrYes) Then Begin
     exit;
   End;
   // Ist das ein Commit und Gleizeitig neuer Branch ?
@@ -1003,17 +1082,17 @@ Begin
       showmessage('Error branch name must not be empty or is invalid.');
       exit;
     End;
-    res := RunCommand(ProjectRoot, 'git', ['branch', Edit1.Text]);
-    If trim(res.Text) <> '' Then Begin
+    res := RunCommand(ProjectRoot, 'git', ['checkout', '-b', Edit1.Text], ExitCode);
+    If ExitCode <> 0 Then Begin
       ShowMessage(res.Text);
       res.free;
       exit;
-    End
-    Else Begin
-      res.free;
     End;
-    res := RunCommand(ProjectRoot, 'git', ['checkout', Edit1.Text]);
     res.free;
+    // Schlägt der Commit fehl, sind wir trotzdem schon im neuen Branch
+    label15.Caption := Edit1.Text;
+    CheckBox1.Checked := false;
+    CheckBox1Click(Nil);
   End;
   GitProgress.InitProgressbar(cnt);
   GitProgress.Memo1.Clear;
@@ -1022,18 +1101,32 @@ Begin
   GitProgress.Show;
   Application.ProcessMessages;
   // Einchecken der Einzelnen Dateien
+  Errors := '';
+  Paths := '';
   For i := 1 To StringGrid1.RowCount - 1 Do Begin
     If StringGrid1.Cells[IndexChecked, i] = '1' Then Begin
       GitProgress.ProgressBar1.Position := GitProgress.ProgressBar1.Position + 1;
       Application.ProcessMessages;
-      If StringGrid1.Cells[IndexStatus, i] = TextDeleted Then Begin
-        res := RunCommand(ProjectRoot, 'git', ['rm', StringGrid1.Cells[IndexPath, i]]);
+      aPath := StringGrid1.Cells[IndexPath, i];
+      If (StringGrid1.Cells[IndexStatus, i] = TextDeleted) Or
+        ((StringGrid1.Cells[IndexStatus, i] = TextAdded) And (Not FileExistsUTF8(ProjectRoot + aPath)) And (Not DirectoryExistsUTF8(ProjectRoot + aPath))) Then Begin
+        res := RunCommand(ProjectRoot, 'git', ['--literal-pathspecs', 'rm', '-r', '--cached', '--ignore-unmatch', '--', aPath], ExitCode);
+        If StringGrid1.Cells[IndexStatus, i] = TextDeleted Then Paths := Paths + aPath + #0;
       End
       Else Begin
-        res := RunCommand(ProjectRoot, 'git', ['add', StringGrid1.Cells[IndexPath, i]]);
+        res := RunCommand(ProjectRoot, 'git', ['--literal-pathspecs', 'add', '--', GetNewFileName(aPath)], ExitCode);
+        Paths := Paths + GetNewFileName(aPath) + #0;
+        If StringGrid1.Cells[IndexStatus, i] = TextRenamed Then Paths := Paths + GetOldFileName(aPath) + #0;
       End;
+      If ExitCode <> 0 Then Errors := Errors + res.Text;
       res.free;
     End;
+  End;
+  If Errors <> '' Then Begin
+    GitProgress.Hide;
+    showmessage('Error, nothing committed:' + LineEnding + LineEnding + Errors);
+    ReloadStringgridContent;
+    exit;
   End;
   // Es gab was ein zu checken, dann adden wir das nun
   fn := GetTempFileName();
@@ -1041,21 +1134,38 @@ Begin
   sl.Text := Memo1.Text + LineEnding;
   sl.SaveToFile(fn);
   sl.free;
+  fnPaths := '';
   Params := Nil;
-  setlength(Params, 1);
-  Params[0] := 'commit';
-  If CheckBox4.Checked Then Begin
-    setlength(Params, high(Params) + 2);
-    Params[high(Params)] := '--amend';
+  AddParam('--literal-pathspecs');
+  AddParam('commit');
+  If CheckBox4.Checked Then AddParam('--amend');
+  AddParam('--file=' + fn);
+  If Partial And (Paths <> '') Then Begin
+    // Nur die ausgewählten Dateien, der Rest bleibt so im Stage wie er ist
+    fnPaths := fn + '.paths';
+    With TFileStream.Create(fnPaths, fmCreate) Do Begin
+      Write(Paths[1], length(Paths));
+      free;
+    End;
+    AddParam('--only');
+    AddParam('--pathspec-from-file=' + fnPaths);
+    AddParam('--pathspec-file-nul');
   End;
-  setlength(Params, high(Params) + 2);
-  Params[high(Params)] := '--file=' + fn;
-  If GitProgress.RunVisualCommand(ProjectRoot, 'git', Params) Then Begin
-    DeleteFile(fn);
+  If Button1.Caption = CommitAndPushText Then GitProgress.AutoContinue := true;
+  CommitOK := GitProgress.RunVisualCommand(ProjectRoot, 'git', Params);
+  GitProgress.AutoContinue := false;
+  DeleteFile(fn);
+  If fnPaths <> '' Then DeleteFile(fnPaths);
+  If CommitOK And (Button1.Caption <> ReCommitText) Then Begin
     close;
   End
   Else Begin
-    DeleteFile(fn);
+    If CommitOK Then Begin
+      // ReCommit: bereit für den nächsten Commit
+      CheckBox4.Checked := false;
+      Memo1.Clear;
+    End;
+    ReloadStringgridContent;
   End;
 End;
 
@@ -1074,7 +1184,7 @@ Begin
   Else Begin
     result := true;
   End;
-  If pos(entry, sl.text) = 0 Then Begin
+  If sl.IndexOf(entry) = -1 Then Begin // Ganze Zeilen vergleichen, sonst gilt "a.txt" durch "data.txt" als vorhanden
     sl.Add(entry);
   End;
   sl.SaveToFile(fn);

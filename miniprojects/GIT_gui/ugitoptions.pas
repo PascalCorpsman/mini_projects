@@ -86,10 +86,12 @@ End;
 Procedure TGitOptions.Button3Click(Sender: TObject);
 Var
   s: TRepoSettings;
+  e: String;
 Begin
   // Save
   s := LCLToSettings();
-  SetRepoSettings(ProjectRoot, lowercase(ComboBox2.Items[ComboBox2.ItemIndex]), s);
+  e := SetRepoSettings(ProjectRoot, lowercase(ComboBox2.Items[ComboBox2.ItemIndex]), s);
+  If e <> '' Then showmessage('Error, could not save settings:' + LineEnding + e);
 End;
 
 Procedure TGitOptions.Button2Click(Sender: TObject);

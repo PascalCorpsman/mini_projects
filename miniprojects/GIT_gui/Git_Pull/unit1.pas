@@ -62,6 +62,7 @@ Type
     Procedure RadioButton1Click(Sender: TObject);
   private
     ProjectRoot: String;
+    Upstream: String;
   public
 
     Procedure LoadLCL;
@@ -87,10 +88,28 @@ End;
 Procedure TForm1.Button2Click(Sender: TObject);
 Var
   params: Array Of String;
-  s: String;
+  s, Destination, Branch: String;
   i: Integer;
+
+  Procedure AddParam(Const aParam: String);
+  Begin
+    setlength(params, high(params) + 2);
+    params[high(params)] := aParam;
+  End;
+
 Begin
   // OK
+  If RadioButton1.Checked Then
+    Destination := trim(ComboBox1.Text)
+  Else
+    Destination := trim(ComboBox2.Text);
+  If Destination = '' Then Begin
+    showmessage('Error, no remote selected.');
+    exit;
+  End;
+  // In der Auswahl steht "origin/main", Git will "origin" und "main"
+  Branch := trim(ComboBox3.Text);
+  If pos(Destination + '/', Branch) = 1 Then delete(Branch, 1, length(Destination) + 1);
   GitProgress.InitProgressbar(100);
   GitProgress.Memo1.Clear;
   GitProgress.ModalResult := mrNone;
@@ -98,12 +117,26 @@ Begin
   GitProgress.Show;
   Application.ProcessMessages;
   params := Nil;
-  setlength(params, 5);
-  params[0] := 'pull';
-  params[1] := '--progress';
-  params[2] := '-v';
-  params[3] := '--no-rebase';
-  params[4] := ComboBox1.Text;
+  AddParam('pull');
+  AddParam('--progress');
+  AddParam('-v');
+  AddParam('--no-rebase');
+  If CheckBox1.Checked Then AddParam('--squash');
+  If CheckBox2.Checked Then AddParam('--no-ff');
+  If CheckBox3.Checked Then AddParam('--no-commit');
+  If CheckBox4.Checked Then AddParam('--ff-only');
+  // Grau = Vorgabe von Git
+  Case CheckBox7.State Of
+    cbChecked: AddParam('--tags');
+    cbUnchecked: AddParam('--no-tags');
+  End;
+  Case CheckBox8.State Of
+    cbChecked: AddParam('--prune');
+    cbUnchecked: AddParam('--no-prune');
+  End;
+  AddParam(Destination);
+  // Ohne Angabe nimmt Git den Upstream und aktualisiert dabei auch alle anderen Remote Branches
+  If (Branch <> '') And (Destination + '/' + Branch <> Upstream) Then AddParam(Branch);
   // Preview des Commands
   s := 'git';
   For i := 0 To high(params) Do Begin
@@ -147,10 +180,8 @@ Begin
     End;
   End;
   ProjectRoot := GetRepoRoot(aDir);
-  If ProjectRoot = '' Then Begin
-    showmessage('"' + aDir + '" is not a valid git repository.');
-    halt;
-  End;
+  If ProjectRoot = '' Then ProjectRoot := AskForRepoRoot(aDir);
+  If ProjectRoot = '' Then halt;
   LoadLCL;
 End;
 
@@ -158,7 +189,6 @@ Procedure TForm1.RadioButton1Click(Sender: TObject);
 Begin
   ComboBox1.Enabled := RadioButton1.Checked;
   ComboBox2.Enabled := RadioButton2.Checked;
-  CheckBox6.Enabled := RadioButton1.Checked;
 End;
 
 Procedure TForm1.LoadLCL;
@@ -168,12 +198,13 @@ Var
 Begin
   caption := ProjectRoot + DefCaption;
   bi := GetBrancheInfo(ProjectRoot);
+  Upstream := bi.Upstream;
 
   ComboBox1.Clear;
   For i := 0 To high(bi.Destinations) Do Begin
     ComboBox1.items.add(bi.Destinations[i]);
   End;
-  ComboBox1.Text := bi.Destinations[0];
+  ComboBox1.ItemIndex := ComboBox1.Items.IndexOf(bi.ActualDestination); // -1, wenn es noch gar kein Remote gibt
 
   ComboBox2.Clear;
   ComboBox2.Text := '';
@@ -183,8 +214,13 @@ Begin
   For i := 0 To high(bi.Remotes) Do Begin
     ComboBox3.Items.Add(bi.Remotes[i]);
   End;
-  If pos(bi.ActualLocal, ComboBox3.Items.Text) <> 0 Then Begin
-    ComboBox3.Text := bi.ActualLocal;
+  If bi.Upstream <> '' Then Begin
+    ComboBox3.Text := bi.Upstream;
+  End
+  Else Begin
+    If ComboBox3.Items.IndexOf(bi.ActualDestination + '/' + bi.ActualLocal) <> -1 Then Begin
+      ComboBox3.Text := bi.ActualDestination + '/' + bi.ActualLocal;
+    End;
   End;
 
   RadioButton1Click(Nil);
