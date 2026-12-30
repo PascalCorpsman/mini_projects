@@ -174,11 +174,44 @@ Begin
   End;
 End;
 
+// Wandelt "FF FF" (Hex) bzw. "65535" (Dezimal) um, false wenn die Eingabe ungültig ist
+
+Function ParseValue(s: String; isHex: Boolean; Out Value: int64): Boolean;
+Var
+  t: String;
+  i: integer;
+Begin
+  result := false;
+  Value := 0;
+  s := trim(s);
+  If isHex Then Begin
+    s := s + ' ';
+    While s <> '' Do Begin
+      t := copy(s, 1, pos(' ', s) - 1);
+      delete(s, 1, length(t) + 1);
+      If t <> '' Then Begin
+        i := HextoIntdef(t, -1);
+        If (i < 0) Or (i > 255) Then exit;
+        Value := (Value Shl 8) + i;
+      End;
+    End;
+  End
+  Else Begin
+    If (s <> '') And (Not TryStrToInt64(s, Value)) Then exit;
+  End;
+  result := (Value >= 0) And (Value <= $FFFFFFFF);
+End;
+
 { TForm1 }
 
 Procedure TForm1.UpdateGenPols(Sender: TObject);
+Var
+  index: integer;
 Begin
   // Generator Polynom
+  index := 0;
+  // Beim Umschalten der Darstellung (Hex / Dezimal) bleibt das gewählte Polynom erhalten
+  If Sender = CheckBox4 Then index := max(0, ComboBox1.ItemIndex);
   ComboBox1.Items.BeginUpdate;
   ComboBox1.Clear;
 
@@ -207,7 +240,7 @@ Begin
     ComboBox1.Items.Add('Custom : ' + convert(crc.crcInit, CheckBox4.Checked));
   End;
   ComboBox1.Items.EndUpdate;
-  ComboBox1.ItemIndex := 0;
+  ComboBox1.ItemIndex := min(index, ComboBox1.Items.Count - 1);
 End;
 
 Procedure TForm1.FormCreate(Sender: TObject);
@@ -358,10 +391,10 @@ End;
 Procedure TForm1.CheckBox10Click(Sender: TObject);
 Begin
   If CheckBox10.Checked Then Begin
-    label6.caption := 'result is from "Low" byte to "High" byte';
+    label6.caption := 'from "Low" byte to "High" byte';
   End
   Else Begin
-    label6.caption := 'result is from "High" byte to "Low" byte';
+    label6.caption := 'from "High" byte to "Low" byte';
   End;
   edit3.text := '';
 End;
@@ -494,7 +527,6 @@ Begin
       fs := TFileStream.Create(Edit1.Text, fmOpenRead);
     Except
       showmessage('Error, could not load: ' + Edit1.Text);
-      fs.free;
       exit;
     End;
     setlength(data, fs.Size);
@@ -532,39 +564,15 @@ Begin
     End;
   End;
   // Auspacken des Startwertes
-  sval := 0;
-  s := edit2.text + ' ';
-  While length(s) <> 0 Do Begin
-    t := copy(s, 1, pos(' ', s) - 1);
-    delete(s, 1, length(t) + 1);
-    t := trim(t);
-    If t <> '' Then Begin
-      If CheckBox3.Checked Then Begin
-        i := HextoIntdef(t, -1);
-        sval := (sval Shl 8) + i;
-      End
-      Else Begin
-        sval := strtointdef(t, -1);
-      End;
-    End;
+  If Not ParseValue(edit2.text, CheckBox3.Checked, sval) Then Begin
+    showmessage('Error "' + edit2.text + '" is a invalid value.');
+    exit;
   End;
 
   // Auspacken des Xor Out Wertes
-  oval := 0;
-  s := edit4.text + ' ';
-  While length(s) <> 0 Do Begin
-    t := copy(s, 1, pos(' ', s) - 1);
-    delete(s, 1, length(t) + 1);
-    t := trim(t);
-    If t <> '' Then Begin
-      If CheckBox8.Checked Then Begin
-        i := HextoIntdef(t, -1);
-        oval := (oval Shl 8) + i;
-      End
-      Else Begin
-        oval := strtointdef(t, -1);
-      End;
-    End;
+  If Not ParseValue(edit4.text, CheckBox8.Checked, oval) Then Begin
+    showmessage('Error "' + edit4.text + '" is a invalid value.');
+    exit;
   End;
 
   (*
@@ -583,7 +591,7 @@ Begin
     crc.Direct := dmNondirect;
 
   //  Das eigentliche Berechnen des CRC
-  crcval := crc.CalculateCRC(data);
+  crcval := UInt32(crc.CalculateCRC(data)); // Sonst wäre ein CRC-32 in Dezimal ggf. negativ
 
   // Ausgeben
   If CheckBox10.Checked And CheckBox5.Checked Then Begin
@@ -713,28 +721,16 @@ Begin
   crc.Polynom := poly;
   crc.Order := strtoint(ComboBox2.text);
   // Auspacken des Startwertes
-  sval := 0;
-  s := edit2.text + ' ';
-  While length(s) <> 0 Do Begin
-    t := copy(s, 1, pos(' ', s) - 1);
-    delete(s, 1, length(t) + 1);
-    t := trim(t);
-    If t <> '' Then Begin
-      If CheckBox3.Checked Then Begin
-        i := HextoIntdef(t, -1);
-        sval := (sval Shl 8) + i;
-      End
-      Else Begin
-        sval := strtointdef(t, -1);
-      End;
-    End;
+  If Not ParseValue(edit2.text, CheckBox3.Checked, sval) Then Begin
+    showmessage('Error "' + edit2.text + '" is a invalid value.');
+    exit;
   End;
   // Umrechnen
   If CheckBox9.Checked Then Begin
-    v := crc.ConvertCRCdirect(sval, dmDirect, dmNondirect);
+    v := UInt32(crc.ConvertCRCdirect(sval, dmDirect, dmNondirect));
   End
   Else Begin
-    v := crc.ConvertCRCdirect(sval, dmNondirect, dmDirect);
+    v := UInt32(crc.ConvertCRCdirect(sval, dmNondirect, dmDirect));
   End;
   CheckBox9.Checked := Not CheckBox9.Checked;
   edit2.text := ValueToString(v, crc.Order, CheckBox3.Checked);
