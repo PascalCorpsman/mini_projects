@@ -64,7 +64,7 @@ Var
 
 Implementation
 
-Uses process, UTF8Process, LazUTF8
+Uses process, UTF8Process, LazUTF8, LazFileUtils
 {$IFDEF LCLgtk3}
   , LazGtk3, Gtk3Widgets
 {$ENDIF}
@@ -97,44 +97,45 @@ Begin
 End;
 
 Procedure TGitProgress.Button3Click(Sender: TObject);
-Var
-  p: TProcessUTF8;
-  fn: String;
+
+  Procedure StartTool(Const aName: String);
+  Var
+    p: TProcessUTF8;
+    fn: String;
+  Begin
+    fn := IncludeTrailingPathDelimiter(ExtractFilePath(ParamStr(0))) + aName;
+{$IFDEF Windows}
+    fn := fn + '.exe';
+{$ENDIF}
+    p := TProcessUTF8.Create(Nil);
+    Try
+      p.Options := [poNoConsole]; // Nicht warten, sonst steht dieses Programm so lange "eingefroren" daneben
+      p.Executable := fn;
+      p.Parameters.Add(ProjectRoot);
+      Try
+        If Not FileExistsUTF8(fn) Then Raise Exception.Create('File not found.');
+        p.Execute;
+      Except
+        On E: Exception Do Begin
+          // Der eigentliche Befehl war erfolgreich, der Dialog bleibt offen
+          showmessage('Error, could not start "' + fn + '":' + LineEnding + E.Message);
+          exit;
+        End;
+      End;
+      Application.ProcessMessages;
+      sleep(100);
+    Finally
+      p.Free;
+    End;
+    // Und Feierabend
+    ModalResult := mrOK;
+  End;
+
 Begin
   // Push
   Case button3.caption Of
-    'Commit': Begin
-        p := TProcessUTF8.Create(Nil);
-        fn := IncludeTrailingPathDelimiter(ExtractFilePath(ParamStr(0))) + 'g_commit';
-{$IFDEF Windows}
-        fn := fn + '.exe';
-{$ENDIF}
-        p.Options := [poNoConsole]; // Nicht warten, sonst steht dieses Programm so lange "eingefroren" daneben
-        p.Executable := fn;
-        p.Parameters.Add(ProjectRoot);
-        p.Execute;
-        Application.ProcessMessages;
-        sleep(100);
-        p.Free;
-        // Und Feierabend
-        ModalResult := mrOK;
-      End;
-    'Push': Begin
-        p := TProcessUTF8.Create(Nil);
-        fn := IncludeTrailingPathDelimiter(ExtractFilePath(ParamStr(0))) + 'g_push';
-{$IFDEF Windows}
-        fn := fn + '.exe';
-{$ENDIF}
-        p.Options := [poNoConsole]; // Nicht warten, sonst steht dieses Programm so lange "eingefroren" daneben
-        p.Executable := fn;
-        p.Parameters.Add(ProjectRoot);
-        p.Execute;
-        Application.ProcessMessages;
-        sleep(100);
-        p.Free;
-        // Und Feierabend
-        ModalResult := mrOK;
-      End;
+    'Commit': StartTool('g_commit');
+    'Push': StartTool('g_push');
   Else Begin
       showmessage(button3.caption + ' not yet implemented.');
     End;

@@ -205,8 +205,10 @@ Begin
     2: AddParam('--recurse-submodules=on-demand');
   End;
   If trim(ComboBox6.Text) <> '' Then AddParam('--push-option=' + trim(ComboBox6.Text));
-  If CheckBox1.Checked Then AddParam('--all');
+  // Git lehnt "--all" zusammen mit "--tags" ab, dann alle Branches über eine Refspec angeben
+  If CheckBox1.Checked And (Not CheckBox3.Checked) Then AddParam('--all');
   AddParam(Destination);
+  If CheckBox1.Checked And CheckBox3.Checked Then AddParam('refs/heads/*:refs/heads/*');
   If Not CheckBox1.Checked Then AddParam(trim(ComboBox1.Text) + ':' + trim(ComboBox2.Text));
   // Preview des Commands
   s := 'git';

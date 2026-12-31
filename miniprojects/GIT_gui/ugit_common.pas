@@ -164,6 +164,11 @@ Function RunCommand(WorkDir: String; Command: String; Params: Array Of String; O
 Procedure Nop(); // Debugging only
 
 (*
+ * Maskiert alle Zeichen, die in einer .gitignore eine Sonderbedeutung haben
+ *)
+Function EscapeGitIgnore(Const aFileName: String): String;
+
+(*
  * True if name is Valid, otherwise false
  *)
 Function IsValidBranchName(aBranchName: String): Boolean;
@@ -180,9 +185,26 @@ Uses UTF8Process, process
   , math
   ;
 
+Type
+  ECommandNotStarted = Class(Exception);
+
 Procedure Nop();
 Begin
 
+End;
+
+Function EscapeGitIgnore(Const aFileName: String): String;
+Var
+  i: Integer;
+Begin
+  result := '';
+  For i := 1 To length(aFileName) Do Begin
+    If (aFileName[i] In ['\', '*', '?', '[', ']']) // Muster
+    Or ((i = 1) And (aFileName[i] In ['#', '!'])) // Kommentar / Ausnahme, nur am Zeilenanfang
+    Or ((i = length(aFileName)) And (aFileName[i] = ' ')) // Leerzeichen am Ende ignoriert git sonst
+      Then result := result + '\';
+    result := result + aFileName[i];
+  End;
 End;
 
 Function IsValidBranchName(aBranchName: String): Boolean;
@@ -247,7 +269,15 @@ Begin
 {$ENDIF}
       p.Parameters.Add(s);
     End;
-    p.execute;
+    Try
+      p.execute;
+    Except
+      On E: Exception Do Begin
+        p.free;
+        FreeAndNil(result);
+        Raise ECommandNotStarted.Create('Error, could not start "' + Command + '": ' + E.Message);
+      End;
+    End;
     s := '';
     InBuffer := '';
     Buffer[0] := #0; // Compilerwarnung platt machen
@@ -706,12 +736,21 @@ Var
   Res: TStringlist;
 Begin
   result := '';
-  If FileExists(aDir) And (Not DirectoryExists(aDir)) Then Begin
-    // In eine Datei kann nicht gewechselt werden, es würde das Repository des Arbeitsverzeichnisses gefunden
-    res := RunCommand(ExtractFilePath(ExpandFileName(aDir)), 'git', ['rev-parse', '--show-toplevel']);
-  End
-  Else Begin
-    res := RunCommand(aDir, 'git', ['rev-parse', '--show-toplevel']);
+  Try
+    If FileExists(aDir) And (Not DirectoryExists(aDir)) Then Begin
+      // In eine Datei kann nicht gewechselt werden, es würde das Repository des Arbeitsverzeichnisses gefunden
+      res := RunCommand(ExtractFilePath(ExpandFileName(aDir)), 'git', ['rev-parse', '--show-toplevel']);
+    End
+    Else Begin
+      res := RunCommand(aDir, 'git', ['rev-parse', '--show-toplevel']);
+    End;
+  Except
+    On E: ECommandNotStarted Do Begin
+      // Wird nur beim Programmstart aufgerufen, ohne git geht hier gar nichts
+      showmessage(E.Message + LineEnding + LineEnding +
+        'Please install git and make sure, that it can be found via PATH.');
+      halt(1);
+    End;
   End;
   If res.count > 0 Then Begin
     result := res[0];

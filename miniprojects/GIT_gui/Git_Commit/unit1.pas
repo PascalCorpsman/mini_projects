@@ -397,7 +397,7 @@ Begin
     If ExitCode <> 0 Then ShowMessage(res.Text);
     NeedReload := true;
     res.free;
-    Added := AddFileToGitIgnore(GetNewFileName(StringGrid1.Cells[IndexPath, li], StringGrid1.Cells[IndexStatus, li])) Or added;
+    Added := AddFileToGitIgnore(EscapeGitIgnore(GetNewFileName(StringGrid1.Cells[IndexPath, li], StringGrid1.Cells[IndexStatus, li]))) Or added;
   End;
   If NeedReload Then Begin
     ReloadStringgridContent();
@@ -643,7 +643,10 @@ Begin
       If Sender = MenuItem10 Then Begin
         entry := ExtractFileExt(entry);
         If entry = '' Then Continue; // "*" würde alles ignorieren
-        entry := '*' + entry;
+        entry := '*' + EscapeGitIgnore(entry);
+      End
+      Else Begin
+        entry := EscapeGitIgnore(entry);
       End;
       added := AddFileToGitIgnore(entry) Or added;
       NeedReload := true;
