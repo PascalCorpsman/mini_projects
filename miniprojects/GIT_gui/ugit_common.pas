@@ -58,6 +58,8 @@ Const
 
 Type
 
+  ECommandNotStarted = Class(Exception);
+
   TCommitStatus = (
     csNotVersioned,
     csModified,
@@ -161,6 +163,12 @@ Function GetStagedFiles(Const aDir: String): TStringList;
 Function RunCommand(WorkDir: String; Command: String; Params: Array Of String): TStringlist;
 Function RunCommand(WorkDir: String; Command: String; Params: Array Of String; Out ExitCode: Integer): TStringlist;
 
+(*
+ * Sucht aCommand in den Verzeichnissen aus PATH und gibt den vollständigen Dateinamen zurück.
+ * Wirft eine Exception, wenn es das Programm nicht gibt
+ *)
+Function FindCommand(Const aCommand: String): String;
+
 Procedure Nop(); // Debugging only
 
 (*
@@ -183,14 +191,27 @@ Implementation
 Uses UTF8Process, process
   , dialogs
   , math
+  , LazUTF8
   ;
-
-Type
-  ECommandNotStarted = Class(Exception);
 
 Procedure Nop();
 Begin
 
+End;
+
+Function FindCommand(Const aCommand: String): String;
+Var
+  fn: String;
+Begin
+  result := aCommand;
+  If ExtractFilePath(aCommand) <> '' Then exit;
+  fn := aCommand;
+{$IFDEF Windows}
+  If ExtractFileExt(fn) = '' Then fn := fn + '.exe';
+{$ENDIF}
+  // Immer mit vollem Pfad starten, sonst hängt es vom aktuellen Verzeichnis ab, ob der Start klappt
+  result := FileSearch(fn, GetEnvironmentVariableUTF8('PATH'), [sfoStripQuotes]);
+  If result = '' Then Raise ECommandNotStarted.Create('Error, could not start "' + aCommand + '": Executable not found.');
 End;
 
 Function EscapeGitIgnore(Const aFileName: String): String;
@@ -251,6 +272,7 @@ Var
   InBuffer: String;
   index: Integer;
 Begin
+  Command := FindCommand(Command);
   result := TStringList.Create;
   cd := GetCurrentDir;
   Try

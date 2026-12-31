@@ -64,7 +64,7 @@ Var
 
 Implementation
 
-Uses process, UTF8Process, LazUTF8, LazFileUtils
+Uses process, UTF8Process, LazUTF8, LazFileUtils, ugit_common
 {$IFDEF LCLgtk3}
   , LazGtk3, Gtk3Widgets
 {$ENDIF}
@@ -327,7 +327,7 @@ Begin
     p := TProcessUTF8.Create(Nil);
     p.Options := [poUsePipes, poStderrToOutPut, poNoConsole];
     p.CurrentDirectory := Workdir;
-    p.Executable := Executeable;
+    p.Executable := FindCommand(Executeable);
     For i := 0 To high(Params) Do Begin
       p.Parameters.Add(Params[i]);
     End;
@@ -443,6 +443,10 @@ Begin
   Except
     On E: EProcess Do Begin
       StatusLines.Add('Error: ' + E.Message);
+      result := false;
+    End;
+    On E: ECommandNotStarted Do Begin
+      StatusLines.Add(E.Message);
       result := false;
     End;
     On E: EOSError Do Begin

@@ -136,6 +136,10 @@ Begin
   End;
   ComboBox1.Text := bi.ActualLocal;
   ComboBox2.Text := bi.ActualLocal;
+  If (bi.Upstream <> '') And (pos(bi.ActualDestination + '/', bi.Upstream) = 1) Then Begin
+    // Der Branch kann auf dem Remote anders heißen
+    ComboBox2.Text := copy(bi.Upstream, length(bi.ActualDestination) + 2, length(bi.Upstream));
+  End;
   RadioButton1.Checked := true;
   ComboBox3.Clear;
   For i := 0 To high(bi.Destinations) Do Begin
