@@ -56,7 +56,7 @@ object Form3: TForm3
         Height = 16
         Top = 11
         Width = 142
-        Caption = 'Sheet columns (0 = Auto)'
+        Caption = 'Columns (0 = Auto)'
         FocusControl = SheetColumnsEdit
       end
       object SheetColumnsEdit: TSpinEdit
@@ -119,7 +119,7 @@ object Form3: TForm3
     end
     object KeyframeGrid: TStringGrid
       Left = 0
-      Height = 352
+      Height = 342
       Top = 84
       Width = 458
       Align = alClient
@@ -150,12 +150,12 @@ object Form3: TForm3
     end
     object EditorFooter: TPanel
       Left = 0
-      Height = 94
-      Top = 436
+      Height = 104
+      Top = 426
       Width = 458
       Align = alBottom
       BevelOuter = bvNone
-      ClientHeight = 94
+      ClientHeight = 104
       ClientWidth = 458
       TabOrder = 2
       object AnimationStatus: TLabel
@@ -173,7 +173,7 @@ object Form3: TForm3
       object SaveAsButton: TButton
         Left = 185
         Height = 30
-        Top = 32
+        Top = 42
         Width = 132
         Anchors = [akRight, akBottom]
         Caption = 'Save As...'
@@ -183,7 +183,7 @@ object Form3: TForm3
       object ExportButton: TButton
         Left = 323
         Height = 30
-        Top = 32
+        Top = 42
         Width = 132
         Anchors = [akRight, akBottom]
         Caption = 'Export sheet...'
@@ -193,7 +193,7 @@ object Form3: TForm3
       object AutoscrollButton: TButton
         Left = 0
         Height = 30
-        Top = 63
+        Top = 73
         Width = 98
         Caption = 'Autoscroll'
         TabOrder = 2
@@ -202,7 +202,7 @@ object Form3: TForm3
       object AutoscrollDelayEdit: TEdit
         Left = 104
         Height = 30
-        Top = 63
+        Top = 73
         Width = 80
         NumbersOnly = True
         TabOrder = 3
@@ -211,7 +211,7 @@ object Form3: TForm3
       object AutoscrollDelayLabel: TLabel
         Left = 192
         Height = 16
-        Top = 72
+        Top = 82
         Width = 24
         Caption = '[ms]'
         FocusControl = AutoscrollDelayEdit
@@ -219,7 +219,7 @@ object Form3: TForm3
       object AutoscrollLoopCheckBox: TCheckBox
         Left = 232
         Height = 24
-        Top = 66
+        Top = 76
         Width = 62
         Caption = 'Loop'
         TabOrder = 4

@@ -38,7 +38,7 @@ Const
   LayerLCLHints = 0.5; // Hints stehen über einfach Allem !
 
   ZoomLevels: Array Of integer = (
-    100, 500,
+    100, 200, 300, 400, 500,
     1000, 1500, 2000, 2500, 3000, 3500, 4000, 4500, 5000,
     5500, 6000, 6500, 7000, 7500, 8000, 8500, 9000, 9500,
     10000); // in %
@@ -170,6 +170,7 @@ Type
     Select: TSelectData;
     ColorToleranz: integer;
     Scrolling: Boolean; // Wenn true, dann "Scrollt" der User gerade
+    ColorPicking: Boolean; // Wenn true, dann wird gerade mittels ALT + Links nur eine Farbe aufgenommen
   End;
 
   TScrollInfo = Record
@@ -722,7 +723,7 @@ Begin
     result.g := tg;
     result.b := tb;
   End;
-  result.a := Result.a;
+  result.a := Color.a;
 End;
 
 Procedure SetDefaultExtForDialog(Const Dialog: TOpenDialog; ext: String);

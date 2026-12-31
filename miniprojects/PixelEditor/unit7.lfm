@@ -51,6 +51,7 @@ object Form7: TForm7
     Height = 25
     Top = 269
     Width = 75
+    Cancel = True
     Caption = 'Cancel'
     Color = clGray
     Font.Color = clSilver

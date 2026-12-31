@@ -36,6 +36,7 @@ object Form3: TForm3
       Top = 96
       Width = 720
       Caption = 'Execute'
+      OnClick = Button2Click
       TabOrder = 0
     end
     object GroupBox2: TGroupBox

@@ -86,12 +86,14 @@ Type
     fOnFactsChanged: TNotifyEvent;
 
     Procedure DoFactsChanged;
+    Procedure EndRead;
     Function EnsureSchema: Boolean;
     Procedure EnsureFTS5;
     Function GenerateUUID: String;
     Function GetUTCTimestamp: String;
     Function NormalizeKeywords(Const aKeywords: String): String;
     Function NormalizeKind(Const aKind: String): String;
+    Function LikePattern(Const aText: String): String;
     Function BuildFTS5Query(Const aQuery: String): String;
     Function BindFactFields: TFactFields;
     Function ReadFactFromFields(Const aFields: TFactFields): TFactRecord;
@@ -130,7 +132,7 @@ Type
 Implementation
 
 Uses
-  DateUtils;
+  DateUtils{$IFDEF LINUX}, sqlite3dyn{$ENDIF};
 
 { TMindmapDB }
 
@@ -155,6 +157,14 @@ Procedure TMindmapDB.DoFactsChanged;
 Begin
   If Assigned(fOnFactsChanged) Then
     fOnFactsChanged(Self);
+End;
+
+// An open read transaction would block every other program instance from writing
+
+Procedure TMindmapDB.EndRead;
+Begin
+  If fTransaction.Active Then
+    fTransaction.Commit;
 End;
 
 Function TMindmapDB.GenerateUUID: String;
@@ -208,6 +218,16 @@ Begin
     Result := K
   Else
     Result := 'fact';
+End;
+
+// Use with ESCAPE '!'
+
+Function TMindmapDB.LikePattern(Const aText: String): String;
+Begin
+  Result := StringReplace(Trim(aText), '!', '!!', [rfReplaceAll]);
+  Result := StringReplace(Result, '%', '!%', [rfReplaceAll]);
+  Result := StringReplace(Result, '_', '!_', [rfReplaceAll]);
+  Result := '%' + Result + '%';
 End;
 
 Function TMindmapDB.BindFactFields: TFactFields;
@@ -282,6 +302,7 @@ Begin
   End;
   fQuery.Close;
   EnsureFTS5;
+  EndRead;
   Result := True;
 End;
 
@@ -352,7 +373,7 @@ Begin
       Token := StringReplace(Token, '"', '""', [rfReplaceAll]);
       If Result <> '' Then
         Result := Result + ' ';
-      Result := Result + '"' + Token + '"';
+      Result := Result + '"' + Token + '"*'; // * = also find the beginning of a word
     End;
   End;
 End;
@@ -379,9 +400,13 @@ Begin
   End;
 
   Try
+{$IFDEF LINUX}
+    SQLiteDefaultLibrary := 'libsqlite3.so.0'; // libsqlite3.so is only part of the -dev package
+{$ENDIF}
     fConnection.DatabaseName := aDatabasePath;
+    fConnection.Params.Values['foreign_keys'] := 'ON'; // Has no effect if set inside a transaction
     fConnection.Connected := True;
-    fConnection.ExecuteDirect('PRAGMA foreign_keys = ON;');
+    fConnection.ExecuteDirect('PRAGMA busy_timeout = 2000;');
     If Not EnsureSchema Then Begin
       Close;
       Exit;
@@ -476,6 +501,10 @@ Begin
     fLastError := 'Fact content must not be empty.';
     Exit;
   End;
+  If NormalizeKind(aKind) <> LowerCase(Trim(aKind)) Then Begin
+    fLastError := 'Unknown kind: ' + aKind;
+    Exit;
+  End;
 
   Try
     fQuery.Close;
@@ -543,6 +572,8 @@ End;
 
 Function TMindmapDB.LinkFacts(aID1, aID2: Int64; Const aReason: String;
   Out aNewLinkID: Int64): Boolean;
+Var
+  Fact: TFactRecord;
 Begin
   Result := False;
   aNewLinkID := 0;
@@ -554,6 +585,11 @@ Begin
   End;
   If aID1 = aID2 Then Begin
     fLastError := 'Cannot link a fact to itself.';
+    Exit;
+  End;
+  If Not GetFactByID(aID1, Fact) Or Not GetFactByID(aID2, Fact) Then Begin
+    If fLastError = '' Then
+      fLastError := Format('Fact %d or %d not found.', [aID1, aID2]);
     Exit;
   End;
 
@@ -568,6 +604,7 @@ Begin
       fLastError := Format('Link between %d and %d already exists (link id %d).',
         [aID1, aID2, fQuery.FieldByName('id').AsLargeInt]);
       fQuery.Close;
+      EndRead;
       Exit;
     End;
     fQuery.Close;
@@ -624,6 +661,7 @@ Begin
       Result := True;
     End;
     fQuery.Close;
+    EndRead;
   Except
     On E: Exception Do
       fLastError := E.Message;
@@ -671,6 +709,7 @@ Begin
       fQuery.Next;
     End;
     fQuery.Close;
+    EndRead;
     Result := True;
   Except
     On E: Exception Do
@@ -724,7 +763,7 @@ Begin
   If Trim(aKind) <> '' Then
     WhereClause := WhereClause + ' AND lower(f.kind) = lower(:kind)';
   If Trim(aKeyword) <> '' Then
-    WhereClause := WhereClause + ' AND lower(f.keywords) LIKE lower(:keyword)';
+    WhereClause := WhereClause + ' AND lower(f.keywords) LIKE lower(:keyword) ESCAPE ''!''';
   If CreatedFrom <> '' Then
     WhereClause := WhereClause + ' AND f.created_at >= :created_from';
   If CreatedTo <> '' Then
@@ -733,7 +772,8 @@ Begin
     WhereClause := WhereClause + ' AND facts_fts MATCH :fts_q'
   Else If Trim(aQuery) <> '' Then
     WhereClause := WhereClause +
-      ' AND (lower(f.content) LIKE lower(:q) OR lower(f.keywords) LIKE lower(:q) OR lower(f.source) LIKE lower(:q))';
+      ' AND (lower(f.content) LIKE lower(:q) ESCAPE ''!'' OR lower(f.keywords) LIKE lower(:q) ESCAPE ''!''' +
+      ' OR lower(f.source) LIKE lower(:q) ESCAPE ''!'')';
 
   SQL :=
     'SELECT f.id, f.uuid, f.created_at, f.updated_at, f.kind, f.keywords, f.source, f.content, f.is_outdated ' +
@@ -745,7 +785,7 @@ Begin
     If Trim(aKind) <> '' Then
       fQuery.Params.ParamByName('kind').AsString := Trim(aKind);
     If Trim(aKeyword) <> '' Then
-      fQuery.Params.ParamByName('keyword').AsString := '%' + Trim(aKeyword) + '%';
+      fQuery.Params.ParamByName('keyword').AsString := LikePattern(aKeyword);
     If CreatedFrom <> '' Then
       fQuery.Params.ParamByName('created_from').AsString := CreatedFrom;
     If CreatedTo <> '' Then
@@ -753,7 +793,7 @@ Begin
     If FTSQuery <> '' Then
       fQuery.Params.ParamByName('fts_q').AsString := FTSQuery
     Else If Trim(aQuery) <> '' Then
-      fQuery.Params.ParamByName('q').AsString := '%' + Trim(aQuery) + '%';
+      fQuery.Params.ParamByName('q').AsString := LikePattern(aQuery);
     fQuery.Params.ParamByName('lim').AsInteger := aLimit;
     fQuery.Open;
 
@@ -766,6 +806,7 @@ Begin
       fQuery.Next;
     End;
     fQuery.Close;
+    EndRead;
     Result := True;
   Except
     On E: Exception Do
@@ -801,6 +842,7 @@ Begin
     If Not fQuery.EOF Then
       Result := fQuery.FieldByName('cnt').AsLargeInt;
     fQuery.Close;
+    EndRead;
   Except
     On E: Exception Do
       fLastError := E.Message;
@@ -895,6 +937,7 @@ Begin
       Parts.Free;
     End;
     fQuery.Close;
+    EndRead;
 
     // Sort keywords by count DESC, then name ASC
     For I := 0 To High(aStats.Keywords) - 1 Do

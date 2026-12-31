@@ -65,7 +65,7 @@ Type
   TColorInfo = Record
     minV, maxV: integer; // Index der 1. bzw letzten Zahl <> 0
     lums: Array[0..255] Of Integer; // Anzahl der Werte je Farbwert
-    vSum: integer; // Summe über alle Werte des Kanals
+    vSum: Int64; // Summe über alle Werte des Kanals
     cSum: Integer; // Anzahl der von 0 Verschiedenen Werte
     Mean: Single; // vSum / cSum
     Deviation: Single; // Die Mittlere Abweichung
@@ -218,8 +218,8 @@ Begin
     // Berechnen
     c[i].Mean := c[i].vSum / max(1, c[i].cSum);
     f := 0;
-    For j := 0 To 255 Do Begin
-      f := f + abs(c[i].lums[j] - c[i].Mean);
+    For j := 1 To 255 Do Begin // Die 0 zählt wie beim Mean nicht mit
+      f := f + c[i].lums[j] * abs(j - c[i].Mean);
     End;
     c[i].Deviation := f / max(1, c[i].cSum);
     // Label erstellen

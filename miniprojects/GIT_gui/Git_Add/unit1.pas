@@ -67,7 +67,8 @@ Begin
   End;
   ProjectRoot := GetRepoRoot(aDir);
   If ProjectRoot = '' Then Begin
-    showmessage('"' + aDir + '" is not a valid git repository.');
+    showmessage('"' + aDir + '" is not a valid git repository.' + LineEnding +
+      'Please call g_add with the files, that should be added, as parameters.');
     halt;
   End;
 End;
@@ -85,18 +86,29 @@ Begin
   GitProgress.SetContinueButtonTo('Commit');
   GitProgress.Show;
   sl := TStringList.create;
-  sl.Text := ParamStrUTF8(1);
+  // Jeder Parameter kann wiederum mehrere Dateien enthalten (Caja trennt diese mit Zeilenumbruch)
+  s := '';
+  For i := 1 To ParamCount Do Begin
+    s := s + ParamStrUTF8(i) + LineEnding;
+  End;
+  sl.Text := s;
+  For i := sl.Count - 1 Downto 0 Do Begin
+    If trim(sl[i]) = '' Then sl.Delete(i);
+  End;
   a := Nil;
-  setlength(a, sl.Count + 3);
-  a[0] := 'add';
-  a[1] := '-v';
-  a[2] := '-f';
+  setlength(a, sl.Count + 5);
+  a[0] := '--literal-pathspecs'; // Sonst wird bei "a[1].txt" auch "a1.txt" hinzugefügt
+  a[1] := 'add';
+  a[2] := '-v';
+  a[3] := '-f';
+  a[4] := '--';
   s := '';
   For i := 0 To sl.Count - 1 Do Begin
-    a[i + 3] := sl[i];
+    // Git wird im ProjectRoot gestartet, relative Angaben beziehen sich aber auf das Arbeitsverzeichnis
+    a[i + 5] := ExpandFileNameUTF8(sl[i]);
     s := s + ' "' + sl[i] + '"';
   End;
-  GitProgress.Memo1.Lines.Add('git add -v -f ' + trim(s));
+  GitProgress.Memo1.Lines.Add('git add -v -f -- ' + trim(s));
   GitProgress.RunVisualCommand(ProjectRoot, 'git', a);
   sl.free;
   close;

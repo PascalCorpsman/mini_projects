@@ -279,8 +279,9 @@ Var
   Function EmptyLane: Integer;
   Begin
     Result := FindLane('');
-    If Result = -1 Then
-      raise Exception.Create('Too many simultaneous branches. Increase MaxBranches.');
+    // Too many simultaneous branches: draw the rest into the last lane, instead of showing no log at all.
+    // To see them all increase MaxBranches.
+    If Result = -1 Then Result := High(Lanes);
   End;
 
   Procedure Connect(aSource, aTarget: Integer);

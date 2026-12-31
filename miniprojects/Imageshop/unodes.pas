@@ -121,6 +121,8 @@ Type
     Destructor Destroy; override;
     Procedure Render; virtual;
 
+    Function ClickConnectorAt(x, y: integer): Boolean; // True, wenn an der Stelle ein Connector ist, dessen Klick Ereignis wird dann ausgelöst
+
     Function GetImageDimension(): Tpoint; virtual;
     Function GetPixelValue(x, y: Single): TPixel; virtual; abstract;
   End;
@@ -199,6 +201,7 @@ Type
   TCustomOperator = Class(TOneInputSliderNode)
   private
     fcomp: Tinterpreter;
+    fCompiled: Boolean;
     fFilename: String;
     Function getFilename: String;
   protected
@@ -242,6 +245,7 @@ Type
   TCustomBlender = Class(TTwoInputSliderNode)
   private
     fcomp: Tinterpreter;
+    fCompiled: Boolean;
     fFilename: String;
     Function getFilename: String;
   protected
@@ -297,7 +301,7 @@ Function Pixel(r, g, b, a: Single): TPixel;
 
 Implementation
 
-Uses math, IntfGraphics, fpImage, LCLType, LazFileUtils;
+Uses math, IntfGraphics, fpImage, FPWriteBMP, FPWritePNG, FPWriteJPEG, LCLType, LazFileUtils;
 
 Function Pixel(r, g, b, a: Single): TPixel;
 Begin
@@ -320,13 +324,17 @@ Var
   t, s: String;
   params: TStringArray;
 Begin
+  If Not fCompiled Then Begin // Ohne gültigen Quellcode wird das 1. Bild durchgereicht
+    result := Pixel1;
+    exit;
+  End;
   setlength(params, 5);
   formatsettings.DecimalSeparator := '.';
-  params[0] := format('%f;%f;%f;%f', [pixel1.r, pixel1.g, pixel1.b, pixel1.a]);
-  params[1] := format('%f;%f;%f;%f', [pixel2.r, pixel2.g, pixel2.b, pixel2.a]);
-  params[2] := format('%f', [x]);
-  params[3] := format('%f', [y]);
-  params[4] := format('%f', [SliderValue]);
+  params[0] := format('%.6f;%.6f;%.6f;%.6f', [pixel1.r, pixel1.g, pixel1.b, pixel1.a]); // 6 Nachkommastellen, %f hat nur 2 und würde die Farben auf 100 Stufen runden
+  params[1] := format('%.6f;%.6f;%.6f;%.6f', [pixel2.r, pixel2.g, pixel2.b, pixel2.a]);
+  params[2] := format('%.6f', [x]);
+  params[3] := format('%.6f', [y]);
+  params[4] := format('%.6f', [SliderValue]);
   s := fcomp.CallFunction('DoTheSliderPixelOperation', params) + ';';
 
   t := copy(s, 1, pos(';', s) - 1);
@@ -350,6 +358,7 @@ Constructor TCustomBlender.Create(Owner: TPaintBox; x, y: integer);
 Begin
   Inherited Create(Owner, x, y);
   fcomp := Tinterpreter.create;
+  fCompiled := false;
   fFilename := '';
 End;
 
@@ -365,19 +374,22 @@ Var
   ss: TStringArray;
   i: Integer;
 Begin
-
+  result := false;
+  fCompiled := false;
+  fFilename := aFilename;
+  caption := ExtractFileNameOnly(aFilename);
+  If Not FileExists(aFilename) Then exit;
   sl := TStringList.Create;
   sl.LoadFromFile(aFilename);
   result := fcomp.Compile(sl.Text);
   sl.free;
-  caption := ExtractFileNameOnly(aFilename);
   If result Then Begin
     ss := fcomp.GetFunctionList;
     result := false;
     For i := 0 To high(ss) Do Begin
       If lowercase(ss[i]) = lowercase('DoTheSliderPixelOperation(<TPixel>, <TPixel>, <Single>, <Single>, <Single>):<TPixel>;') Then Begin
         result := true;
-        fFilename := aFilename;
+        fCompiled := true;
         exit;
       End;
     End;
@@ -397,12 +409,16 @@ Var
   t, s: String;
   params: TStringArray;
 Begin
+  If Not fCompiled Then Begin // Ohne gültigen Quellcode wird das Bild durchgereicht
+    result := Pixel1;
+    exit;
+  End;
   setlength(params, 4);
   formatsettings.DecimalSeparator := '.';
-  params[0] := format('%f;%f;%f;%f', [pixel1.r, pixel1.g, pixel1.b, pixel1.a]);
-  params[1] := format('%f', [x]);
-  params[2] := format('%f', [y]);
-  params[3] := format('%f', [SliderValue]);
+  params[0] := format('%.6f;%.6f;%.6f;%.6f', [pixel1.r, pixel1.g, pixel1.b, pixel1.a]); // 6 Nachkommastellen, %f hat nur 2 und würde die Farben auf 100 Stufen runden
+  params[1] := format('%.6f', [x]);
+  params[2] := format('%.6f', [y]);
+  params[3] := format('%.6f', [SliderValue]);
   s := fcomp.CallFunction('DoTheSliderPixelOperation', params) + ';';
 
   t := copy(s, 1, pos(';', s) - 1);
@@ -426,6 +442,7 @@ Constructor TCustomOperator.Create(Owner: TPaintBox; x, y: integer);
 Begin
   Inherited Create(Owner, x, y);
   fcomp := Tinterpreter.create;
+  fCompiled := false;
   fFilename := '';
 End;
 
@@ -441,18 +458,22 @@ Var
   ss: TStringArray;
   i: Integer;
 Begin
+  result := false;
+  fCompiled := false;
+  fFilename := aFilename;
+  caption := ExtractFileNameOnly(aFilename);
+  If Not FileExists(aFilename) Then exit;
   sl := TStringList.Create;
   sl.LoadFromFile(aFilename);
   result := fcomp.Compile(sl.Text);
   sl.free;
-  caption := ExtractFileNameOnly(aFilename);
   If result Then Begin
     ss := fcomp.GetFunctionList;
     result := false;
     For i := 0 To high(ss) Do Begin
       If lowercase(ss[i]) = lowercase('DoTheSliderPixelOperation(<TPixel>, <Single>, <Single>, <Single>):<TPixel>;') Then Begin
         result := true;
-        fFilename := aFilename;
+        fCompiled := true;
         exit;
       End;
     End;
@@ -720,7 +741,6 @@ Var
   CurColor: TFPColor;
   i, j: Integer;
 Begin
-  fFilename := IncludeTrailingPathDelimiter(ExtractRelativepath(IncludeTrailingPathDelimiter(ExtractFilePath(ParamStr(0))), IncludeTrailingPathDelimiter(ExtractFilePath(Filename)))) + ExtractFileName(Filename);
   ext := lowercase(ExtractFileExt(Filename));
   b := TBitmap.Create;
   Case ext Of
@@ -733,12 +753,16 @@ Begin
     '.bmp': Begin
         b.LoadFromFile(Filename);
       End;
-    '.jpg': Begin
+    '.jpg', '.jpeg': Begin
         jp := TJPEGImage.Create;
         jp.LoadFromFile(Filename);
         b.Assign(jp);
         jp.free;
-      End;
+      End
+  Else Begin
+      b.free;
+      Raise Exception.Create('Unsupported file type: ' + ExtractFileName(Filename));
+    End;
   End;
   fDimension := point(b.Width, b.Height);
   TempIntfImg := TLazIntfImage.Create(0, 0);
@@ -755,14 +779,24 @@ Begin
   End;
   TempIntfImg.free;
   b.free;
+  fFilename := IncludeTrailingPathDelimiter(ExtractRelativepath(IncludeTrailingPathDelimiter(ExtractFilePath(ParamStr(0))), IncludeTrailingPathDelimiter(ExtractFilePath(Filename)))) + ExtractFileName(Filename);
   caption := ExtractFileName(Filename);
 End;
 
 Procedure TImageSource.SetFilename(AValue: String);
+Var
+  f: String;
 Begin
-  avalue := IncludeTrailingPathDelimiter(ExtractFilePath(ParamStr(0))) + AValue;
-  If FileExists(AValue) Then Begin
-    LoadImage(AValue);
+  If AValue = '' Then exit;
+  AValue := SetDirSeparators(AValue);
+  // Den Namen auch dann behalten, wenn das Bild fehlt, sonst ist er nach dem nächsten Speichern der Szene verloren
+  fFilename := AValue;
+  caption := '? ' + ExtractFileName(AValue);
+  f := IncludeTrailingPathDelimiter(ExtractFilePath(ParamStr(0))) + AValue;
+  // Liegt das Bild auf einem anderen Laufwerk, dann steht der volle Pfad in der Szene
+  If Not FileExists(f) Then f := AValue;
+  If FileExists(f) Then Begin
+    LoadImage(f);
   End;
 End;
 
@@ -795,8 +829,8 @@ Begin
     result := unodes.pixel(0, 0, 0, 1);
   End
   Else Begin
-    i := min(fDimension.x - 1, max(0, round(fDimension.x * x)));
-    j := min(fDimension.y - 1, max(0, round(fDimension.y * y)));
+    i := min(fDimension.x - 1, max(0, round((fDimension.x - 1) * x)));
+    j := min(fDimension.y - 1, max(0, round((fDimension.y - 1) * y)));
     result := fPixels[i, j];
   End;
 End;
@@ -820,7 +854,7 @@ Begin
   setlength(fInConnectors, 0);
   FOpenDialog := TOpenDialog.Create(Nil);
   FOpenDialog.DefaultExt := '.bmp';
-  FOpenDialog.Filter := 'Supported|*.bmp;*.jpg;*.png|All|*.*';
+  FOpenDialog.Filter := 'Supported|*.bmp;*.jpg;*.jpeg;*.png|All|*.*';
   FOpenDialog.FilterIndex := 0;
   Caption := '';
 End;
@@ -878,11 +912,9 @@ Begin
   fInConnectors[0] := TConnector.Create(Owner, dLeft);
   fInConnectors[0].Left := fLeft - fInConnectors[0].Width;
   fInConnectors[0].OnMouseDown := @InButtonClick;
-  fInConnectors[0].OnMouseUp := @InButtonClick;
   fInConnectors[1] := TConnector.Create(Owner, dLeft);
   fInConnectors[1].Left := fLeft - fInConnectors[0].Width;
   fInConnectors[1].OnMouseDown := @InButton2Click;
-  fInConnectors[1].OnMouseUp := @InButton2Click;
   c := length(fInConnectors);
   For i := 0 To high(fInConnectors) Do Begin
     fInConnectors[i].top := fTop + (fHeight * (i + 1)) Div c - fHeight Div (2 * c) - fInConnectors[i].Height Div 2;
@@ -927,18 +959,20 @@ Begin
 End;
 
 Procedure TImageDest.OnSaveButtonClick(Sender: TObject);
-  Function Cl(s: Single): integer;
+  Function Cl(s: Single): Word;
   Begin
-    result := round(s * 255);
-    If result > 255 Then result := 255;
-    If result < 0 Then result := 0;
+    result := round(max(0, min(1, s)) * 255) * 257;
   End;
 
+Const
+  Extensions: Array[1..3] Of String = ('.bmp', '.png', '.jpg'); // Wie im Filter von FSaveDialog
 Var
   p: Tpoint;
-  bi: Tbitmap;
+  img: TFPMemoryImage;
+  writer: TFPCustomImageWriter;
   v: TPixel;
-  r, g, b, i, j: integer;
+  i, j: integer;
+  f: String;
 Begin
   p := GetImageDimension();
   If (p.x = 0) Or (p.y = 0) Then Begin
@@ -946,21 +980,35 @@ Begin
     exit;
   End;
   If FSaveDialog.execute Then Begin
-    // Todo: einen Ordentlichen Algorithmus implementieren, siehe Load von TImageSource
-    bi := Tbitmap.create;
-    bi.Width := p.x;
-    bi.Height := p.y;
-    For i := 0 To bi.Width - 1 Do Begin
-      For j := 0 To bi.Height - 1 Do Begin
-        v := GetPixelValue(i / (p.x - 1), j / (p.y - 1));
-        r := cl(v.r);
-        g := cl(v.g);
-        b := cl(v.b);
-        bi.Canvas.pixels[i, j] := b Shl 16 Or g Shl 8 Or r;
-      End;
+    f := FSaveDialog.FileName;
+    If ExtractFileExt(f) = '' Then f := f + Extensions[max(1, min(high(Extensions), FSaveDialog.FilterIndex))];
+    If FileExists(f) Then Begin
+      If MessageDlg('Question', ExtractFileName(f) + ' already exists, overwrite it?', mtConfirmation, [mbYes, mbNo], 0) <> mrYes Then exit;
     End;
-    bi.SaveToFile(FSaveDialog.FileName);
-    bi.free;
+    Case lowercase(ExtractFileExt(f)) Of
+      '.png': Begin
+          writer := TFPWriterPNG.Create;
+          TFPWriterPNG(writer).UseAlpha := true;
+          TFPWriterPNG(writer).WordSized := false;
+        End;
+      '.jpg', '.jpeg': writer := TFPWriterJPEG.Create;
+    Else
+      writer := TFPWriterBMP.Create;
+    End;
+    img := TFPMemoryImage.Create(p.x, p.y);
+    Try
+      img.UsePalette := false;
+      For i := 0 To p.x - 1 Do Begin
+        For j := 0 To p.y - 1 Do Begin
+          v := GetPixelValue(i / max(1, p.x - 1), j / max(1, p.y - 1));
+          img.Colors[i, j] := FPColor(cl(v.r), cl(v.g), cl(v.b), $FFFF - cl(v.a)); // a = Transparenz
+        End;
+      End;
+      img.SaveToFile(f, writer);
+    Finally
+      img.free;
+      writer.free;
+    End;
   End;
 End;
 
@@ -979,9 +1027,8 @@ Begin
   fButton.OnClick := @OnSaveButtonClick;
   fButton.Caption := 'Save';
   FSaveDialog := TSaveDialog.Create(Nil);
-  FSaveDialog.DefaultExt := '.bmp';
-  FSaveDialog.Filter := 'Bitmap|*.bmp|All|*.*';
-  FSaveDialog.FilterIndex := 0;
+  FSaveDialog.Filter := 'Bitmap|*.bmp|PNG (with transparency)|*.png|JPEG|*.jpg;*.jpeg|All|*.*';
+  FSaveDialog.FilterIndex := 1;
 End;
 
 Destructor TImageDest.Destroy;
@@ -1030,7 +1077,6 @@ Begin
   fInConnectors[0].Left := fLeft - fInConnectors[0].Width;
   fInConnectors[0].Top := fTop + (fHeight - fInConnectors[0].Height) Div 2;
   fInConnectors[0].OnMouseDown := @InButtonClick;
-  fInConnectors[0].OnMouseUp := @InButtonClick;
 End;
 
 Function TOneInputNode.GetImageDimension(): Tpoint;
@@ -1193,7 +1239,6 @@ Begin
   fOutConnector.Top := ftop + (fHeight - fOutConnector.Height) Div 2;
   fOutConnector.Left := fLeft + fwidth;
   fOutConnector.OnMouseDown := @OutConnectClick;
-  fOutConnector.OnMouseUp := @OutConnectClick;
   fInConnectors := Nil;
   fCloseButton := TCButton.Create(Owner);
   fCloseButton.Caption := 'X';
@@ -1283,6 +1328,24 @@ Begin
     fCanvas.Ellipse(p1.x - 4, p1.y - 4, p1.x + 4, p1.y + 4);
     fCanvas.Ellipse(p4.x - 4, p4.y - 4, p4.x + 4, p4.y + 4);
   End;
+End;
+
+Function TNode.ClickConnectorAt(x, y: integer): Boolean;
+Var
+  i: Integer;
+Begin
+  result := true;
+  If assigned(fOutConnector) And PointInRect(point(x, y), fOutConnector.ClientRect) Then Begin
+    fOutConnector.OnMouseDown(fOutConnector, mbLeft, [], x, y);
+    exit;
+  End;
+  For i := 0 To high(fInConnectors) Do Begin
+    If PointInRect(point(x, y), fInConnectors[i].ClientRect) Then Begin
+      fInConnectors[i].OnMouseDown(fInConnectors[i], mbLeft, [], x, y);
+      exit;
+    End;
+  End;
+  result := false;
 End;
 
 Function TNode.GetImageDimension(): Tpoint;

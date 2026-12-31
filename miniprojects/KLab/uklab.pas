@@ -184,6 +184,7 @@ Function ListOfAllCFiles(): TStringList; // Listet alle *.c Files des Projektes 
 Function ExecuteCommand(Command, Params: String): String; Overload; // Führt einen Befehl aus, und gibt dessen Ausgabe auch gleich in Messages aus
 Function ExecuteCommand(Command: TCommandString): String; Overload; // Führt einen Befehl aus, und gibt dessen Ausgabe auch gleich in Messages aus
 Function CreateCompileCommand(Infile, OutFile: String): TCommandString; // Liest die Compilerschalter aus und baut den Befehl zum Compilieren der Datei zusammen.
+Function QuotePath(Const aPath: String): String; // Pfad für Create*Command, unter Linux mit '', wenn er Leerzeichen enthält
 Function CreateLinkerCommand(Infiles: String): TCommandString; // Erzeugt den Linker Befehl, welcher die .map und .out Datei erzeugt
 Function Check_File_Sizes(Used_CPU: TCPU; Filename: String): Boolean; // Überprüft ob das .out File in den angewählten Processor passt.
 Function CreateObjectCopyCommand(): TCommandString; // Erzeugt den Befehl für die.hex Datei
@@ -223,7 +224,7 @@ Begin
           j := 1;
         If MoveRight Then Begin
           // Leerzeichen Einfügen
-          Lines.text := copy(Lines.text, 1, i) + '  ' + copy(lines.text, i + 1, length(lines.text));
+          Lines.text := copy(Lines.text, 1, j - 1) + '  ' + copy(lines.text, j, length(lines.text));
         End
         Else Begin
           // Leerzeichen Entfernen
@@ -719,7 +720,17 @@ Begin
   AProcess.Executable := utf8tosys(Command);
   AProcess.Parameters.Delimiter := ' '; // Das Sorgt dafür, dass die Parameter keine Leerzeichen haben dürfen !!
   AProcess.Parameters.DelimitedText := utf8tosys(Params);
-  AProcess.Execute;
+  Try
+    AProcess.Execute;
+  Except
+    On e: Exception Do Begin
+      AddMessage('Error, could not execute: ' + Command + ' (' + e.Message + ')');
+      AProcess.free;
+      MemStream.free;
+      result := '';
+      exit;
+    End;
+  End;
   While AProcess.Running Do Begin
     // make sure we have room
     MemStream.SetSize(BytesRead + READ_BYTES);
@@ -749,6 +760,7 @@ Begin
   MemStream.SetSize(BytesRead);
   sl := TStringList.Create;
   sl.LoadFromStream(MemStream);
+  MemStream.free;
   AProcess.free;
 {$ELSE}
 Begin
@@ -780,6 +792,7 @@ Procedure SaveOldData;
 // Mit einer Genesteten Routine, muss der eigentliche "save" Code nur 1 mal geschrieben werden.
   Procedure SaveEverythingNeeded(Const synedit: TSynedit; index: integer);
   Begin
+    If OpenedFiles[Index].Text <> synedit.text Then OpenedFiles[Index].Changed := true;
     OpenedFiles[Index].Text := synedit.text;
     // Todo : Bookmarks und anderer Einstellungen, des Editor Feldes Speichern
     OpenedFiles[Index].TopLine := synedit.TopLine;
@@ -825,6 +838,15 @@ Begin
   result := ExecuteCommand(command.Command, command.Params);
 End;
 
+Function QuotePath(Const aPath: String): String;
+Begin
+  result := aPath;
+{$IFNDEF Windows}
+  // Unter Linux werden die Befehle durch die bash ausgeführt, damit sind auch Leerzeichen möglich
+  If pos(' ', aPath) <> 0 Then result := '''' + aPath + '''';
+{$ENDIF}
+End;
+
 Function CreateCompileCommand(Infile, OutFile: String): TCommandString;
 Var
   i: integer;
@@ -853,7 +875,7 @@ Begin
   If KlabConfig.usesearchpath Then Begin
     For i := 0 To KlabConfig.searchpaths.Count - 1 Do Begin
       If DirectoryExistsUTF8(KlabConfig.searchpaths[i]) Then Begin
-        result.Params := result.Params + ' -I ' + IncludeTrailingPathDelimiter(KlabConfig.searchpaths[i]);
+        result.Params := result.Params + ' -I ' + QuotePath(IncludeTrailingPathDelimiter(KlabConfig.searchpaths[i]));
 {$IFDEF WINDOWS}
         If pos(' ', IncludeTrailingPathDelimiter(KlabConfig.searchpaths[i])) <> 0 Then Begin
           result.Command := '';
@@ -869,7 +891,7 @@ Begin
   If KlabConfig.uselibsearchpath Then Begin
     For i := 0 To KlabConfig.libsearchpaths.Count - 1 Do Begin
       If DirectoryExistsUTF8(KlabConfig.libsearchpaths[i]) Then Begin
-        result.Params := result.Params + ' -L ' + KlabConfig.libsearchpaths[i];
+        result.Params := result.Params + ' -L ' + QuotePath(KlabConfig.libsearchpaths[i]);
 {$IFDEF WINDOWS}
         If pos(' ', IncludeTrailingPathDelimiter(KlabConfig.libsearchpaths[i])) <> 0 Then Begin
           result.Command := '';
@@ -881,8 +903,8 @@ Begin
       End;
     End;
   End;
-  result.Params := result.Params + ' -c ' + Infile;
-  result.Params := result.Params + ' -o ' + OutFile;
+  result.Params := result.Params + ' -c ' + QuotePath(Infile);
+  result.Params := result.Params + ' -o ' + QuotePath(OutFile);
 End;
 
 Function HextoInt(Value: String): integer;
@@ -920,7 +942,7 @@ Begin
   result := true;
   If fileexistsutf8(filename) Then Begin
     // avr-size liefert die Ausgaben in % diese Parsen wir uns suchen auf Werte > 100.0, dann Fehler
-    s := ExecuteCommand('avr-size', '-C --mcu=' + Used_CPU.mmcu + ' ' + filename);
+    s := ExecuteCommand('avr-size', '-C --mcu=' + Used_CPU.mmcu + ' ' + QuotePath(filename));
     While (pos('%', s) <> 0) Do Begin
       t := copy(s, 1, pos('%', s) - 1);
       For i := length(t) Downto 1 Do Begin
@@ -952,11 +974,11 @@ Begin
   result.Command := KlabConfig.LinkerCommand;
   result.Params := infiles;
   result.Params := result.Params + ' -mmcu=' + cpu.mmcu;
-  result.Params := result.Params + ' -o ' + AktualProjectWorkPath + KlabConfig.OutFile;
+  result.Params := result.Params + ' -o ' + QuotePath(AktualProjectWorkPath + KlabConfig.OutFile);
 {$IFDEF Windows}
   result.Params := result.Params + ' -Wl,-Map=' + AktualProjectWorkPath + KlabConfig.MapFile;
 {$ELSE}
-  result.Params := result.Params + ' -Wl,-Map,' + AktualProjectWorkPath + KlabConfig.MapFile;
+  result.Params := result.Params + ' -Wl,-Map,' + QuotePath(AktualProjectWorkPath + KlabConfig.MapFile);
 {$ENDIF}
 End;
 
@@ -964,8 +986,8 @@ Function CreateObjectCopyCommand: TCommandString;
 Begin
   result.Command := KlabConfig.ObjectCopyCommand;
   result.Params := ' -R .eeprom -O ihex ';
-  result.Params := result.Params + AktualProjectWorkPath + KlabConfig.OutFile;
-  result.Params := result.Params + ' ' + AktualProjectWorkPath + KlabConfig.HexFile;
+  result.Params := result.Params + QuotePath(AktualProjectWorkPath + KlabConfig.OutFile);
+  result.Params := result.Params + ' ' + QuotePath(AktualProjectWorkPath + KlabConfig.HexFile);
 End;
 
 Function CreateProgrammCommand(Hexfile: String; Used_CPU: TCPU): TCommandString;
@@ -981,6 +1003,8 @@ Begin
   End;
   If KlabConfig.SpecifyProgrammerType Then
     result.Params := result.Params + ' -c ' + KlabConfig.ProgrammerType;
+  If KlabConfig.SpecifyConnectionPort Then
+    result.Params := result.Params + ' -P ' + KlabConfig.ConnectionPort;
   If KlabConfig.SpecifyExternalConfigFile Then
     result.Params := result.Params + ' -C ' + KlabConfig.ExternalFile;
   If KlabConfig.CountErases Then
@@ -991,7 +1015,7 @@ Begin
     result.Params := result.Params + ' -F';
   If KlabConfig.DisableAutoErase Then
     result.Params := result.Params + ' -D';
-  result.Params := result.Params + ' -u -U flash:w:' + Hexfile + ':i';
+  result.Params := result.Params + ' -u -U flash:w:' + QuotePath(Hexfile) + ':i';
 End;
 
 Function CreateLoadProgrammCommand(Hexfile: String; Used_CPU: TCPU): TCommandString;
@@ -1007,6 +1031,8 @@ Begin
   End;
   If KlabConfig.SpecifyProgrammerType Then
     result.Params := result.Params + ' -c ' + KlabConfig.ProgrammerType;
+  If KlabConfig.SpecifyConnectionPort Then
+    result.Params := result.Params + ' -P ' + KlabConfig.ConnectionPort;
   If KlabConfig.SpecifyExternalConfigFile Then
     result.Params := result.Params + ' -C ' + KlabConfig.ExternalFile;
   If KlabConfig.CountErases Then
@@ -1017,7 +1043,7 @@ Begin
     result.Params := result.Params + ' -F';
   If KlabConfig.DisableAutoErase Then
     result.Params := result.Params + ' -D';
-  result.Params := result.Params + ' -u -U flash:r:' + Hexfile + ':i';
+  result.Params := result.Params + ' -u -U flash:r:' + QuotePath(Hexfile) + ':i';
 End;
 
 Function CreateVerifyProgrammCommand(Hexfile: String; Used_CPU: TCPU): TCommandString;
@@ -1033,6 +1059,8 @@ Begin
   End;
   If KlabConfig.SpecifyProgrammerType Then
     result.Params := result.Params + ' -c ' + KlabConfig.ProgrammerType;
+  If KlabConfig.SpecifyConnectionPort Then
+    result.Params := result.Params + ' -P ' + KlabConfig.ConnectionPort;
   If KlabConfig.SpecifyExternalConfigFile Then
     result.Params := result.Params + ' -C ' + KlabConfig.ExternalFile;
   If KlabConfig.CountErases Then
@@ -1043,7 +1071,7 @@ Begin
     result.Params := result.Params + ' -F';
   If KlabConfig.DisableAutoErase Then
     result.Params := result.Params + ' -D';
-  result.Params := result.Params + ' -u -U flash:v:' + Hexfile + ':i';
+  result.Params := result.Params + ' -u -U flash:v:' + QuotePath(Hexfile) + ':i';
 End;
 
 Function CreateEraseCommand(Used_CPU: TCPU): TCommandString;
@@ -1059,6 +1087,8 @@ Begin
   End;
   If KlabConfig.SpecifyProgrammerType Then
     result.Params := result.Params + ' -c ' + KlabConfig.ProgrammerType;
+  If KlabConfig.SpecifyConnectionPort Then
+    result.Params := result.Params + ' -P ' + KlabConfig.ConnectionPort;
   If KlabConfig.SpecifyExternalConfigFile Then
     result.Params := result.Params + ' -C ' + KlabConfig.ExternalFile;
   If KlabConfig.CountErases Then
@@ -1078,6 +1108,8 @@ Begin
   result.Params := '-p ' + usedCPU.avrdudename;
   If KlabConfig.SpecifyProgrammerType Then
     result.Params := result.Params + ' -c ' + KlabConfig.ProgrammerType;
+  If KlabConfig.SpecifyConnectionPort Then
+    result.Params := result.Params + ' -P ' + KlabConfig.ConnectionPort;
   If KlabConfig.SpecifyExternalConfigFile Then
     result.Params := result.Params + ' -C ' + KlabConfig.ExternalFile;
   If KlabConfig.DoNotWrite Then
@@ -1089,7 +1121,7 @@ Begin
     lockfuse: result.Params := result.Params + 'lock:r:';
     extendedfuse: result.Params := result.Params + 'efuse:r:';
   End;
-  result.Params := result.Params + TargetFile + ':r';
+  result.Params := result.Params + QuotePath(TargetFile) + ':r';
 End;
 
 Function CreateWriteFuseCommand(FuseValue: byte; kind: TFuseType; usedCPU: TCPU
@@ -1099,6 +1131,8 @@ Begin
   result.Params := '-p ' + usedCPU.avrdudename;
   If KlabConfig.SpecifyProgrammerType Then
     result.Params := result.Params + ' -c ' + KlabConfig.ProgrammerType;
+  If KlabConfig.SpecifyConnectionPort Then
+    result.Params := result.Params + ' -P ' + KlabConfig.ConnectionPort;
   If KlabConfig.SpecifyExternalConfigFile Then
     result.Params := result.Params + ' -C ' + KlabConfig.ExternalFile;
   If KlabConfig.DoNotWrite Then
@@ -1176,6 +1210,8 @@ End;
 
 Procedure Editorchange;
 Begin
+  If (AktualEditor = 0) And (OldLeftIndex = -1) Then exit; // Keine Datei geöffnet
+  If (AktualEditor = 1) And (OldRightIndex = -1) Then exit;
   If Not GlobalChanged Then Begin
     form1.caption := form1.caption + '*';
   End;
@@ -1198,6 +1234,8 @@ Procedure EditorReload;
 Var
   s: String;
 Begin
+  If (AktualEditor = 0) And (OldLeftIndex = -1) Then exit; // Keine Datei geöffnet
+  If (AktualEditor = 1) And (OldRightIndex = -1) Then exit;
   If AktualEditor = 0 Then Begin
     s := OpenedFiles[OldLeftIndex].Filename;
     If (s[length(s)] = '*') Then
@@ -1251,13 +1289,13 @@ Begin
   // 1. Sicherstellen, dass die entsprechende Datei nicht "göffnet" ist
   s := ExtractFileName(filename);
   For i := 0 To form1.TabControl1.Tabs.Count - 1 Do Begin
-    If s = form1.TabControl1.Tabs[i] Then Begin
+    If (s = form1.TabControl1.Tabs[i]) Or (s + '*' = form1.TabControl1.Tabs[i]) Then Begin
       showmessage('Error, you need to close "' + s + '" first.');
       exit;
     End;
   End;
   For i := 0 To form1.TabControl2.Tabs.Count - 1 Do Begin
-    If s = form1.TabControl2.Tabs[i] Then Begin
+    If (s = form1.TabControl2.Tabs[i]) Or (s + '*' = form1.TabControl2.Tabs[i]) Then Begin
       showmessage('Error, you need to close "' + s + '" first.');
       exit;
     End;
@@ -1268,6 +1306,9 @@ Begin
     OpenedFiles[j] := OpenedFiles[j + 1];
   End;
   setlength(OpenedFiles, high(OpenedFiles));
+  // Die Indexe der Editoren müssen mitwandern, sonst wird deren Text später in die falsche Datei gespeichert
+  If OldLeftIndex > i Then dec(OldLeftIndex);
+  If OldRightIndex > i Then dec(OldRightIndex);
   // Entfernen aus dem Treeview
   If (lowercase(ExtractFileExt(filename)) = '.c') Then Begin
     P := Form1.TreeView1.Items.FindNodeWithText('Source');
@@ -1277,6 +1318,9 @@ Begin
   End;
   child := p.FindNode(ExtractFileNameOnly(filename));
   child.Delete;
+  If Not GlobalChanged Then
+    form1.caption := form1.caption + '*';
+  GlobalChanged := true;
 End;
 
 Procedure CloseSourceFile;
@@ -1296,8 +1340,7 @@ Begin
       // Neu Einer Alten Datei im Selben Editor
       j := FindIndexbyname(Form1.tabControl1.Tabs[max(i - 1, 0)]); // Kommt hier -1 dann haben wir ein Problem
       // In den Anderen Editor eine neue Datei Laden
-      OpenSourceFile(OpenedFiles[j].Filename, 0);
-      form1.tabControl1.PageIndex := j;
+      OpenSourceFile(OpenedFiles[j].Filename, 0); // Wählt auch den passenden Tab an
     End;
   End
   Else Begin
@@ -1315,8 +1358,7 @@ Begin
       // Neu Einer Alten Datei im Selben Editor
       j := FindIndexbyname(Form1.TabControl2.Tabs[max(i - 1, 0)]); // Kommt hier -1 dann haben wir ein Problem
       // In den Anderen Editor eine neue Datei Laden
-      OpenSourceFile(OpenedFiles[j].Filename, 1);
-      form1.TabControl2.TabIndex := j;
+      OpenSourceFile(OpenedFiles[j].Filename, 1); // Wählt auch den passenden Tab an
     End;
   End;
   form1.FixLCLWidgetProperties;
@@ -1577,9 +1619,6 @@ Begin
       form1.TabControl2.Tabs[i] := copy(form1.TabControl2.Tabs[i], 1, length(form1.TabControl2.Tabs[i]) - 1);
     End;
   End;
-  For i := 0 To high(OpenedFiles) Do Begin
-    OpenedFiles[i].Changed := false;
-  End;
   // Abspeichern des Projektes
   f := TIniFile.Create(utf8tosys(Filename));
   sl := TStringList.Create;
@@ -1607,9 +1646,12 @@ Begin
     f.WriteString('File' + inttostr(i + 1), 'Filename', ExtractRelativepath(Filename, OpenedFiles[i].Filename)); // -- Support Relative Paths
     f.Writeinteger('File' + inttostr(i + 1), 'Place', -1); // Default nicht sichtbar
     f.Writeinteger('File' + inttostr(i + 1), 'Topline', OpenedFiles[i].TopLine);
-    // Abspeichern der Datei
-    sl.Text := OpenedFiles[i].Text;
-    sl.SaveToFile(utf8tosys(OpenedFiles[i].Filename));
+    // Abspeichern der Datei, unveränderte bleiben unberührt (sie könnten in einem anderen Editor bearbeitet worden sein)
+    If OpenedFiles[i].Changed Or (Not FileExistsUTF8(OpenedFiles[i].Filename)) Then Begin
+      sl.Text := OpenedFiles[i].Text;
+      sl.SaveToFile(utf8tosys(OpenedFiles[i].Filename));
+      OpenedFiles[i].Changed := false;
+    End;
   End;
   // Aktivieren des Monitors
   // Abspeichern der Place Zugehörigkeit

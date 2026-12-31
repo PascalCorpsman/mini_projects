@@ -65,7 +65,10 @@ Begin
         End
         Else Begin
           // Kommentar Einfügen
-          Lines.text := copy(Lines.text, 1, i) + '//' + copy(lines.text, i + 1, length(lines.text));
+          If i = 1 Then // In der 1. Zeile gibt es kein #10 davor
+            Lines.text := '//' + Lines.text
+          Else
+            Lines.text := copy(Lines.text, 1, i) + '//' + copy(lines.text, i + 1, length(lines.text));
           exit;
         End;
       End;
@@ -84,7 +87,7 @@ Begin
       Erst mal ermitteln, ob ein oder Auskommentiert werden mus.
       *)
       i := selstart;
-      While lines.text[i] <> #10 Do
+      While (i >= 1) And (lines.text[i] <> #10) Do
         dec(i);
       inc(i);
       While lines.text[i] = #32 Do

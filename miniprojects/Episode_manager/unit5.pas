@@ -56,7 +56,7 @@ Implementation
 
 Procedure TForm5.FormCreate(Sender: TObject);
 Begin
-  caption := 'Detailview';
+  caption := 'Edit episode';
   Constraints.MinWidth := Width;
   Constraints.MinHeight := Height;
   Constraints.MaxHeight := Height;

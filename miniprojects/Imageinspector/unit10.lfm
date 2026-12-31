@@ -30,7 +30,7 @@ object Form10: TForm10
     Height = 16
     Top = 50
     Width = 69
-    Caption = 'Ilumination'
+    Caption = 'Illumination'
     ParentColor = False
   end
   object Label5: TLabel

@@ -199,11 +199,15 @@ Type
     defcaption: String;
     fconnection: TChunkManager;
     fParticipants: Array Of TParticipant;
+    fNoReconnect: Boolean; // True, wenn der Server den Login abgelehnt hat
+    fSelectedChat: String; // Name des zuletzt ausgewählten Chats, bleibt auch bei einem Verbindungsabbruch erhalten
 
     NM_Sound: HSTREAM; // für PlayInfoSound;
     FileSendData: TFileSendData; // Fürs File Transfer
+    fAskForFile: Boolean; // True, solange der Benutzer gefragt wird, ob er eine Datei empfangen will
 
     Procedure LoadTextToHTMLView(Const aText: String);
+    Procedure LoadInfoText(Const aText: String); // Zeigt aText statt eines Chats an
 
     Procedure PlayInfoSound;
 
@@ -214,6 +218,8 @@ Type
     Procedure HandleKnownParticipantList(Const Chunk: TChunk);
     Procedure HandleGetMessage(Const Chunk: TChunk);
     Procedure HandleFileTransferRequest(Const Chunk: TChunk);
+    Procedure AskForFile(Data: PtrInt);
+    Procedure SendFileTransferRequestResult(aSender, aReceiver: String; aReason: uint16);
     Procedure HandleFileTransferRequestResult(Const Chunk: TChunk);
     Procedure HandleReceiveFileTransferContent(Const Chunk: TChunk);
     Procedure HandleTransferNextPacket(Const Chunk: TChunk);
@@ -260,6 +266,20 @@ Begin
   g := (aColor And $FF00) Shr 8;
   b := (aColor And $FF0000) Shr 16;
   result := format('#%0.2X%0.2X%0.2X', [r, g, b]);
+End;
+
+(*
+ * Dateiname des Chatverlaufs, der Name des Teilnehmers kommt vom Server und darf nie in einen anderen Ordner zeigen
+ *)
+
+Function ChatFilename(Const aParticipant: String): String;
+Var
+  i: Integer;
+Begin
+  result := lowercase(aParticipant) + '.chat';
+  For i := 1 To length(result) Do Begin
+    If result[i] In [#0..#31, '/', '\', ':', '*', '?', '"', '<', '>', '|'] Then result[i] := '_';
+  End;
 End;
 
 { TForm1 }
@@ -334,6 +354,7 @@ Begin
       Application.ProcessMessages;
     End;
   End;
+  Application.RemoveAsyncCalls(self);
   fconnection.Disconnect(true);
   Application.ProcessMessages;
   fconnection.Free;
@@ -356,7 +377,6 @@ Procedure TForm1.Button1Click(Sender: TObject);
     i, j: integer;
     pre, suff, url: String;
   Begin
-    // TODO: Bei mehr wie einem Link knallt dass
     i := pos('http', value);
     If i = 0 Then Begin
       result := value;
@@ -366,7 +386,7 @@ Procedure TForm1.Button1Click(Sender: TObject);
       url := '';
       For j := i To length(value) Do Begin
         If value[j] = ' ' Then Begin
-          url := copy(value, i + 1, j - i);
+          url := copy(value, i, j - i);
           suff := copy(value, j, length(value));
           break;
         End;
@@ -375,7 +395,7 @@ Procedure TForm1.Button1Click(Sender: TObject);
         url := copy(value, i, length(value));
         suff := '';
       End;
-      result := pre + ' <a href="' + url + '"> ' + url + ' </a> ' + suff;
+      result := pre + ' <a href="' + url + '"> ' + url + ' </a> ' + EncapsulateURLsWithHRef(suff);
       result := trim(result);
     End;
   End;
@@ -397,13 +417,7 @@ Begin
   If trim(Edit1.Text) = '' Then Begin
     exit;
   End;
-  (*
-   * Wenn Nachricht enthält  http<Irgendwas> aber ohne href
-   *
-   * <a href="http<Irgendwas>">http<Irgendwas><\a>
-   *
-   *)
-  aText := EncapsulateURLsWithHRef(Edit1.Text);
+  aText := Edit1.Text;
   aText := StringReplace(aText, '(y)', '👍', [rfReplaceAll]);
   aText := StringReplace(aText, '(n)', '👎', [rfReplaceAll]);
   aText := StringReplace(aText, ':)', '🙂', [rfReplaceAll]);
@@ -412,6 +426,16 @@ Begin
   aText := StringReplace(aText, '8|', '😎', [rfReplaceAll]);
   aText := StringReplace(aText, ':(', '☹️', [rfReplaceAll]);
   aText := StringReplace(aText, '<3', '❤️', [rfReplaceAll]);
+  // Der Chat ist HTML, ohne das Ersetzen würde z.B. aus "TList<Integer>" ein "TList" werden
+  aText := StringReplace(aText, '<', '&lt;', [rfReplaceAll]);
+  aText := StringReplace(aText, '>', '&gt;', [rfReplaceAll]);
+  (*
+   * Wenn Nachricht enthält  http<Irgendwas>
+   *
+   * <a href="http<Irgendwas>">http<Irgendwas><\a>
+   *
+   *)
+  aText := EncapsulateURLsWithHRef(aText);
   edit1.text := '';
   aMsg := ' <font color="TimeColor"> ' + formatdatetime('DD.MM.YYY HH:MM:SS', now) + ' </font> <br> ' + aText + ' ';
   data := TMemoryStream.Create;
@@ -490,22 +514,16 @@ Begin
     exit;
   End;
   sl := TStringList.Create;
-  If FileExists(lowercase(aParticipant) + '.chat') Then Begin
-    sl.LoadFromFile(lowercase(aParticipant) + '.chat');
+  If FileExists(ChatFilename(aParticipant)) Then Begin
+    sl.LoadFromFile(ChatFilename(aParticipant));
+    LoadTextToHTMLView(sl.text);
   End
   Else Begin
     // Eine Leere Seite
-    sl.text := '<!DOCTYPE html>' + LineEnding +
-      '<html>' + LineEnding +
-      '<head>' + LineEnding +
-      '</head>' + LineEnding +
-      '<body style="background-color: ' + ColorAsHTMLColor(IniPropStorage1.ReadInteger('BackColor', clwhite)) + ';">' + LineEnding +
-      'no chats found..' + LineEnding +
-      '</body>' + LineEnding +
-      '</html>';
+    LoadInfoText('no chats found..');
   End;
-  LoadTextToHTMLView(sl.text);
   sl.free;
+  fSelectedChat := aParticipant;
   // Löschen der Markierung "ungelesen"
   For i := 0 To high(fParticipants) Do Begin
     If LowerCase(fParticipants[i].Name) = lowercase(aParticipant) Then Begin
@@ -559,6 +577,7 @@ Begin
   offset := r.Right - r.Left + 8;
   // Render Username
   ListBox1.Canvas.Font.Color := IniPropStorage1.ReadInteger('OtherColor', clblack);
+  If odSelected In State Then ListBox1.Canvas.Font.Color := clHighlightText;
   ListBox1.Canvas.TextOut(ARect.Left + 8 + offset, (ARect.Top + ARect.Bottom - ListBox1.Canvas.TextHeight(ListBox1.items[index])) Div 2, ListBox1.items[index]);
 End;
 
@@ -576,6 +595,8 @@ Begin
     fpw := PasswordBox('Question', 'Please enter password for ' + fUser);
   End;
   If fpw = '' Then Begin
+    data.free;
+    fNoReconnect := true; // Sonst wird alle 5s wieder gefragt
     fconnection.Disconnect(true);
     ShowMessage('No access without password, skip now.');
     exit;
@@ -631,8 +652,8 @@ Procedure TForm1.MenuItem1Click(Sender: TObject);
 Begin
   // Clear Chat History
   If ListBox1.ItemIndex = -1 Then exit;
-  If FileExists(lowercase(ListBox1.Items[ListBox1.ItemIndex]) + '.chat') Then Begin
-    DeleteFile(lowercase(ListBox1.Items[ListBox1.ItemIndex]) + '.chat');
+  If FileExists(ChatFilename(ListBox1.Items[ListBox1.ItemIndex])) Then Begin
+    DeleteFile(ChatFilename(ListBox1.Items[ListBox1.ItemIndex]));
   End;
   ListBox1.Click;
 End;
@@ -775,6 +796,18 @@ Begin
   PairSplitter1.Invalidate;
 End;
 
+Procedure TForm1.LoadInfoText(Const aText: String);
+Begin
+  LoadTextToHTMLView('<!DOCTYPE html>' + LineEnding +
+    '<html>' + LineEnding +
+    '<head>' + LineEnding +
+    '</head>' + LineEnding +
+    '<body style="background-color: ' + ColorAsHTMLColor(IniPropStorage1.ReadInteger('BackColor', clwhite)) + ';">' + LineEnding +
+    aText + LineEnding +
+    '</body>' + LineEnding +
+    '</html>');
+End;
+
 Procedure TForm1.PlayInfoSound;
 Begin
   If IniPropStorage1.ReadBoolean('Play_Sound', true) Then Begin
@@ -792,6 +825,7 @@ Var
   fServerIP, fUser: String;
 Begin
   Timer1.Enabled := false;
+  fNoReconnect := false;
   FileSendData.State := 0;
   If LTCPComponent1.Connected Then Begin
     LTCPComponent1.Disconnect(true);
@@ -847,6 +881,8 @@ Begin
   Else Begin
     caption := defcaption + ', not connected.';
     showmessage('Error, server did not accept connection: ' + ErrorcodeToString(aError));
+    // Bei falschem Namen oder Passwort hilft kein erneuter Versuch, erst müssen die Einstellungen geändert werden
+    fNoReconnect := aError <> Error_User_Already_logged_in;
     fconnection.Disconnect(true);
   End;
 End;
@@ -887,11 +923,9 @@ Var
   bakup: Array Of TParticipant;
   aOnline: Boolean;
 Begin
+  If Not fconnection.Connected Then exit;
   // Merken des bisher ausgewählten Users, falls es einen gibt ..
-  s := '';
-  If (ListBox1.ItemIndex > 0) And (ListBox1.ItemIndex < ListBox1.Items.Count) Then Begin
-    s := ListBox1.Items[ListBox1.ItemIndex];
-  End;
+  s := fSelectedChat;
   ListBox1.Clear;
   cnt := 0;
   chunk.Data.Read(cnt, sizeof(cnt));
@@ -935,11 +969,14 @@ Begin
         break;
       End;
     End;
-  End
-  Else Begin
+  End;
+  If ListBox1.ItemIndex = -1 Then Begin
     If ListBox1.Items.Count <> 0 Then Begin
       ListBox1.ItemIndex := 0;
       ListBox1.Click;
+    End
+    Else Begin
+      LoadInfoText('connected, but there are no other users yet..');
     End;
   End;
   // TODO: Suchen aller .chat Dateien und Löschen derer die nicht mehr in der Listbox sind !
@@ -999,45 +1036,64 @@ End;
 Procedure TForm1.HandleFileTransferRequest(Const Chunk: TChunk);
 Var
   aReceiver, aSender, aFilename: String;
-  data: TMemoryStream;
   aFileSize: int64;
-  aReason: uint16;
 Begin
   aReceiver := Chunk.Data.ReadAnsiString;
   aSender := Chunk.Data.ReadAnsiString;
   aFilename := Chunk.Data.ReadAnsiString;
   aFileSize := 0;
   Chunk.Data.Read(aFileSize, sizeof(aFileSize));
-  assert(aReceiver = IniPropStorage1.ReadString('UserName', ''), 'TForm1.HandleFileTransferRequest: Error, wrong client');
-  aReason := $FFFF;
-  If FileSendData.State <> 0 Then Begin
+  If (FileSendData.State <> 0) Or fAskForFile Then Begin
     // Wir sind Beschäftigt -> Ablehnen
+    SendFileTransferRequestResult(aSender, aReceiver, File_Transfer_No_due_to_Receiver_occupied);
+    exit;
   End;
+  FileSendData.State := 2; // Wir sind ab jetzt auf empfangen
+  FileSendData.ChunkCounter := 0;
+  FileSendData.aPosition := 0;
+  FileSendData.aSize := aFileSize;
+  FileSendData.FileReceiver := aReceiver;
+  FileSendData.FileSender := aSender;
+  // Der Dateiname kommt von einem fremden Rechner, evtl. mit anderem Betriebssystem -> einen Pfad nie übernehmen
+  FileSendData.Filename := ExtractFileName(StringReplace(aFilename, '\', '/', [rfReplaceAll]));
+  // Der Dialog darf nicht im Empfangsevent laufen, sonst kommt bis zum Schließen keine Nachricht mehr an (auch kein Abbruch)
+  fAskForFile := true;
+  Application.QueueAsyncCall(@AskForFile, 0);
+End;
+
+Procedure TForm1.AskForFile(Data: PtrInt);
+Var
+  aReason: uint16;
+Begin
   // Akustisch den Empfänger "erinnern"
   PlayInfoSound();
-  FileSendData.State := 2; // Wir sind ab jetzt auf empfangen
-  If ID_YES = Application.MessageBox(pchar(format('%s want to send you the file %s of size %s do you want to accept this request?', [aSender, aFilename, FileSizeToString(aFileSize)])), 'File transfer request', MB_ICONQUESTION Or MB_YESNO) Then Begin
-    SaveDialog1.FileName := aFilename;
-    If FileSendData.State <> 2 Then exit; // Der Sender hat inzwischen abgebrochen
-    If SaveDialog1.Execute Then Begin
-      If FileSendData.State <> 2 Then exit; // Der Sender hat inzwischen abgebrochen
-      FileSendData.ChunkCounter := 0;
-      FileSendData.Filename := SaveDialog1.FileName;
-      FileSendData.FileStream := TFileStream.Create(FileSendData.Filename, fmCreate Or fmOpenWrite);
-      FileSendData.aSize := aFileSize;
-      FileSendData.FileReceiver := aReceiver;
-      FileSendData.FileSender := aSender;
-      aReason := File_Transfer_Accepted;
-      AppendLog(aSender, pRight, 'Accept: ' + ExtractFileName(FileSendData.Filename));
-    End
-    Else Begin
-      aReason := File_Transfer_No_Receiver_does_not_want;
+  aReason := File_Transfer_No_Receiver_does_not_want;
+  If ID_YES = Application.MessageBox(pchar(format('%s want to send you the file %s of size %s do you want to accept this request?', [FileSendData.FileSender, FileSendData.Filename, FileSizeToString(FileSendData.aSize)])), 'File transfer request', MB_ICONQUESTION Or MB_YESNO) Then Begin
+    SaveDialog1.FileName := FileSendData.Filename;
+    // Bei State <> 2 hat der Sender inzwischen abgebrochen
+    If (FileSendData.State = 2) And SaveDialog1.Execute And (FileSendData.State = 2) Then Begin
+      Try
+        FileSendData.FileStream := TFileStream.Create(SaveDialog1.FileName, fmCreate Or fmOpenWrite);
+        FileSendData.Filename := SaveDialog1.FileName;
+        aReason := File_Transfer_Accepted;
+        AppendLog(FileSendData.FileSender, pRight, 'Accept: ' + ExtractFileName(FileSendData.Filename));
+      Except
+        On av: Exception Do
+          showmessage(av.Message);
+      End;
     End;
-  End
-  Else Begin
-    aReason := File_Transfer_No_Receiver_does_not_want;
   End;
+  fAskForFile := false;
   If FileSendData.State <> 2 Then exit; // Der Sender hat inzwischen abgebrochen
+  If aReason <> File_Transfer_Accepted Then FileSendData.State := 0; // Back to Idle
+  SendFileTransferRequestResult(FileSendData.FileSender, FileSendData.FileReceiver, aReason);
+End;
+
+Procedure TForm1.SendFileTransferRequestResult(aSender, aReceiver: String;
+  aReason: uint16);
+Var
+  data: TMemoryStream;
+Begin
   data := TMemoryStream.Create;
   data.WriteAnsiString(aSender);
   data.WriteAnsiString(aReceiver);
@@ -1056,8 +1112,17 @@ Begin
   Chunk.Data.Read(aReason, sizeof(aReason));
   Case aReason Of
     File_Transfer_Accepted: Begin
+        If FileSendData.State <> 1 Then exit; // Wir haben inzwischen selbst abgebrochen
         // Alles ist geklärt, wir starten das Senden der Datei
-        FileSendData.FileStream := TFileStream.Create(FileSendData.Filename, fmOpenRead);
+        Try
+          FileSendData.FileStream := TFileStream.Create(FileSendData.Filename, fmOpenRead Or fmShareDenyNone);
+        Except
+          On av: Exception Do Begin
+            AbortFileTransfer(Nil);
+            showmessage(av.Message);
+            exit;
+          End;
+        End;
         FileSendData.State := 3;
         FileSendData.aPosition := 0;
         // Anstoßen des 1. Chunks
@@ -1092,11 +1157,12 @@ Var
   Buffer: TMemoryStream;
 Begin
   // Noch Mehr Prechecks ?
-  If FileSendData.State = 2 Then Begin
+  If (FileSendData.State = 2) And assigned(FileSendData.FileStream) Then Begin
     aReceiver := Chunk.Data.ReadAnsiString;
     aSender := Chunk.Data.ReadAnsiString;
     buffer := TMemoryStream.Create;
-    buffer.CopyFrom(chunk.Data, Chunk.Data.Size - Chunk.Data.Position);
+    If Chunk.Data.Position < Chunk.Data.Size Then // CopyFrom(.., 0) würde alles kopieren
+      buffer.CopyFrom(chunk.Data, Chunk.Data.Size - Chunk.Data.Position);
     inc(FileSendData.ChunkCounter, 1);
     buffer.Position := 0;
     FileSendData.FileStream.CopyFrom(buffer, buffer.Size);
@@ -1115,7 +1181,7 @@ Begin
       form3.Label2.Caption := '';
       form3.Show;
     End;
-    form3.ProgressBar1.Position := round(FileSendData.aPosition * 100 / FileSendData.aSize);
+    form3.ProgressBar1.Position := round(FileSendData.aPosition * 100 / max(1, FileSendData.aSize));
     form3.Label2.Caption := format('%d KB of %d KB', [FileSendData.aPosition Div 1024, FileSendData.aSize Div 1024]);
   End;
 End;
@@ -1130,16 +1196,21 @@ Procedure TForm1.HandleTransferFileComplete(Const Chunk: TChunk);
 Var
   aSender: String;
 Begin
-  If FileSendData.State <> 0 Then Begin // = 2 ?
+  If FileSendData.State = 2 Then Begin
     Chunk.Data.ReadAnsiString; // Den Brauchen wir nicht ..
     aSender := Chunk.Data.ReadAnsiString;
     // TODO: Mehr Checks
     FileSendData.State := 0;
     FileSendData.FileStream.Free;
     FileSendData.FileStream := Nil;
+    If FileSendData.aPosition = FileSendData.aSize Then Begin
+      AppendLog(aSender, pRight, 'transfer finished.');
+    End
+    Else Begin
+      AppendLog(aSender, pRight, format('Error, received %d bytes instead of %d.', [FileSendData.aPosition, FileSendData.aSize]));
+    End;
     FileSendData.aPosition := 0;
     FileSendData.aSize := 0;
-    AppendLog(aSender, pRight, 'transfer finished.');
     form3.Hide; // Fertig -> Anzeigen
   End;
 End;
@@ -1360,8 +1431,8 @@ Begin
     pRight: atxt := '<p class="right-aligned">' + aMessage + '</p>';
   End;
   sl := TStringList.Create;
-  If FileExists(lowercase(aParticipant) + '.chat') Then Begin
-    sl.LoadFromFile(lowercase(aParticipant) + '.chat');
+  If FileExists(ChatFilename(aParticipant)) Then Begin
+    sl.LoadFromFile(ChatFilename(aParticipant));
   End
   Else Begin
     sl.text := '<!DOCTYPE html>' + LineEnding +
@@ -1390,10 +1461,10 @@ Begin
       break;
     End;
   End;
-  sl.SaveToFile(lowercase(aParticipant) + '.chat');
+  sl.SaveToFile(ChatFilename(aParticipant));
   sl.free;
   // Wir haben einen Chat Aktualisiert der gerade angewählt war, also Refresh
-  If lowercase(ListBox1.items[ListBox1.ItemIndex]) = lowercase(aParticipant) Then Begin
+  If (ListBox1.ItemIndex <> -1) And (lowercase(ListBox1.items[ListBox1.ItemIndex]) = lowercase(aParticipant)) Then Begin
     ListBox1.Click;
   End;
 End;
@@ -1451,7 +1522,7 @@ Var
   i, j: Integer;
   aimed: Boolean;
 Begin
-  fn := lowercase(aChatName) + '.chat';
+  fn := ChatFilename(aChatName);
   If Not FileExists(fn) Then exit;
   sl := TStringList.Create;
   sl.LoadFromFile(fn);
@@ -1509,27 +1580,16 @@ Begin
 End;
 
 Procedure TForm1.SetNotConnected;
-Var
-  sl: TStringList;
 Begin
   caption := defcaption + ', not connected.';
-  sl := TStringList.Create;
-  sl.text := '<!DOCTYPE html>' + LineEnding +
-    '<html>' + LineEnding +
-    '<head>' + LineEnding +
-    '</head>' + LineEnding +
-    '<body style="background-color: ' + ColorAsHTMLColor(IniPropStorage1.ReadInteger('BackColor', clwhite)) + ';">' + LineEnding +
-    'not connected..' + LineEnding +
-    '</body>' + LineEnding +
-    '</html>';
-  LoadTextToHTMLView(sl.text);
-  sl.free;
+  LoadInfoText('not connected..');
   ListBox1.Clear;
   setlength(fParticipants, 0);
   FileSendData.State := 0;
   If assigned(FileSendData.FileStream) Then FileSendData.FileStream.Free;
   FileSendData.FileStream := Nil;
-  timer1.enabled := true;
+  If assigned(form3) And form3.Visible Then form3.Hide;
+  timer1.enabled := Not fNoReconnect;
 End;
 
 Procedure TForm1.SendFileChunk;
@@ -1549,7 +1609,7 @@ Begin
       aSize := data.CopyFrom(FileSendData.FileStream, cnt);
       inc(FileSendData.aPosition, aSize);
       fconnection.SendChunk(MSG_File_Transfer_FileContent, data);
-      If aSize <> ChunkSize Then Begin
+      If FileSendData.aPosition >= FileSendData.aSize Then Begin // Nicht aSize <> ChunkSize, das geht bei Vielfachen von ChunkSize schief
         // Datei Ende Erreicht, Ende Gelände -> Fertig machen
         data := TMemoryStream.Create;
         data.WriteAnsiString(FileSendData.FileReceiver);
@@ -1566,6 +1626,7 @@ Begin
       form3.Label2.Caption := format('%d KB of %d KB', [FileSendData.aPosition Div 1024, FileSendData.aSize Div 1024]);
       fconnection.CallAction();
       Application.ProcessMessages;
+      If FileSendData.State <> 3 Then exit; // Abbruch während ProcessMessages, der FileStream ist dann bereits weg
     End;
   End;
 End;

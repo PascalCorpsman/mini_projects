@@ -3,6 +3,7 @@ object Form1: TForm1
   Height = 695
   Top = 114
   Width = 807
+  KeyPreview = True
   ActiveControl = Button4
   Caption = 'Form1'
   ClientHeight = 695
@@ -11,6 +12,7 @@ object Form1: TForm1
   LCLVersion = '4.99.0.0'
   OnCreate = FormCreate
   OnShow = FormShow
+  OnKeyDown = FormKeyDown
   object Label1: TLabel
     Left = 8
     Height = 16
@@ -99,6 +101,7 @@ object Form1: TForm1
           Height = 22
           Top = 178
           Width = 117
+          Enabled = False
           Anchors = [akLeft, akBottom]
           Caption = 'Set author date'
           TabOrder = 2
@@ -108,6 +111,7 @@ object Form1: TForm1
           Height = 22
           Top = 202
           Width = 87
+          Enabled = False
           Anchors = [akLeft, akBottom]
           Caption = 'Set author'
           TabOrder = 3
@@ -150,90 +154,124 @@ object Form1: TForm1
           Caption = 'Check:'
         end
         object Label4: TLabel
+          AnchorSideLeft.Control = Label3
+          AnchorSideLeft.Side = asrBottom
+          Cursor = crHandPoint
           Left = 56
           Height = 16
           Top = 0
           Width = 17
+          BorderSpacing.Left = 12
           Caption = 'All'
           Font.Style = [fsBold]
           ParentFont = False
           OnClick = Label4Click
         end
         object Label5: TLabel
+          Cursor = crHandPoint
+          AnchorSideLeft.Control = Label4
+          AnchorSideLeft.Side = asrBottom
           Left = 84
           Height = 16
           Top = 0
           Width = 34
+          BorderSpacing.Left = 12
           Caption = 'None'
           Font.Style = [fsBold]
           ParentFont = False
           OnClick = Label5Click
         end
         object Label6: TLabel
+          Cursor = crHandPoint
+          AnchorSideLeft.Control = Label5
+          AnchorSideLeft.Side = asrBottom
           Left = 128
           Height = 16
           Top = 0
           Width = 79
+          BorderSpacing.Left = 12
           Caption = 'Unversioned'
           Font.Style = [fsBold]
           ParentFont = False
           OnClick = Label6Click
         end
         object Label7: TLabel
+          Cursor = crHandPoint
+          AnchorSideLeft.Control = Label6
+          AnchorSideLeft.Side = asrBottom
           Left = 216
           Height = 16
           Top = 0
           Width = 64
+          BorderSpacing.Left = 12
           Caption = 'Versioned'
           Font.Style = [fsBold]
           ParentFont = False
           OnClick = Label7Click
         end
         object Label8: TLabel
+          Cursor = crHandPoint
+          AnchorSideLeft.Control = Label7
+          AnchorSideLeft.Side = asrBottom
           Left = 288
           Height = 16
           Top = 0
           Width = 41
+          BorderSpacing.Left = 12
           Caption = 'Added'
           Font.Style = [fsBold]
           ParentFont = False
           OnClick = Label8Click
         end
         object Label9: TLabel
+          Cursor = crHandPoint
+          AnchorSideLeft.Control = Label8
+          AnchorSideLeft.Side = asrBottom
           Left = 344
           Height = 16
           Top = 0
           Width = 52
+          BorderSpacing.Left = 12
           Caption = 'Deleted'
           Font.Style = [fsBold]
           ParentFont = False
           OnClick = Label9Click
         end
         object Label10: TLabel
+          Cursor = crHandPoint
+          AnchorSideLeft.Control = Label9
+          AnchorSideLeft.Side = asrBottom
           Left = 408
           Height = 16
           Top = 0
           Width = 57
+          BorderSpacing.Left = 12
           Caption = 'Modified'
           Font.Style = [fsBold]
           ParentFont = False
           OnClick = Label10Click
         end
         object Label11: TLabel
+          AnchorSideLeft.Control = Label10
+          AnchorSideLeft.Side = asrBottom
           Left = 472
           Height = 16
           Top = 0
           Width = 29
+          BorderSpacing.Left = 12
           Caption = 'Files'
           Enabled = False
           Font.Style = [fsBold]
           ParentFont = False
         end
         object Label12: TLabel
+          AnchorSideLeft.Control = Label11
+          AnchorSideLeft.Side = asrBottom
           Left = 512
           Height = 16
           Top = 0
           Width = 77
+          BorderSpacing.Left = 12
           Caption = 'Submodules'
           Enabled = False
           Font.Style = [fsBold]
@@ -244,6 +282,7 @@ object Form1: TForm1
           Height = 22
           Top = 261
           Width = 226
+          Enabled = False
           Anchors = [akLeft, akBottom]
           Caption = 'Staging support (EXPERIMENTAL)'
           TabOrder = 0
@@ -265,6 +304,7 @@ object Form1: TForm1
           Height = 22
           Top = 306
           Width = 207
+          Enabled = False
           Anchors = [akLeft, akBottom]
           Caption = 'Do not autoselect submodules'
           TabOrder = 2
@@ -284,6 +324,7 @@ object Form1: TForm1
           Height = 16
           Top = 295
           Width = 85
+          Enabled = False
           Anchors = [akRight, akBottom]
           Caption = 'View Patch >>'
           Font.Color = clBlue
@@ -367,16 +408,15 @@ object Form1: TForm1
     end
   end
   object Button1: TButton
-    Left = 497
+    Left = 461
     Height = 25
     Top = 659
-    Width = 124
+    Width = 160
     Anchors = [akRight, akBottom]
     Caption = 'Button1'
     Enabled = False
     TabOrder = 3
     OnClick = Button1Click
-    OnMouseDown = Button1MouseDown
   end
   object Button2: TButton
     Left = 633
@@ -393,6 +433,7 @@ object Form1: TForm1
     Height = 25
     Top = 659
     Width = 75
+    Enabled = False
     Anchors = [akRight, akBottom]
     Caption = 'Help'
     TabOrder = 5
@@ -412,6 +453,7 @@ object Form1: TForm1
     Height = 22
     Top = 662
     Width = 105
+    Enabled = False
     Anchors = [akLeft, akBottom]
     Caption = 'Message only'
     TabOrder = 7
@@ -427,10 +469,13 @@ object Form1: TForm1
     OnClick = Button4Click
   end
   object Label15: TLabel
+    AnchorSideLeft.Control = Label1
+    AnchorSideLeft.Side = asrBottom
     Left = 80
     Height = 16
     Top = 12
     Width = 48
+    BorderSpacing.Left = 4
     Caption = 'Label15'
   end
   object Button5: TButton
@@ -694,7 +739,7 @@ object Form1: TForm1
       OnClick = MenuItem12Click
     end
     object MenuItem13: TMenuItem
-      Caption = 'Commit & Push'
+      Caption = 'Commit && Push'
       OnClick = MenuItem13Click
     end
   end

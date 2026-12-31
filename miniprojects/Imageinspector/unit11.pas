@@ -102,7 +102,7 @@ Begin
               0, -1, 0]); // ISBN: 3-8273-7155-4 , Seite 182
         2: m := MNxM(3, [
             -1, -4, -1,
-              -4, 21, 4,
+              -4, 26, -4, // Der Operator hat den Faktor 1/6, also ist die 1 hier eine 6
               -1, -4, -1]); //  ISBN: 978-3-540-21888-3, Seite 63
         3: m := MNxM(3, [
             -1, -1, -1,

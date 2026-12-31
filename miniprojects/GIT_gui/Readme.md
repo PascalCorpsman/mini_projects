@@ -49,6 +49,10 @@ Capabilities:
 - add to ignore list
 - explore to
 - amend last commit (only text, not files)
+- commit only the checked files, everything else stays as it is
+- merge conflicts are shown as "Conflicted", check them if they are resolved
+- Commit & Push, ReCommit (commit and stay open for the next one)
+- Ctrl + Enter = Commit
 
 ## Git Show log
 
@@ -58,6 +62,7 @@ Browse through your commit history
 
 Capabilities:
 - see what was changes on a specific commit hash
+- create branches and tags, switch between them
 
 ## Git pull
 
@@ -67,7 +72,10 @@ Pull the actual branch of a repository
 
 Capabilities:
 
-Only thing that is working is the Remote branch selector, all other elements are only "dummy" and not working.
+- select remote (or URL) and remote branch
+- squash, fast forward, commit, tags and prune options
+
+All disabled elements are only "dummy" and not working.
 
 ## Git push
 
@@ -77,4 +85,8 @@ Push the actual commits of a repository
 
 Capabilities:
 
-Only thing that is working is the "force" and "Include Tags" checkbox as also the branch selecting
+- select local and remote branch, or push all branches
+- select remote (or URL)
+- force, force with lease, include tags, set upstream, recurse submodules, push option
+
+All disabled elements are only "dummy" and not working.

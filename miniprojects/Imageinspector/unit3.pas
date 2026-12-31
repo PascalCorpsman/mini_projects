@@ -60,7 +60,7 @@ Uses unit1, ugraphics, uvectormath;
 
 Procedure TForm3.FormCreate(Sender: TObject);
 Begin
-  caption := 'Perspective correction';
+  caption := 'Barrel and cushion distortion';
   FImageBackup := Nil;
 End;
 
@@ -81,7 +81,8 @@ Var
   LensCenter: TVector2;
   Strength: Single;
 Begin
-  If CheckBox1.Checked Then Begin
+  // In der neutralen Stellung darf das Bild nicht verändert (neu abgetastet) werden
+  If CheckBox1.Checked And ((TrackBar1.Position <> 0) Or (TrackBar4.Position <> 100)) Then Begin
     form1.fImage.Canvas.Draw(0, 0, FImageBackup);
     LensCenter := v2(Form1.fImage.Width / 2, Form1.fImage.Height / 2) - v2((TrackBar2.Position * Form1.fImage.Width) / 200, (TrackBar3.Position * Form1.fImage.Height) / 200);
     Strength := TrackBar1.Position / 100;

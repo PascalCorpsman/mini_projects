@@ -131,7 +131,7 @@ Var
     c.Green := clamp(f, 0, 255) Shl 8;
     f := round(ConvertDimension(mi, ma, c.Blue Shr 8, 0, 255));
     c.Blue := clamp(f, 0, 255) Shl 8;
-    c.Alpha := 255 Shr 8;
+    c.Alpha := 255 Shl 8;
     result := c;
   End;
 
@@ -288,7 +288,7 @@ Begin
   ComboBox1.ItemIndex := 4;
   CheckBox3.Checked := false;
   TrackBar1.Position := 255;
-  CheckBox3.Checked := false;
+  CheckBox4.Checked := false;
   TrackBar2.Position := 0;
   DoTheMagic(false);
 End;

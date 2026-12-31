@@ -57,7 +57,8 @@ Type
     Function GebeAlleDatensaetzeMit(Serie: String; Staffel: String; IgnoriereGesehen: Boolean): Tstringlist;
     Procedure Sort;
     Procedure Clear;
-    Procedure AddItem(Serie: String; Staffel: String; Episodenname: String);
+    Procedure AddItem(Serie: String; Staffel: String; Episodenname: String; Gesehen: Boolean = false);
+    Function Exists(Const aDataset: TDatensatz): Boolean;
     Procedure MarkWithValue(Const List: TStringlist; Value: Boolean);
     Procedure MergeOtherIn(Const other: TDatabase);
 
@@ -90,16 +91,39 @@ End;
 
 { TDatabase }
 
-Procedure TDatabase.AddItem(Serie: String; Staffel: String; Episodenname: String
-  );
+// Die Trennzeichen dürfen in den Feldern nicht vorkommen, sonst ist die Datei nicht mehr lesbar
+
+Function RemoveSeparators(Const Value: String): String;
+Begin
+  result := StringReplace(Value, Trenner, '', [rfReplaceAll]);
+  result := StringReplace(result, PrettyTrenner, '', [rfReplaceAll]);
+  result := StringReplace(result, #13, '', [rfReplaceAll]);
+  result := trim(StringReplace(result, #10, ' ', [rfReplaceAll]));
+End;
+
+Procedure TDatabase.AddItem(Serie: String; Staffel: String;
+  Episodenname: String; Gesehen: Boolean);
 Begin
   Fchanged := true;
   setlength(Fdata, high(Fdata) + 2);
-  Fdata[high(Fdata)].Gesehen := false;
-  Fdata[high(Fdata)].Serie := serie;
-  Fdata[high(Fdata)].Staffel := Staffel;
-  Fdata[high(Fdata)].Episodenname := Episodenname;
+  Fdata[high(Fdata)].Gesehen := Gesehen;
+  Fdata[high(Fdata)].Serie := RemoveSeparators(serie);
+  Fdata[high(Fdata)].Staffel := RemoveSeparators(Staffel);
+  Fdata[high(Fdata)].Episodenname := RemoveSeparators(Episodenname);
   sort;
+End;
+
+Function TDatabase.Exists(Const aDataset: TDatensatz): Boolean;
+Var
+  i: Integer;
+Begin
+  result := false;
+  For i := 0 To high(Fdata) Do Begin
+    If Fdata[i] = aDataset Then Begin
+      result := true;
+      exit;
+    End;
+  End;
 End;
 
 Constructor TDatabase.create;
@@ -122,6 +146,7 @@ End;
 Procedure TDatabase.Clear;
 Begin
   setlength(Fdata, 0);
+  Fchanged := false;
 End;
 
 Class Function TDatabase.Decode(Value: String): TDatensatz;
@@ -162,20 +187,27 @@ End;
 Function TDatabase.LoadFromStream(Const aStream: TStream): Boolean;
 Var
   l: Tstringlist;
-  i: Integer;
+  i, c: Integer;
+  tmp: Array Of TDatensatz;
 Begin
-  Fchanged := false;
   l := TStringlist.create;
   result := True;
   Try
     l.LoadFromStream(aStream);
-    setlength(Fdata, l.count);
+    tmp := Nil;
+    setlength(tmp, l.count);
+    c := 0;
     For i := 0 To l.count - 1 Do
-      If Length(l[i]) <> 0 Then
-        Fdata[i] := Decode(l[i]);
+      If Length(l[i]) <> 0 Then Begin
+        If pos(Trenner, l[i]) = 0 Then Raise Exception.Create('No episode database.');
+        tmp[c] := Decode(l[i]);
+        inc(c);
+      End;
+    setlength(tmp, c);
+    Fdata := tmp;
+    Fchanged := false;
   Except
-    result := false;
-    Fchanged := true;
+    result := false; // Die bisherigen Daten bleiben erhalten
   End;
   l.free;
 End;
@@ -189,9 +221,12 @@ Begin
   Try
     assignfile(f, filename);
     rewrite(f);
-    For i := 0 To High(Fdata) Do
-      writeln(f, encode(Fdata[i]));
-    closefile(f);
+    Try
+      For i := 0 To High(Fdata) Do
+        writeln(f, encode(Fdata[i]));
+    Finally
+      closefile(f);
+    End;
     result := true;
   Except
     result := false;
@@ -202,19 +237,18 @@ End;
 Procedure TDatabase.Sort;
   Procedure Quick(li, re: integer);
   Var
-    l, r, p: Integer;
+    l, r: Integer;
+    p: String;
     h: TDatensatz;
   Begin
     If Li < Re Then Begin
-      p := {Data[} Trunc((li + re) / 2) {]}; // Auslesen des Pivo Elementes
+      p := encode(Fdata[(li + re) Div 2]); // Auslesen des Pivo Elementes
       l := Li;
       r := re;
       While l < r Do Begin
-        While CompareStr(encode(Fdata[l]), encode(Fdata[p])) < 0 Do
-          //        While Fdata[l] < p Do
+        While CompareStr(encode(Fdata[l]), p) < 0 Do
           inc(l);
-        While CompareStr(encode(Fdata[r]), encode(Fdata[p])) > 0 Do
-          //        While Fdata[r] > p Do
+        While CompareStr(encode(Fdata[r]), p) > 0 Do
           dec(r);
         If L <= R Then Begin
           h := Fdata[l];
@@ -306,7 +340,11 @@ Begin
     If (Fdata[i] = aSource)
       // and (Fdata[i].Gesehen = aSource.Gesehen) -- Braucht es eigentlich nicht
     Then Begin
-      Fdata[i] := aDest;
+      Fdata[i].Gesehen := aDest.Gesehen;
+      Fdata[i].Serie := RemoveSeparators(aDest.Serie);
+      Fdata[i].Staffel := RemoveSeparators(aDest.Staffel);
+      Fdata[i].Episodenname := RemoveSeparators(aDest.Episodenname);
+      Sort;
       Fchanged := true;
       result := true;
       exit;
@@ -337,22 +375,15 @@ Var
   a, i: Integer;
   dt: TDatensatz;
 Begin
-  If list.count <> 0 Then Begin
-    a := 0;
+  // Die Liste ist nicht zwingend gleich sortiert wie Fdata
+  For a := 0 To List.Count - 1 Do Begin
     dt := PrettyToDatensatz(list[a]);
-    For i := 0 To High(fdata) Do
-      If (Fdata[i].Serie = dt.Serie) And
-        (Fdata[i].Staffel = dt.Staffel) And
-        (Fdata[i].Episodenname = dt.Episodenname) Then Begin
+    For i := 0 To High(fdata) Do Begin
+      If Fdata[i] = dt Then Begin
         Fchanged := True;
         Fdata[i].Gesehen := Value;
-        inc(a);
-        If a = list.count Then
-          exit
-        Else Begin
-          dt := PrettyToDatensatz(list[a]);
-        End;
       End;
+    End;
   End;
 End;
 
@@ -367,7 +398,7 @@ Begin
   form4.Clear;
   a := 0;
   b := 0;
-  While (a < high(Fdata)) And (b < high(other.Fdata)) Do Begin
+  While (a <= high(Fdata)) And (b <= high(other.Fdata)) Do Begin
     // Der Angenehm Einfache Fall ;)
     If Fdata[a] = other.Fdata[b] Then Begin
       inc(a);
@@ -386,12 +417,12 @@ Begin
       End;
     End;
   End;
-  While (a < high(Fdata)) Do Begin
+  While (a <= high(Fdata)) Do Begin
     sa := Encode(Fdata[a]);
     form4.Insert(sa, '');
     inc(a);
   End;
-  While (b < high(other.Fdata)) Do Begin
+  While (b <= high(other.Fdata)) Do Begin
     sb := Encode(other.Fdata[b]);
     form4.Insert('', sb);
     inc(b);
@@ -407,7 +438,7 @@ Begin
         If form4.StringGrid1.Cells[0, i] = '' Then Begin
           // Der Rechte Datensatz wird hinzugefügt
           d := TDatabase.PrettyToDatensatz(form4.StringGrid1.Cells[2, i]);
-          AddItem(d.Serie, d.Staffel, d.Episodenname);
+          AddItem(d.Serie, d.Staffel, d.Episodenname, d.Gesehen);
         End
         Else Begin
           // Der Linke Datensatz wird gelöscht

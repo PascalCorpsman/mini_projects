@@ -32,7 +32,7 @@ object Form1: TForm1
   object Button3: TButton
     Left = 264
     Height = 25
-    Hint = 'gibt die Möglichkeit die Function selbst zu Parametriesieren und zu testen'
+    Hint = 'Run the function with your own parameters'
     Top = 570
     Width = 75
     Anchors = [akLeft, akBottom]
@@ -65,7 +65,7 @@ object Form1: TForm1
   object Button7: TButton
     Left = 352
     Height = 25
-    Hint = 'Ruft die Testfunktionen der Aufgaben auf und zeigt die Auswertung'
+    Hint = 'Run all test cases of the task and show the result'
     Top = 570
     Width = 75
     Anchors = [akLeft, akBottom]
@@ -111,6 +111,7 @@ object Form1: TForm1
       Width = 697
       Align = alBottom
       ItemHeight = 0
+      OnClick = ListBox1Click
       ScrollWidth = 693
       TabOrder = 0
       TopIndex = -1
@@ -670,6 +671,7 @@ object Form1: TForm1
       MouseLinkColor.Foreground = clBlue
       LineHighlightColor.Background = clNone
       LineHighlightColor.Foreground = clNone
+      OnChange = SynEdit1Change
       inline TSynGutterPartList
         object TSynGutterMarks
           Width = 24
@@ -795,12 +797,12 @@ object Form1: TForm1
       OnClick = SaveSource1Click
     end
     object Testlauf1: TMenuItem
-      Caption = 'Testlauf'
+      Caption = 'Evaluate'
       ShortCut = 120
       OnClick = Testlauf1Click
     end
     object Compilieren1: TMenuItem
-      Caption = 'Compilieren'
+      Caption = 'Compile'
       ShortCut = 16504
       OnClick = Compilieren1Click
     end
@@ -814,6 +816,7 @@ object Form1: TForm1
   object SaveDialog1: TSaveDialog
     DefaultExt = '.src'
     Filter = 'Source Code|*.src|All|*.*'
+    Options = [ofOverwritePrompt, ofEnableSizing, ofViewDetail]
     Left = 248
     Top = 8
   end

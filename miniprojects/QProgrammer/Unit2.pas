@@ -91,7 +91,15 @@ Begin
   (*
   Ein Kleiner Syntaxcheck ??
   *)
-  label7.caption := 'Result : ' + form1.Interpreter.CallFunction(fname, Paras);
+  form1.SaveRescueFile;
+  Try
+    label7.caption := 'Result : ' + form1.Interpreter.CallFunction(fname, Paras);
+  Except
+    On e: Exception Do Begin
+      label7.caption := 'Error : ' + e.Message;
+    End;
+  End;
+  form1.DeleteRescueFile;
 End;
 
 Procedure TForm2.ScrollBar1Change(Sender: TObject);

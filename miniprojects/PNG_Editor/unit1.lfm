@@ -34,12 +34,26 @@ object Form1: TForm1
     Width = 256
   end
   object Label1: TLabel
-    Left = 544
+    Left = 536
     Height = 32
-    Top = 184
+    Top = 344
     Width = 120
     Caption = 'Black = Transparent'#10'White = Opaque'
     ParentColor = False
+  end
+  object Label3: TLabel
+    Left = 536
+    Height = 16
+    Top = 144
+    Width = 39
+    Caption = 'Result:'
+    ParentColor = False
+  end
+  object Image3: TImage
+    Left = 536
+    Height = 160
+    Top = 168
+    Width = 160
   end
   object Button2: TButton
     Left = 8
@@ -126,12 +140,14 @@ object Form1: TForm1
   object SaveDialog1: TSaveDialog
     DefaultExt = '.bmp'
     Filter = 'Bitmap|*.bmp|All|*.*'
+    Options = [ofOverwritePrompt, ofEnableSizing, ofViewDetail]
     Left = 536
     Top = 328
   end
   object SaveDialog2: TSaveDialog
     DefaultExt = '.png'
     Filter = 'PNG-File|*.png|All|*.*'
+    Options = [ofOverwritePrompt, ofEnableSizing, ofViewDetail]
     Left = 536
     Top = 368
   end

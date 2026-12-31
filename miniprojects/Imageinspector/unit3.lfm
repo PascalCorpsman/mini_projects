@@ -31,10 +31,10 @@ object Form3: TForm3
     TabOrder = 0
   end
   object TrackBar1: TTrackBar
-    Left = 112
+    Left = 128
     Height = 25
     Top = 40
-    Width = 200
+    Width = 184
     Max = 25
     Min = -20
     OnChange = CheckBox1Change
@@ -52,10 +52,10 @@ object Form3: TForm3
     ParentColor = False
   end
   object TrackBar2: TTrackBar
-    Left = 112
+    Left = 128
     Height = 25
     Top = 112
-    Width = 200
+    Width = 184
     Max = 100
     Min = -100
     OnChange = CheckBox1Change
@@ -73,10 +73,10 @@ object Form3: TForm3
     ParentColor = False
   end
   object TrackBar3: TTrackBar
-    Left = 112
+    Left = 128
     Height = 25
     Top = 144
-    Width = 200
+    Width = 184
     Max = 100
     Min = -100
     OnChange = CheckBox1Change
@@ -102,10 +102,10 @@ object Form3: TForm3
     ParentColor = False
   end
   object TrackBar4: TTrackBar
-    Left = 112
+    Left = 128
     Height = 25
     Top = 72
-    Width = 200
+    Width = 184
     Max = 200
     Min = 10
     OnChange = CheckBox1Change

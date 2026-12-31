@@ -1728,7 +1728,7 @@ object Form6: TForm6
       Height = 22
       Top = 136
       Width = 135
-      Caption = 'Keep aspect ration'
+      Caption = 'Keep aspect ratio'
       Font.Color = clSilver
       ParentFont = False
       TabOrder = 6
@@ -1781,6 +1781,7 @@ object Form6: TForm6
     Height = 25
     Top = 360
     Width = 75
+    Cancel = True
     Caption = 'Cancel'
     Color = clGray
     Font.Color = clSilver

@@ -53,6 +53,7 @@ Type
     Function RunProcess(Workdir, Executeable: String; Params: Array Of String): Boolean;
 
   public
+    AutoContinue: Boolean; // True = bei Erfolg gleich weiter mit dem Button aus SetContinueButtonTo, ohne auf den User zu warten
     Function RunVisualCommand(aDir, aCommand: String; params: Array Of String): boolean;
     Procedure SetContinueButtonTo(aCaption: String); // TODO: um die Popup Einträge Erweitern ...
     Procedure InitProgressbar(aMax: integer);
@@ -63,7 +64,7 @@ Var
 
 Implementation
 
-Uses process, UTF8Process, LazUTF8
+Uses process, UTF8Process, LazUTF8, LazFileUtils, ugit_common
 {$IFDEF LCLgtk3}
   , LazGtk3, Gtk3Widgets
 {$ENDIF}
@@ -96,44 +97,45 @@ Begin
 End;
 
 Procedure TGitProgress.Button3Click(Sender: TObject);
-Var
-  p: TProcessUTF8;
-  fn: String;
+
+  Procedure StartTool(Const aName: String);
+  Var
+    p: TProcessUTF8;
+    fn: String;
+  Begin
+    fn := IncludeTrailingPathDelimiter(ExtractFilePath(ParamStr(0))) + aName;
+{$IFDEF Windows}
+    fn := fn + '.exe';
+{$ENDIF}
+    p := TProcessUTF8.Create(Nil);
+    Try
+      p.Options := [poNoConsole]; // Nicht warten, sonst steht dieses Programm so lange "eingefroren" daneben
+      p.Executable := fn;
+      p.Parameters.Add(ProjectRoot);
+      Try
+        If Not FileExistsUTF8(fn) Then Raise Exception.Create('File not found.');
+        p.Execute;
+      Except
+        On E: Exception Do Begin
+          // Der eigentliche Befehl war erfolgreich, der Dialog bleibt offen
+          showmessage('Error, could not start "' + fn + '":' + LineEnding + E.Message);
+          exit;
+        End;
+      End;
+      Application.ProcessMessages;
+      sleep(100);
+    Finally
+      p.Free;
+    End;
+    // Und Feierabend
+    ModalResult := mrOK;
+  End;
+
 Begin
   // Push
   Case button3.caption Of
-    'Commit': Begin
-        p := TProcessUTF8.Create(Nil);
-        fn := IncludeTrailingPathDelimiter(ExtractFilePath(ParamStr(0))) + 'g_commit';
-{$IFDEF Windows}
-        fn := fn + '.exe';
-{$ENDIF}
-        p.Options := [poWaitOnExit, poNoConsole];
-        p.Executable := fn;
-        p.Parameters.Add(ProjectRoot);
-        p.Execute;
-        Application.ProcessMessages;
-        sleep(100);
-        p.Free;
-        // Und Feierabend
-        ModalResult := mrOK;
-      End;
-    'Push': Begin
-        p := TProcessUTF8.Create(Nil);
-        fn := IncludeTrailingPathDelimiter(ExtractFilePath(ParamStr(0))) + 'g_push';
-{$IFDEF Windows}
-        fn := fn + '.exe';
-{$ENDIF}
-        p.Options := [poWaitOnExit, poNoConsole];
-        p.Executable := fn;
-        p.Parameters.Add(ProjectRoot);
-        p.Execute;
-        Application.ProcessMessages;
-        sleep(100);
-        p.Free;
-        // Und Feierabend
-        ModalResult := mrOK;
-      End;
+    'Commit': StartTool('g_commit');
+    'Push': StartTool('g_push');
   Else Begin
       showmessage(button3.caption + ' not yet implemented.');
     End;
@@ -143,6 +145,7 @@ End;
 Procedure TGitProgress.FormCreate(Sender: TObject);
 Begin
   ProjectRoot := '';
+  AutoContinue := false;
   button3.Enabled := false;
   fScrollTimer := TTimer.Create(Self);
   fScrollTimer.Enabled := false;
@@ -324,7 +327,7 @@ Begin
     p := TProcessUTF8.Create(Nil);
     p.Options := [poUsePipes, poStderrToOutPut, poNoConsole];
     p.CurrentDirectory := Workdir;
-    p.Executable := Executeable;
+    p.Executable := FindCommand(Executeable);
     For i := 0 To high(Params) Do Begin
       p.Parameters.Add(Params[i]);
     End;
@@ -442,6 +445,10 @@ Begin
       StatusLines.Add('Error: ' + E.Message);
       result := false;
     End;
+    On E: ECommandNotStarted Do Begin
+      StatusLines.Add(E.Message);
+      result := false;
+    End;
     On E: EOSError Do Begin
       StatusLines.Add('Error: ' + E.Message);
       result := false;
@@ -455,7 +462,7 @@ Begin
     ProgressBar1.Position := ProgressBar1.Max;
     Status := 'Success';
     ProgressBar1.Color := clGreen;
-    Button3.Enabled := true;
+    Button3.Enabled := (Button3.Caption = 'Commit') Or (Button3.Caption = 'Push'); // Alles andere gibt es noch nicht
   End
   Else Begin
     If fAbort Then Status := 'Aborted' Else Status := 'Failed';
@@ -469,6 +476,7 @@ Begin
   Finally
     StatusLines.Free;
   End;
+  If result And AutoContinue Then Button3Click(Nil);
   // Wir Warten bis der User Beendet
   While (ModalResult = mrNone) And (Not fAbort) And
     (Not Application.Terminated) Do Begin

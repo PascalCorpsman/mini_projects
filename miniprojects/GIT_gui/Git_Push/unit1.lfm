@@ -66,6 +66,7 @@ object Form1: TForm1
       Height = 25
       Top = 37
       Width = 24
+      Enabled = False
       Anchors = [akTop, akRight]
       Caption = '>'
       TabOrder = 3
@@ -75,6 +76,7 @@ object Form1: TForm1
       Height = 25
       Top = 72
       Width = 24
+      Enabled = False
       Anchors = [akTop, akRight]
       Caption = '...'
       TabOrder = 4
@@ -106,7 +108,7 @@ object Form1: TForm1
       Height = 21
       Top = 42
       Width = 108
-      Caption = 'Arbiture URL:'
+      Caption = 'Arbitrary URL'
       TabOrder = 0
       OnClick = RadioButton1Click
     end
@@ -125,6 +127,7 @@ object Form1: TForm1
       Height = 25
       Top = 5
       Width = 75
+      Enabled = False
       Anchors = [akTop, akRight]
       Caption = 'Manage'
       TabOrder = 2
@@ -189,6 +192,7 @@ object Form1: TForm1
       Height = 21
       Top = 104
       Width = 406
+      Enabled = False
       Caption = 'Always push to the selected remote archive for this local branch'
       TabOrder = 4
     end
@@ -197,6 +201,7 @@ object Form1: TForm1
       Height = 21
       Top = 128
       Width = 406
+      Enabled = False
       Caption = 'Always push to the selected remote branch for this local branch'
       TabOrder = 5
     end
@@ -254,6 +259,7 @@ object Form1: TForm1
     Height = 25
     Top = 496
     Width = 75
+    Default = True
     Anchors = [akTop, akRight]
     Caption = 'OK'
     TabOrder = 3
@@ -264,6 +270,7 @@ object Form1: TForm1
     Height = 25
     Top = 496
     Width = 75
+    Cancel = True
     Anchors = [akTop, akRight]
     Caption = 'Cancel'
     TabOrder = 4
@@ -274,6 +281,7 @@ object Form1: TForm1
     Height = 25
     Top = 496
     Width = 75
+    Enabled = False
     Anchors = [akTop, akRight]
     Caption = 'Help'
     TabOrder = 5

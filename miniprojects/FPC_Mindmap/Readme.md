@@ -14,7 +14,9 @@ their links are stored in a SQLite database.
 2. Select a **Kind**, enter your note in **Facts**, and optionally add
    comma-separated **Keywords** and a **Source**.
 3. Uncheck **Close after add** if you want to enter more notes or keep the
-   MCP server running. Click **Add** to save.
+   MCP server running. Click **Add** (or press Ctrl+Enter) to save.
+4. **Search and edit ...** shows all stored entries with their links. There you
+   can correct them, mark them as outdated or restore them.
 
 ## Connecting an AI assistant
 

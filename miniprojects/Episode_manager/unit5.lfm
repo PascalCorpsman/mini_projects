@@ -22,6 +22,7 @@ object Form5: TForm5
     Height = 25
     Top = 136
     Width = 75
+    Cancel = True
     Caption = 'Cancel'
     ModalResult = 2
     TabOrder = 1
@@ -31,6 +32,7 @@ object Form5: TForm5
     Height = 25
     Top = 136
     Width = 75
+    Default = True
     Anchors = [akTop, akRight]
     Caption = 'OK'
     ModalResult = 1

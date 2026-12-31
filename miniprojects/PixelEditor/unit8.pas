@@ -53,6 +53,7 @@ Type
     faImage: TPixelImage;
     Procedure Init(Const aImage: TPixelImage);
     Procedure OnLineEdit1PointChange(Sender: TObject);
+    Procedure ApplyCurve;
   End;
 
 Var
@@ -247,6 +248,12 @@ Begin
   faImage := aImage;
   fDebounceTime := 0;
   fLastTick := GetTickCount64;
+  OnLineEdit1PointChange(Nil);
+End;
+
+Procedure TForm8.ApplyCurve;
+Begin
+  fDebounceTime := 0;
   OnLineEdit1PointChange(Nil);
 End;
 

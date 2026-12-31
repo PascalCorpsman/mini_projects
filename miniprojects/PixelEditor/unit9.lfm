@@ -69,6 +69,7 @@ object Form9: TForm9
     Height = 25
     Top = 88
     Width = 89
+    Cancel = True
     Caption = 'Cancel'
     Color = clGray
     Font.Color = clSilver

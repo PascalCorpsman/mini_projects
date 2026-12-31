@@ -25,7 +25,7 @@ Uses
 {$ENDIF}
   Interfaces, // this includes the LCL widgetset
   Forms, lnetvisual, Unit1, umcp, urest, uJSON, uncommenter, usqlite_helper,
-  umcp_server, Unit2, ufpc_mindmap
+  umcp_server, Unit2, ufpc_mindmap, Unit3
   { you can add units after this };
 
 {$R *.res}
@@ -39,6 +39,7 @@ Begin
   Application.Initialize;
   Application.CreateForm(TForm1, Form1);
   Application.CreateForm(TForm2, Form2);
+  Application.CreateForm(TForm3, Form3);
   Application.Run;
 End.
 

@@ -57,6 +57,7 @@ object Form1: TForm1
     Height = 28
     Top = 8
     Width = 181
+    Enabled = False
     Anchors = [akTop, akLeft, akRight]
     TabOrder = 2
   end
@@ -72,6 +73,7 @@ object Form1: TForm1
     Height = 26
     Top = 8
     Width = 100
+    Enabled = False
     Anchors = [akTop, akRight]
     ItemHeight = 0
     ItemIndex = 0
@@ -96,6 +98,7 @@ object Form1: TForm1
     Height = 25
     Top = 8
     Width = 25
+    Enabled = False
     Anchors = [akTop, akRight]
     Images = ImageList1
     ImageIndex = 4
@@ -105,6 +108,7 @@ object Form1: TForm1
     Height = 25
     Top = 8
     Width = 25
+    Enabled = False
     Anchors = [akTop, akRight]
     Images = ImageList1
     ImageIndex = 5
@@ -223,6 +227,7 @@ object Form1: TForm1
     Height = 25
     Top = 556
     Width = 75
+    Enabled = False
     Anchors = [akRight, akBottom]
     Caption = 'Help'
     TabOrder = 5
@@ -267,12 +272,14 @@ object Form1: TForm1
     Anchors = [akLeft, akBottom]
     Caption = 'Refresh'
     TabOrder = 9
+    OnClick = Button3Click
   end
   object Button4: TButton
     Left = 120
     Height = 25
     Top = 588
     Width = 95
+    Enabled = False
     Anchors = [akLeft, akBottom]
     Caption = 'Statistics'
     TabOrder = 10
@@ -282,6 +289,7 @@ object Form1: TForm1
     Height = 26
     Top = 553
     Width = 457
+    Enabled = False
     Anchors = [akLeft, akRight, akBottom]
     TabOrder = 11
     Text = 'Edit1'
@@ -575,6 +583,7 @@ object Form1: TForm1
       end
       object MenuItem38: TMenuItem
         Caption = 'SHA-1'
+        OnClick = MenuItem38Click
       end
       object MenuItem39: TMenuItem
         Caption = 'Authors (full)'

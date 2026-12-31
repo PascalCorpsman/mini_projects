@@ -79,6 +79,7 @@ object Form1: TForm1
       Height = 25
       Top = 80
       Width = 25
+      Enabled = False
       Caption = '...'
       TabOrder = 5
     end
@@ -165,6 +166,7 @@ object Form1: TForm1
     Height = 22
     Top = 355
     Width = 184
+    Enabled = False
     Caption = 'Launch Rebase After Fetch'
     TabOrder = 3
   end
@@ -173,6 +175,7 @@ object Form1: TForm1
     Height = 16
     Top = 324
     Width = 104
+    Enabled = False
     Caption = 'Manage Remotes'
     Font.Color = clBlue
     ParentFont = False
@@ -182,6 +185,7 @@ object Form1: TForm1
     Height = 25
     Top = 376
     Width = 85
+    Default = True
     Anchors = [akRight, akBottom]
     Caption = 'OK'
     TabOrder = 4
@@ -192,6 +196,7 @@ object Form1: TForm1
     Height = 25
     Top = 376
     Width = 85
+    Cancel = True
     Anchors = [akRight, akBottom]
     Caption = 'Cancel'
     TabOrder = 5
@@ -202,6 +207,7 @@ object Form1: TForm1
     Height = 25
     Top = 376
     Width = 85
+    Enabled = False
     Anchors = [akRight, akBottom]
     Caption = 'Help'
     TabOrder = 6

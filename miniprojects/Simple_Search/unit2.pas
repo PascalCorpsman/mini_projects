@@ -59,7 +59,7 @@ Implementation
 
 {$R *.lfm}
 
-Uses unit1;
+Uses unit1, LazFileUtils;
 
 Const
   Index_Checked = 0;
@@ -143,16 +143,29 @@ End;
 
 Procedure TForm2.Button1Click(Sender: TObject);
 Var
-  i: integer;
+  i, j: integer;
+  o, n, s: String;
 Begin
   // Apply
   For i := 1 To StringGrid1.RowCount - 1 Do Begin
     If StringGrid1.Cells[Index_Checked, i] = '1' Then Begin
-      If Not RenameFile(StringGrid1.Cells[Index_Old_Full, i], StringGrid1.Cells[Index_New_Full, i]) Then Begin
+      o := StringGrid1.Cells[Index_Old_Full, i];
+      n := StringGrid1.Cells[Index_New_Full, i];
+      s := '';
+      // Unter Linux würde RenameFile eine vorhandene Datei ohne Rückfrage ersetzen
+      If (FileExistsUTF8(n) Or DirectoryExistsUTF8(n)) And (CompareFilenames(o, n) <> 0) Then Begin
+        s := LineEnding + LineEnding + 'a file with this name already exists.';
+      End;
+      If (s <> '') Or (Not RenameFile(o, n)) Then Begin
         showmessage('Error could not rename:' + LineEnding +
-          StringGrid1.Cells[Index_Old_Full, i] + LineEnding + LineEnding +
+          o + LineEnding + LineEnding +
           'to' + LineEnding +
-          StringGrid1.Cells[Index_New_Full, i]);
+          n + s);
+      End
+      Else Begin
+        // Die Trefferliste muss den neuen Namen kennen, sonst gehen Öffnen, Kopieren, Löschen nicht mehr
+        j := form1.ListBox1.Items.IndexOf(o);
+        If j <> -1 Then form1.ListBox1.Items[j] := n;
       End;
     End;
   End;

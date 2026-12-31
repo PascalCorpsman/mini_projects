@@ -58,7 +58,7 @@ Uses unit1, ugraphics;
 
 Procedure TForm10.FormCreate(Sender: TObject);
 Begin
-  caption := 'Ilumination';
+  caption := 'Illumination';
   FImageBackup := Nil;
 End;
 

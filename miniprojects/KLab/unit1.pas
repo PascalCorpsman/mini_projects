@@ -229,6 +229,7 @@ Type
     Procedure SpeedButton1Click(Sender: TObject);
     Procedure SpeedButton2Click(Sender: TObject);
     Procedure SynEdit1Change(Sender: TObject);
+    Procedure SynEdit1Enter(Sender: TObject);
     Procedure SynEdit1KeyDown(Sender: TObject; Var Key: Word; Shift: TShiftState
       );
     Procedure SynEdit1KeyUp(Sender: TObject; Var Key: Word; Shift: TShiftState);
@@ -265,6 +266,7 @@ Type
   public
     { public declarations }
     Procedure FixLCLWidgetProperties;
+    Function AskLoseChanges: Boolean; // true, wenn das aktuelle Projekt verworfen werden darf
     Procedure Set_Highlighter;
   End;
 
@@ -322,8 +324,8 @@ Procedure TForm1.MenuItem31Click(Sender: TObject);
 Begin
   // war mal sichtbar ist es nun nicht mehr, da CTRL+C nicht als Globaler Shortcut sein darf ..
   If assigned(AktualSynedit) Then Begin
-    Clipboard.AsText := copy(AktualSynedit.Text, AktualSynedit.SelStart, AktualSynedit.SelEnd -
-      AktualSynedit.SelStart + 1);
+    If AktualSynedit.SelText <> '' Then // Ohne Selektion bleibt die Zwischenablage wie sie ist
+      Clipboard.AsText := AktualSynedit.SelText;
   End;
 End;
 
@@ -414,9 +416,9 @@ Var
 Begin
   sy := AktualSynedit;
   If assigned(sy) Then Begin
+    CursorPos := sy.CaretXY;
+    topline := sy.TopLine;
     If (sy.SelStart <> sy.SelEnd) Then Begin
-      CursorPos := sy.CaretXY;
-      topline := sy.TopLine;
       st := min(sy.SelStart, sy.SelEnd);
       se := max(sy.SelStart, sy.SelEnd);
       sy.Text := copy(sy.text, 1, st - 1) + lowercase(copy(sy.Text, st, se - st)) + copy(sy.Text, se, length(sy.Text));
@@ -511,9 +513,9 @@ Var
 Begin
   sy := AktualSynedit;
   If assigned(sy) Then Begin
+    CursorPos := sy.CaretXY;
+    topline := sy.TopLine;
     If (sy.SelStart <> sy.SelEnd) Then Begin
-      CursorPos := sy.CaretXY;
-      topline := sy.TopLine;
       st := min(sy.SelStart, sy.SelEnd);
       se := max(sy.SelStart, sy.SelEnd);
       sy.Text := copy(sy.text, 1, st - 1) + uppercase(copy(sy.Text, st, se - st)) + copy(sy.Text, se, length(sy.Text));
@@ -549,6 +551,7 @@ End;
 Procedure TForm1.MenuItem25Click(Sender: TObject);
 Begin
   // Kopiere Aktuelle Zeile in Zwischenspeicher
+  If ListBox1.ItemIndex = -1 Then exit;
   Clipboard.AsText := ListBox1.Items[ListBox1.ItemIndex];
 End;
 
@@ -582,7 +585,7 @@ Begin
   End;
   If i = -1 Then Raise Exception.create('Error Could not find "' + s + '" in Project files.');
   If OpenedFiles[i].Changed Then Begin
-    If id_no = application.MessageBox(pchar('The File "' + ExtractFileName(OpenedFiles[i].Filename) + '" has been changed, but not saved.'#13#10'If you remove it, the changes will get lost. Remove it anyway ?'), 'Question', MB_YESNO) Then exit;
+    If id_yes <> application.MessageBox(pchar('The File "' + ExtractFileName(OpenedFiles[i].Filename) + '" has been changed, but not saved.'#13#10'If you remove it, the changes will get lost. Remove it anyway ?'), 'Question', MB_YESNO) Then exit;
   End;
   RemoveFileFromProject(OpenedFiles[i].Filename);
 End;
@@ -603,8 +606,17 @@ Begin
   End;
 End;
 
+Function TForm1.AskLoseChanges: Boolean;
+Begin
+  result := true;
+  If (AktualProjectFilename <> '') And GlobalChanged Then Begin
+    result := id_yes = Application.MessageBox('The actual project has unsaved changes, continue without saving ?', 'Question', MB_YESNO Or MB_ICONQUESTION);
+  End;
+End;
+
 Procedure TForm1.MenuItem6Click(Sender: TObject);
 Begin
+  If Not AskLoseChanges Then exit;
   If SaveDialog1.Execute Then Begin
     NewProject(SysToUTF8(SaveDialog1.FileName));
   End;
@@ -620,6 +632,7 @@ Begin
     For i := 0 To OpenDialog1.Files.Count - 1 Do Begin
       //    Splitter3.Visible := true;
       //    TabControl2.Visible := true;
+      If (lowercase(ExtractFileExt(OpenDialog1.Files[i])) = '.klab') And (Not AskLoseChanges) Then exit;
       LoadFile(systoutf8(OpenDialog1.Files[i]));
     End;
   End;
@@ -640,7 +653,7 @@ Begin
     2: sf := true;
   End;
   // Verbinden
-  If uart.connect(ComboBox1.Text, strtoint(ComboBox2.Text), bits, par, ComboBox4.ItemIndex, sf, hf) Then Begin
+  If uart.connect(ComboBox1.Text, StrToIntDef(ComboBox2.Text, KlabConfig.Uart_BaudRate), bits, par, ComboBox4.ItemIndex, sf, hf) Then Begin
     SpeedButton1.Visible := false;
     SpeedButton2.Visible := true;
     Timer1.Enabled := true;
@@ -654,6 +667,16 @@ Begin
   uart.close;
   SpeedButton1.Visible := true;
   SpeedButton2.Visible := false;
+End;
+
+Procedure TForm1.SynEdit1Enter(Sender: TObject);
+Begin
+  // Der Focus kann auch per Tastatur oder aus dem Code wechseln
+  If Sender = SynEdit2 Then
+    AktualEditor := 1
+  Else
+    AktualEditor := 0;
+  AktualSynedit := Sender As TSynEdit;
 End;
 
 Procedure TForm1.SynEdit1Change(Sender: TObject);
@@ -827,7 +850,7 @@ Begin
         break;
       End;
 {$ENDIF}
-      s := s + ' ' + out_f; // Sammeln der o-Files für den Linker
+      s := s + ' ' + QuotePath(out_f); // Sammeln der o-Files für den Linker
       ExecuteCommand(CreateCompileCommand(in_f, out_f));
       If Not FileExistsUTF8(out_f) Then
         CompileError := True;
@@ -904,6 +927,10 @@ Var
   s: String;
 Begin
   //Upload Project hex
+  If AktualProjectFilename = '' Then Begin
+    showmessage('Error, you need first to create a project.');
+    exit;
+  End;
   s := AktualProjectWorkPath + KlabConfig.HexFile;
   ExecuteCommand(CreateProgrammCommand(s, cpu));
 End;
@@ -994,6 +1021,7 @@ Var
   aDirectory: String;
 Begin
   form1.ListBox1.Clear;
+  If AktualProjectFilename = '' Then exit; // Ohne Projekt wäre das Verzeichnis die Laufwerkswurzel
   aDirectory := IncludeTrailingPathDelimiter(ExtractFilePath(AktualProjectFilename));
   DeleteAllFilesInDir(aDirectory);
   If KlabConfig.usesearchpath Then Begin
@@ -1001,11 +1029,7 @@ Begin
       DeleteAllFilesInDir(KlabConfig.searchpaths[i]);
     End;
   End;
-  If KlabConfig.uselibsearchpath Then Begin
-    For i := 0 To KlabConfig.libsearchpaths.Count - 1 Do Begin
-      DeleteAllFilesInDir(KlabConfig.libsearchpaths[i]);
-    End;
-  End;
+  // Die Libsearchpaths bleiben unberührt, dort erzeugt KLab nichts und die *.o Dateien (z.B. crt*.o) gehören zur Bibliothek
   If FileExistsUTF8(ADirectory + KlabConfig.Logfile) Then Begin
     If DeleteFileUTF8(ADirectory + KlabConfig.Logfile) Then Begin
       AddMessage('Deleted : ' + ADirectory + KlabConfig.Logfile);
@@ -1032,6 +1056,7 @@ Var
   s: String;
   i: Integer;
 Begin
+  If Not assigned(TreeView1.Selected) Then exit;
   If 'Headers' = TreeView1.Selected.Text Then exit;
   If 'Source' = TreeView1.Selected.Text Then exit;
   //  If ExtractFileNameonly(AktualProjectFilename) = TreeView1.Selected.Text Then exit;
@@ -1139,7 +1164,7 @@ Begin
   LoadEditorProperties(); // Laden der Editor Einstellungen
   // Gibt es eine Projekt Datei, welche mit übergeben wurde ?
   If FileExistsUTF8(ParamStrUTF8(1)) Then Begin
-    LoadFile(ParamStrUTF8(1));
+    LoadFile(ExpandFileNameUTF8(ParamStrUTF8(1))); // Der Projektordner wird aus dem Dateinamen bestimmt
   End
   Else Begin
     // Wenn es ein zuletzt geöffnetes Projekt gab.
@@ -1235,14 +1260,8 @@ Begin
           OpenSourceFile(OpenedFiles[j].Filename, 1);
           // Anspringen der Zeile
           If strtointdef(b, -1) <> -1 Then Begin
-            SynEdit2.TopLine := max(0, strtoint(b) - 10);
-            SynEdit2.CaretY := strtoint(b) - 1;
-          End;
-          If strtointdef(c, -1) <> -1 Then Begin
-            SynEdit2.CaretX := strtoint(c) - 1;
-          End
-          Else Begin
-            SynEdit2.CaretX := 0;
+            SynEdit2.TopLine := max(1, strtoint(b) - 10);
+            SynEdit2.CaretXY := point(max(1, strtointdef(c, 1)), strtoint(b)); // Zeilen und Spalten beginnen auch im SynEdit bei 1
           End;
           SynEdit2.SetFocus;
         End;
@@ -1252,14 +1271,8 @@ Begin
         OpenSourceFile(OpenedFiles[j].Filename, 0);
         // Anspringen der Zeile
         If strtointdef(b, -1) <> -1 Then Begin
-          SynEdit1.TopLine := max(0, strtoint(b) - 10);
-          SynEdit1.CaretY := strtoint(b) - 1;
-        End;
-        If strtointdef(c, -1) <> -1 Then Begin
-          SynEdit1.CaretX := strtoint(c) - 1;
-        End
-        Else Begin
-          SynEdit1.CaretX := 0;
+          SynEdit1.TopLine := max(1, strtoint(b) - 10);
+          SynEdit1.CaretXY := point(max(1, strtointdef(c, 1)), strtoint(b)); // Zeilen und Spalten beginnen auch im SynEdit bei 1
         End;
         SynEdit1.SetFocus;
       End;
@@ -1298,6 +1311,10 @@ Begin
   //  If b Then Begin
   //    timer1.Enabled := false;
   //  End;
+  If AktualProjectFilename = '' Then Begin
+    showmessage('Error, you need first to create a project.');
+    exit;
+  End;
   b := SpeedButton2.Visible;
   If b Then Begin
     SpeedButton2.Click; // Disconnect from uart
@@ -1306,7 +1323,8 @@ Begin
   Try
     SaveProject();
   Except
-    showmessage('Error while save project.');
+    On e: Exception Do
+      showmessage('Error while save project.' + LineEnding + e.Message);
   End;
   //  If b Then Begin
   //    timer1.Enabled := true;
@@ -1317,7 +1335,15 @@ Begin
 End;
 
 Procedure TForm1.MenuItem13Click(Sender: TObject);
+Var
+  i: integer;
 Begin
+  i := OldLeftIndex;
+  If AktualEditor = 1 Then i := OldRightIndex;
+  If i = -1 Then exit;
+  If OpenedFiles[i].Changed Then Begin
+    If id_yes <> application.MessageBox(pchar('The File "' + ExtractFileName(OpenedFiles[i].Filename) + '" has been changed, reload it and lose the changes ?'), 'Question', MB_YESNO) Then exit;
+  End;
   EditorReload();
 End;
 
@@ -1380,7 +1406,7 @@ Procedure TForm1.FormCloseQuery(Sender: TObject; Var CanClose: boolean);
 Begin
   canclose := true;
   If GlobalChanged Then Begin
-    If id_no = Application.MessageBox(
+    If id_yes <> Application.MessageBox(
       'There are unsaved files, do you want to close anyway ?', 'Info', MB_OK Or MB_YESNO) Then
       canclose := False;
   End;
@@ -1411,7 +1437,7 @@ End;
 
 Procedure TForm1.ComboBox2Change(Sender: TObject);
 Begin
-  KlabConfig.Uart_BaudRate := strtoint(ComboBox2.text);
+  KlabConfig.Uart_BaudRate := StrToIntDef(ComboBox2.text, KlabConfig.Uart_BaudRate); // Beim Tippen ist der Text kurzzeitig ungültig
 End;
 
 Function isHexNum(c: Char): Boolean;

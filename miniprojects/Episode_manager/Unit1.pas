@@ -105,6 +105,8 @@ Type
     Procedure SpeedButton3Click(Sender: TObject);
   private
     { Private-Deklarationen }
+    Function LadeDatenbank(Const Filename: String): Boolean;
+    Function SpeichereDatenbank(Const Filename: String): Boolean;
   public
     { Public-Deklarationen }
   End;
@@ -118,6 +120,8 @@ Var
   Database: TDatabase;
   LoadedDatabase: String;
   Ini: TIniFile = Nil;
+
+Procedure AktualisiereCheckListboxen(AuswahlBehalten: Boolean = false);
 
 Implementation
 
@@ -148,33 +152,67 @@ Begin
   ini := Nil;
 End;
 
-Procedure AktualisiereCheckListboxen;
-Var
-  l: TStringlist;
-  i: Integer;
-  s: String;
+Procedure ZeigeDatenbankName;
 Begin
-  l := Database.GebeAlleSerien;
-  form1.CheckListBox1.Clear;
-  For i := 0 To l.count - 1 Do Begin
-    form1.CheckListBox1.items.add(l[i]);
-    form1.CheckListBox1.Checked[i] := true;
-  End;
-  l.free;
-  l := Database.GebeAlleStaffeln;
-  form1.CheckListBox2.Clear;
-  For i := 0 To l.count - 1 Do Begin
-    form1.CheckListBox2.items.add(l[i]);
-    form1.CheckListBox2.Checked[i] := true;
-  End;
-  l.free;
-  If Length(LoadedDatabase) <> 0 Then Begin
-    s := ExtractFileName(LoadedDatabase);
-    s := Copy(s, 1, length(s) - 4);
-    form1.Label2.caption := S;
-  End
+  If Length(LoadedDatabase) <> 0 Then
+    form1.Label2.caption := ChangeFileExt(ExtractFileName(LoadedDatabase), '')
   Else
     form1.Label2.caption := 'None';
+  If Database.Changed Then
+    form1.Label2.caption := form1.Label2.caption + ' (not saved)';
+End;
+
+Procedure FuelleCheckListBox(Const Box: TCheckListBox; Const Werte: TStringlist; AuswahlBehalten: Boolean);
+Var
+  Aus: TStringList; // Alle Einträge die nicht angewählt sind
+  i: Integer;
+Begin
+  Aus := TStringList.Create;
+  If AuswahlBehalten Then Begin
+    For i := 0 To Box.Items.Count - 1 Do
+      If Not Box.Checked[i] Then Aus.Add(Box.Items[i]);
+  End;
+  Box.Items.BeginUpdate;
+  Box.Clear;
+  For i := 0 To Werte.count - 1 Do Begin
+    Box.items.add(Werte[i]);
+    Box.Checked[i] := Aus.IndexOf(Werte[i]) = -1;
+  End;
+  Box.Items.EndUpdate;
+  Aus.Free;
+End;
+
+Procedure AktualisiereCheckListboxen(AuswahlBehalten: Boolean);
+Var
+  l: TStringlist;
+Begin
+  l := Database.GebeAlleSerien;
+  FuelleCheckListBox(form1.CheckListBox1, l, AuswahlBehalten);
+  l.free;
+  l := Database.GebeAlleStaffeln;
+  FuelleCheckListBox(form1.CheckListBox2, l, AuswahlBehalten);
+  l.free;
+  ZeigeDatenbankName;
+End;
+
+Function TForm1.LadeDatenbank(Const Filename: String): Boolean;
+Begin
+  result := Database.LoadFromFile(Filename);
+  If result Then
+    LoadedDatabase := Filename
+  Else
+    showmessage('Error, could not load "' + Filename + '", this is no episode database.');
+  AktualisiereCheckListboxen;
+End;
+
+Function TForm1.SpeichereDatenbank(Const Filename: String): Boolean;
+Begin
+  result := Database.SavetoFile(Filename);
+  If result Then
+    LoadedDatabase := Filename
+  Else
+    showmessage('Error, could not save to "' + Filename + '".');
+  ZeigeDatenbankName;
 End;
 
 Procedure TForm1.Button1Click(Sender: TObject);
@@ -239,12 +277,10 @@ Begin
   Caption := 'Episode Manager ver.: ' + version + ' by Corpsman | support www.Corpsman.de';
   Label2.caption := 'None';
   Readini;
-  If FileExists(LoadedDatabase) Then Begin
-    Database.LoadFromFile(LoadedDatabase);
-    AktualisiereCheckListboxen;
-  End
-  Else
-    LoadedDatabase := '';
+  s := LoadedDatabase;
+  LoadedDatabase := '';
+  If FileExists(s) Then
+    LadeDatenbank(s);
 End;
 
 Procedure TForm1.FormClose(Sender: TObject; Var CloseAction: TCloseAction);
@@ -255,6 +291,10 @@ End;
 
 Procedure TForm1.Button2Click(Sender: TObject);
 Begin
+  If Database.Changed Then Begin
+    If ID_NO = application.Messagebox('Actual database is not stored, create a new one anyway ?', 'Question', mb_YESNO Or MB_ICONQUESTION) Then
+      exit;
+  End;
   LoadedDatabase := '';
   Database.Clear;
   Edit1.text := '';
@@ -282,22 +322,37 @@ Begin
     s := IncludeTrailingBackslash(ExtractFilePath(opendialog1.filename));
     Opendialog1.InitialDir := s;
     savedialog1.InitialDir := s;
-    Database.LoadFromFile(opendialog1.filename);
-    LoadedDatabase := opendialog1.filename;
-    AktualisiereCheckListboxen;
+    LadeDatenbank(opendialog1.filename);
   End;
 End;
 
 Procedure TForm1.Button5Click(Sender: TObject);
+Var
+  d: TDatensatz;
 Begin
-  Database.AddItem(edit1.text, edit2.text, edit3.text);
-  AktualisiereCheckListboxen;
+  If (trim(edit1.text) = '') Or (trim(edit3.text) = '') Then Begin
+    showmessage('Please enter at least a series and an episode name.');
+    exit;
+  End;
+  d.Gesehen := false;
+  d.Serie := trim(edit1.text);
+  d.Staffel := trim(edit2.text);
+  d.Episodenname := trim(edit3.text);
+  If Database.Exists(d) Then Begin
+    showmessage('This episode is already part of the database.');
+    exit;
+  End;
+  Database.AddItem(d.Serie, d.Staffel, d.Episodenname);
+  AktualisiereCheckListboxen(true);
+  // Meistens folgt die nächste Episode der selben Staffel
+  edit3.SetFocus;
+  edit3.SelectAll;
 End;
 
 Procedure TForm1.Button4Click(Sender: TObject);
 Begin
   If Length(LoadedDatabase) <> 0 Then Begin
-    Database.SavetoFile(LoadedDatabase);
+    SpeichereDatenbank(LoadedDatabase);
   End
   Else
     Button13Click(Nil);
@@ -311,9 +366,7 @@ Begin
     s := IncludeTrailingBackslash(ExtractFilePath(savedialog1.filename));
     Opendialog1.InitialDir := s;
     savedialog1.InitialDir := s;
-    Database.SavetoFile(savedialog1.filename);
-    LoadedDatabase := savedialog1.filename;
-    AktualisiereCheckListboxen;
+    SpeichereDatenbank(savedialog1.filename);
   End;
 End;
 
@@ -335,8 +388,10 @@ End;
 
 Procedure TForm1.Button12Click(Sender: TObject);
 Begin
+  Form2.Edit1.Text := '';
   Form2.DBToLCL;
   form2.showmodal;
+  ZeigeDatenbankName;
 End;
 
 Procedure TForm1.Button7Click(Sender: TObject);
@@ -359,7 +414,8 @@ Begin
           l.free;
         End;
   If l2.count = 0 Then Begin
-    showmessage('Error, there is no dataset found with the actual settings.');
+    showmessage('There is no episode left with the actual settings.' + LineEnding +
+      'Select more series / seasons or enable "' + CheckBox1.Caption + '".');
   End
   Else Begin
     // Auswählen des Eintrages
@@ -376,8 +432,9 @@ Begin
       l2.add(s);
       Database.MarkWithValue(l2, true);
       If Length(LoadedDatabase) <> 0 Then Begin
-        Database.SavetoFile(LoadedDatabase);
+        SpeichereDatenbank(LoadedDatabase);
       End;
+      ZeigeDatenbankName;
     End;
   End;
   l2.free;
@@ -425,7 +482,7 @@ Procedure TForm1.SpeedButton1Click(Sender: TObject);
 Var
   m: TMemoryStream;
 Begin
-  If Database.Changed Then Begin
+  If Database.Changed Or (Not FileExists(LoadedDatabase)) Then Begin
     showmessage('Error, save Database first.');
     exit;
   End;
@@ -436,7 +493,7 @@ Begin
     , ClientID
     , Ini.ReadString('Filechecker', 'User', 'Username')
     , Ini.ReadString('Filechecker', 'Password', '')) Then Begin
-    showmessage('Failed to log in.');
+    showmessage('Failed to log in, please check the server settings.');
     exit;
   End;
   m := TMemoryStream.Create;
@@ -467,14 +524,14 @@ Var
   other: TDatabase;
   dummy: String;
 Begin
-  // Upload Database
+  // Download Database
   If Not Login(
     Ini.ReadString('Filechecker', 'URL', 'https://127.0.0.1')
     , Ini.ReadString('Filechecker', 'Port', '8443')
     , ClientID
     , Ini.ReadString('Filechecker', 'User', 'Username')
     , Ini.ReadString('Filechecker', 'Password', '')) Then Begin
-    showmessage('Failed to log in.');
+    showmessage('Failed to log in, please check the server settings.');
     exit;
   End;
   m := RequestaDBAndDownloadIt(dummy);
@@ -485,11 +542,13 @@ Begin
   End;
   // Als nächsted DB-Mergen ;)
   other := TDatabase.create;
-  other.LoadFromStream(m);
+  If other.LoadFromStream(m) Then
+    Database.MergeOtherIn(other)
+  Else
+    showmessage('Error, the downloaded file is no episode database.');
   m.free;
-  Database.MergeOtherIn(other);
   other.free;
-  AktualisiereCheckListboxen;
+  AktualisiereCheckListboxen(true);
 End;
 
 End.

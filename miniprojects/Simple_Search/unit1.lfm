@@ -23,10 +23,10 @@ object Form1: TForm1
     ParentColor = False
   end
   object Edit1: TEdit
-    Left = 64
+    Left = 76
     Height = 26
     Top = 8
-    Width = 320
+    Width = 248
     Anchors = [akTop, akLeft, akRight]
     TabOrder = 0
     Text = 'Edit1'
@@ -41,17 +41,30 @@ object Form1: TForm1
     ParentColor = False
   end
   object Edit2: TEdit
-    Left = 64
+    Left = 76
     Height = 26
-    Hint = 'Enter a commalist (eg. ".txt,.pas") or *'#13#10'Searching for "." gives you all files in the directory'
+    Hint = 'Enter a commalist (eg. ".txt,.pas"), a pattern (eg. "unit*.pas") or *'#13#10'Searching for "." gives you all files in the directory'
     Top = 40
-    Width = 320
+    Width = 280
     Anchors = [akTop, akLeft, akRight]
     ParentShowHint = False
     ShowHint = True
-    TabOrder = 1
+    TabOrder = 2
     Text = 'Edit2'
     OnKeyPress = Edit2KeyPress
+  end
+  object Button2: TButton
+    Left = 328
+    Height = 26
+    Hint = 'Select folder'
+    Top = 8
+    Width = 28
+    Anchors = [akTop, akRight]
+    Caption = '...'
+    ParentShowHint = False
+    ShowHint = True
+    TabOrder = 1
+    OnClick = Button2Click
   end
   object Button1: TButton
     Left = 504
@@ -60,11 +73,11 @@ object Form1: TForm1
     Width = 90
     Anchors = [akTop, akRight]
     Caption = 'Scan'
-    TabOrder = 5
+    TabOrder = 6
     OnClick = Button1Click
   end
   object CheckBox1: TCheckBox
-    Left = 382
+    Left = 388
     Height = 22
     Top = 32
     Width = 108
@@ -73,7 +86,7 @@ object Form1: TForm1
     Checked = True
     ParentShowHint = False
     State = cbChecked
-    TabOrder = 3
+    TabOrder = 4
   end
   object ListBox1: TListBox
     Left = 8
@@ -85,7 +98,7 @@ object Form1: TForm1
     MultiSelect = True
     PopupMenu = PopupMenu1
     ScrollWidth = 584
-    TabOrder = 6
+    TabOrder = 7
     TopIndex = -1
     OnDblClick = MenuItem3Click
   end
@@ -98,26 +111,26 @@ object Form1: TForm1
     ParentColor = False
   end
   object Edit3: TEdit
-    Left = 64
+    Left = 76
     Height = 26
     Hint = 'If set, all files which are found via mask, will additional '#13#10'checked for the containing text. Only matches with'#13#10'mask and containing text will shown.'#13#10#13#10'Leave empty if not used.'
     Top = 72
-    Width = 320
+    Width = 280
     Anchors = [akTop, akLeft, akRight]
     ParentShowHint = False
     ShowHint = True
-    TabOrder = 2
+    TabOrder = 3
     Text = 'Edit3'
     OnKeyPress = Edit2KeyPress
   end
   object CheckBox2: TCheckBox
-    Left = 382
+    Left = 388
     Height = 22
     Top = 56
     Width = 106
     Anchors = [akTop, akRight]
     Caption = 'Case sensitive'
-    TabOrder = 4
+    TabOrder = 5
   end
   object StatusBar1: TStatusBar
     Left = 0
@@ -188,6 +201,7 @@ object Form1: TForm1
     end
     object MenuItem6: TMenuItem
       Caption = 'Delete selected'
+      ShortCut = 46
       OnClick = MenuItem6Click
     end
     object MenuItem7: TMenuItem
@@ -210,6 +224,7 @@ object Form1: TForm1
   object SaveDialog1: TSaveDialog
     DefaultExt = '.txt'
     Filter = 'Textfiles|*.txt|All|*.*'
+    Options = [ofOverwritePrompt, ofEnableSizing, ofViewDetail]
     Left = 216
     Top = 120
   end

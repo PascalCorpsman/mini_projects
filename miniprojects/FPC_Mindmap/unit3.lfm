@@ -1,0 +1,236 @@
+object Form3: TForm3
+  Left = 363
+  Height = 560
+  Top = 119
+  Width = 740
+  Caption = 'Form3'
+  ClientHeight = 560
+  ClientWidth = 740
+  KeyPreview = True
+  Position = poMainFormCenter
+  ShowHint = True
+  LCLVersion = '4.4.0.0'
+  OnCloseQuery = FormCloseQuery
+  OnCreate = FormCreate
+  OnKeyDown = FormKeyDown
+  OnShow = FormShow
+  object Label1: TLabel
+    Left = 8
+    Height = 16
+    Top = 15
+    Width = 46
+    Caption = 'Search'
+  end
+  object Edit1: TEdit
+    Left = 80
+    Height = 30
+    Top = 8
+    Width = 320
+    Anchors = [akTop, akLeft, akRight]
+    OnChange = FilterChange
+    TabOrder = 0
+    TextHint = 'Words in text, keywords or source'
+  end
+  object ComboBox1: TComboBox
+    Left = 408
+    Height = 30
+    Top = 8
+    Width = 110
+    Anchors = [akTop, akRight]
+    Hint = 'Show only this kind'
+    ItemHeight = 0
+    ItemIndex = 0
+    Items.Strings = (
+      'all'
+      'fact'
+      'idea'
+      'decision'
+      'quote'
+    )
+    OnChange = FilterChange
+    Style = csDropDownList
+    TabOrder = 1
+    Text = 'all'
+  end
+  object CheckBox1: TCheckBox
+    Left = 528
+    Height = 22
+    Top = 12
+    Width = 130
+    Anchors = [akTop, akRight]
+    Caption = 'Show outdated'
+    OnChange = FilterChange
+    TabOrder = 2
+  end
+  object ListView1: TListView
+    Left = 8
+    Height = 216
+    Top = 48
+    Width = 724
+    Anchors = [akTop, akLeft, akRight, akBottom]
+    Columns = <    
+      item
+        Caption = 'ID'
+        Width = 50
+      end    
+      item
+        Caption = 'Created'
+        Width = 90
+      end    
+      item
+        Caption = 'Kind'
+        Width = 130
+      end    
+      item
+        Caption = 'Keywords'
+        Width = 150
+      end    
+      item
+        AutoSize = True
+        Caption = 'Text'
+        Width = 280
+      end>
+    HideSelection = False
+    ReadOnly = True
+    RowSelect = True
+    ScrollBars = ssAutoBoth
+    TabOrder = 3
+    ViewStyle = vsReport
+    OnSelectItem = ListView1SelectItem
+  end
+  object Label2: TLabel
+    Left = 8
+    Height = 16
+    Top = 279
+    Width = 60
+    Anchors = [akLeft, akBottom]
+    Caption = 'Keywords'
+  end
+  object Edit2: TEdit
+    Left = 80
+    Height = 30
+    Top = 272
+    Width = 652
+    Anchors = [akLeft, akRight, akBottom]
+    OnChange = DataChange
+    TabOrder = 4
+  end
+  object Label3: TLabel
+    Left = 8
+    Height = 16
+    Top = 317
+    Width = 26
+    Anchors = [akLeft, akBottom]
+    Caption = 'Kind'
+  end
+  object ComboBox2: TComboBox
+    Left = 80
+    Height = 30
+    Top = 310
+    Width = 150
+    Anchors = [akLeft, akBottom]
+    ItemHeight = 0
+    Items.Strings = (
+      'fact'
+      'idea'
+      'decision'
+      'quote'
+    )
+    OnChange = DataChange
+    Style = csDropDownList
+    TabOrder = 5
+  end
+  object CheckBox2: TCheckBox
+    Left = 248
+    Height = 22
+    Top = 314
+    Width = 100
+    Anchors = [akLeft, akBottom]
+    Caption = 'Outdated'
+    Hint = 'Outdated entries are kept, but hidden in searches'
+    OnChange = DataChange
+    TabOrder = 6
+  end
+  object Label4: TLabel
+    Left = 8
+    Height = 16
+    Top = 355
+    Width = 40
+    Anchors = [akLeft, akBottom]
+    Caption = 'Source'
+  end
+  object Edit3: TEdit
+    Left = 80
+    Height = 30
+    Top = 348
+    Width = 652
+    Anchors = [akLeft, akRight, akBottom]
+    OnChange = DataChange
+    TabOrder = 7
+  end
+  object Label5: TLabel
+    Left = 8
+    Height = 16
+    Top = 386
+    Width = 24
+    Anchors = [akLeft, akBottom]
+    Caption = 'Text'
+  end
+  object Memo1: TMemo
+    Left = 80
+    Height = 94
+    Top = 386
+    Width = 652
+    Anchors = [akLeft, akRight, akBottom]
+    OnChange = DataChange
+    ScrollBars = ssAutoVertical
+    TabOrder = 8
+  end
+  object Label6: TLabel
+    Left = 8
+    Height = 16
+    Top = 495
+    Width = 30
+    Anchors = [akLeft, akBottom]
+    Caption = 'Links'
+  end
+  object Edit4: TEdit
+    Left = 80
+    Height = 30
+    Top = 488
+    Width = 652
+    Anchors = [akLeft, akRight, akBottom]
+    ReadOnly = True
+    TabOrder = 9
+  end
+  object Label7: TLabel
+    Left = 8
+    Height = 16
+    Top = 533
+    Width = 40
+    Anchors = [akLeft, akBottom]
+    Caption = 'Label7'
+  end
+  object Button1: TButton
+    Left = 536
+    Height = 28
+    Top = 526
+    Width = 94
+    Anchors = [akRight, akBottom]
+    Caption = 'Save'
+    Hint = 'Save the changes (Ctrl+S)'
+    OnClick = Button1Click
+    TabOrder = 10
+  end
+  object Button2: TButton
+    Left = 638
+    Height = 28
+    Top = 526
+    Width = 94
+    Anchors = [akRight, akBottom]
+    Cancel = True
+    Caption = 'Close'
+    ModalResult = 2
+    TabOrder = 11
+  end
+end

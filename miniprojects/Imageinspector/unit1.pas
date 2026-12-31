@@ -1,7 +1,7 @@
 (******************************************************************************)
 (* Imageinspector                                                  ??.??.???? *)
 (*                                                                            *)
-(* Version     : 0.08                                                         *)
+(* Version     : 0.09                                                         *)
 (*                                                                            *)
 (* Author      : Uwe Schächterle (Corpsman)                                   *)
 (*                                                                            *)
@@ -53,11 +53,15 @@
 (*               0.08 (HP) - Exportieren von Punkt Koordinaten aller objekte  *)
 (*                         - FIX: Offset bei Perspektifischer Verzerrung      *)
 (*                         - ADD: remember tools positions                    *)
+(*               0.09      - FIX: Metric and unit got lost when loading a     *)
+(*                           project, rotating or cutting an image            *)
+(*                         - FIX: Points did depend on the zoom level         *)
+(*                         - FIX: Crash when zooming into large images        *)
+(*                         - FIX: messages for invalid images / projects      *)
+(*                         - ADD: Apply / Cancel for the manipulate tools     *)
+(*                         - ADD: Shortcuts, filename and changed in caption  *)
 (*                                                                            *)
 (******************************************************************************)
-  (*
-   * Missing Features: -Changed ist noch nicht ordentlich drin
-   *)
   (*
        Als nächstes
 
@@ -88,8 +92,9 @@ Const
   (*
    * Historie: 1 =  Initialversion
    *           2 = ?
+   *           3 = Einheit der Metrik am Dateiende
    *)
-  ImageInspectorFileVersion: Int32 = 2;
+  ImageInspectorFileVersion: Int32 = 3;
 
   Panel_index_Filename = 0;
   Panel_index_Dimension = 1;
@@ -114,6 +119,13 @@ Type
     Enabled: Boolean;
     Filename: String;
     Interpreter: TInterpreter;
+  End;
+
+  { TUndoImage }
+
+  TUndoImage = Class(TBitmap)
+  public
+    Scale: Single; // <> 0, wenn das Undo auch den Maßstab der Metrik wieder herstellen muss
   End;
 
   { TForm1 }
@@ -298,7 +310,7 @@ Type
     Procedure OnEditTextField(Sender: TObject);
   private
     forma: TFormatSettings;
-    FUndoImg: Array Of TBitmap;
+    FUndoImg: Array Of TUndoImage;
     fUndoImgCnt: integer;
     fUndoObj: Array Of TMeasureElement;
     fUndoObjCnt: integer;
@@ -315,23 +327,29 @@ Type
 
     Function AskChange(): Boolean; // True, wenn Wechsel erlaubt, sonst false
     Procedure SetChanged();
+    Procedure UpdateCaption();
+    Procedure MeasureElementsChanged();
 
     Procedure Disable_All_Measurement_Elements();
     Function GlobalToImage(P: Tpoint; Relative: Boolean = false): TPoint; // Rechnet PaintBox X / Y Koordinaten in FImage Koordinaten um
     Function ImageToGlobal(P: Tpoint; Relative: Boolean = false): TPoint; // Inverse zu GlobalToImage
     Procedure RenderLegend();
     Procedure ResetMetrik;
+    Procedure SetMetrikScale(DistancePerPixel: Single);
     Procedure OnMetrikChange(Sender: TObject);
     Procedure Clear;
     Procedure SetFormSetPositionToBevel(Const frm: TForm; Const Obj: TBevel);
+    Procedure OnToolApplyClick(Sender: TObject);
+    Procedure OnToolCancelClick(Sender: TObject);
+    Function Magnification(): Integer; // 2, 4, 8 bei den vergrößernden Zoomstufen, sonst 1
     Procedure DisableAllManipulate_except(Sender: TBevel);
     Procedure DisableAllView_Except(Sender: TBevel);
     Procedure UpdateSizeInfo();
     Procedure ZoomOnGlobalPos(Pos: TPoint; Direction: Integer); // Direction [-1, 1], pos = Paintbox1.canvas Position
     Procedure RefreshHistogram();
 
-    Procedure PushUndoImg(Const Image: TBitmap);
-    Function PopUndoImg(): TBitmap;
+    Procedure PushUndoImg(Const Image: TBitmap; Scale: Single = 0);
+    Function PopUndoImg(): TUndoImage;
     Procedure ClearImgUndoStack();
 
     Procedure PushUndoObj(Const Obj: TMeasureElement);
@@ -556,17 +574,17 @@ Begin
 
   ini := TIniFile.Create(IncludeTrailingPathDelimiter(GetAppConfigDir(false)) + 'settings.ini');
 
-  Defcaption := 'Image inspector ver. 0.08';
+  Defcaption := 'Image inspector ver. 0.09';
   Caption := Defcaption;
   MouseAbsolute := point(0, 0);
   fProjectFileName := '';
   fimage := Nil;
-  setlength(FUndoImg, strtointdef(GetValue('General', 'MaxUndoImg', '10'), 10));
+  setlength(FUndoImg, max(1, strtointdef(GetValue('General', 'MaxUndoImg', '10'), 10)));
   For i := 0 To high(FUndoImg) Do Begin
     FUndoImg[i] := Nil;
   End;
   fUndoImgCnt := 0;
-  setlength(fUndoObj, strtointdef(GetValue('General', 'MaxUndoObj', '100'), 100));
+  setlength(fUndoObj, max(1, strtointdef(GetValue('General', 'MaxUndoObj', '100'), 100)));
   For i := 0 To high(fUndoObj) Do Begin
     fUndoObj[i] := Nil;
   End;
@@ -672,7 +690,7 @@ End;
 Procedure TForm1.FormCloseQuery(Sender: TObject; Var CanClose: Boolean);
 Begin
   If fChanged Then Begin
-    If ID_NO = application.MessageBox('Closing without save will loss all changes. Do you really want to close without save ?', 'Warning', MB_YESNO Or MB_ICONWARNING) Then Begin
+    If ID_NO = application.MessageBox('If you close without saving, all changes are lost. Do you really want to close without save ?', 'Warning', MB_YESNO Or MB_ICONWARNING) Then Begin
       CanClose := false;
       exit;
     End;
@@ -697,18 +715,45 @@ Procedure TForm1.FormKeyDown(Sender: TObject; Var Key: Word; Shift: TShiftState
 Var
   i, j: Integer;
 Begin
+  If (Shift = [ssCtrl]) And (Not (ActiveControl Is TCustomEdit)) Then Begin
+    i := key;
+    key := 0;
+    Case i Of
+      VK_O: BitBtn9.Click;
+      VK_S: BitBtn12.Click;
+      VK_Z: Begin
+          If PageControl1.ActivePage = TabSheet5 Then Begin
+            BitBtn21.Click;
+          End
+          Else Begin
+            BitBtn18Click(Nil);
+          End;
+        End;
+    Else
+      key := i;
+    End;
+    exit;
+  End;
+  If (key = VK_ESCAPE) And (fPreview.Kind <> pkNone) Then Begin // Abbruch der aktuellen Messung
+    fPreview.Clear;
+    PaintBox1.Invalidate;
+    exit;
+  End;
   (*
    * TPaintbox hat keine Tastatur Ereignisse, also fangen wir die über das Formular ab
    *)
   If PageControl1.ActivePage = TabSheet5 Then Begin // Meassure Dialog
-    If SpeedButton1.Down And (key = VK_DELETE) Then Begin // Auswahl Dialog, Element Löschen
+    If SpeedButton1.Down And (key = VK_DELETE) And (Not (ActiveControl Is TCustomEdit)) Then Begin // Auswahl Dialog, Element Löschen
       For i := 0 To high(fMeasureElements) Do Begin
         If fMeasureElements[i].Enabled Then Begin
-          fMeasureElements[i].Free;
+          key := 0; // Sonst löscht die Taste auch noch die Einheit
+          PushUndoObj(fMeasureElements[i]);
           For j := i To high(fMeasureElements) - 1 Do Begin
             fMeasureElements[j] := fMeasureElements[j + 1];
           End;
           setlength(fMeasureElements, high(fMeasureElements));
+          PaintBox1.PopupMenu := Nil;
+          MeasureElementsChanged();
           PaintBox1.Invalidate;
           break;
         End;
@@ -724,6 +769,7 @@ Begin
       form2.Memo1.Text := (sender As TTextField).Text;
       If form2.ShowModal = mrOK Then Begin
         (sender As TTextField).Text := form2.Memo1.Text;
+        SetChanged();
         PaintBox1.Invalidate;
       End;
     End;
@@ -740,6 +786,7 @@ Begin
       form2.Memo1.Text := (fMeasureElements[i] As TText).GetText();
       If form2.ShowModal = mrOK Then Begin
         (fMeasureElements[i] As TText).SetText(form2.Memo1.Text);
+        SetChanged();
         PaintBox1.Invalidate;
       End;
     End;
@@ -769,29 +816,23 @@ Procedure TForm1.PaintBox1MouseDown(Sender: TObject; Button: TMouseButton;
 
   Procedure StartKind(Kind: TPreviewKind);
   Var
-    off, p: Tpoint;
+    p: Tpoint;
   Begin
     fPreview.Clear;
     fPreview.Kind := Kind;
     setlength(fPreview.Points, 1);
     p := GlobalToImage(point(x, y));
-    off := GlobalToImage(point(5, 5), true);
-    fPreview.Points[0] := point(p.x - off.x, p.y - off.y);
-    p.X := p.x - off.x;
-    p.Y := p.Y - off.Y;
+    fPreview.Points[0] := p;
     fPreview.aMousePos := p;
   End;
 
   Procedure AddPrevPoint();
   Var
-    off, p: Tpoint;
+    p: Tpoint;
   Begin
     setlength(fPreview.Points, high(fPreview.Points) + 2);
     p := GlobalToImage(point(x, y));
-    off := GlobalToImage(point(5, 5), true);
-    fPreview.Points[high(fPreview.Points)] := point(p.x - off.x, p.y - off.y);
-    p.X := p.x - off.x;
-    p.Y := p.Y - off.Y;
+    fPreview.Points[high(fPreview.Points)] := p;
     fPreview.aMousePos := p;
   End;
 
@@ -808,10 +849,7 @@ Procedure TForm1.PaintBox1MouseDown(Sender: TObject; Button: TMouseButton;
     cl.TextVisible := CheckBox2.Checked;
     cl.OnChange := @ObjChange;
     fPreview.Clear;
-    If form12.Visible Then Begin
-      form12.RefreshData(GetValue('General', 'ExportCoordsInTables', '0') = '1');
-    End;
-    SetChanged();
+    MeasureElementsChanged();
   End;
 
 Var
@@ -820,6 +858,7 @@ Var
 Begin
   MouseAbsolute := point(x, y);
   fMouseDownPos := point(x, y);
+  If Not assigned(fImage) Then exit;
   If PageControl1.ActivePage = TabSheet5 Then Begin // Meassurement Tab
     If ssleft In shift Then Begin
       If SpeedButton1.Down And SpeedButton1.Enabled Then Begin // Select
@@ -957,9 +996,7 @@ Begin
               fMeasureElements[j] := fMeasureElements[j + 1];
             End;
             setlength(fMeasureElements, high(fMeasureElements));
-            If form12.Visible Then Begin
-              form12.RefreshData(GetValue('General', 'ExportCoordsInTables', '0') = '1');
-            End;
+            MeasureElementsChanged();
             break;
           End;
         End;
@@ -986,7 +1023,7 @@ Procedure TForm1.PaintBox1MouseMove(Sender: TObject; Shift: TShiftState; X,
   Y: Integer);
 Var
   c: TColor;
-  off, p: TPoint;
+  p: TPoint;
   b: Boolean;
   i: Integer;
 Begin
@@ -998,12 +1035,14 @@ Begin
   End;
   p := GlobalToImage(point(x, y));
   StatusBar1.Panels[Panel_index_Cursorpos].Text := format('X,Y = %d,%d', [p.x, p.y]);
-  c := fImage.Canvas.Pixels[p.x, p.y];
-  StatusBar1.Panels[Panel_index_RGB].Text := format('RGB = (%d,%d,%d)', [c And $FF, (c And $FF00) Shr 8, (c And $FF0000) Shr 16]);
+  If (p.x >= 0) And (p.x < fImage.Width) And (p.y >= 0) And (p.y < fImage.Height) Then Begin
+    c := fImage.Canvas.Pixels[p.x, p.y];
+    StatusBar1.Panels[Panel_index_RGB].Text := format('RGB = (%d,%d,%d)', [c And $FF, (c And $FF00) Shr 8, (c And $FF0000) Shr 16]);
+  End
+  Else Begin
+    StatusBar1.Panels[Panel_index_RGB].Text := '-'; // Neben dem Bild
+  End;
   If fPreview.Kind <> pkNone Then Begin
-    off := GlobalToImage(point(5, 5), true);
-    p.X := p.x - off.x;
-    p.Y := p.Y - off.Y;
     fPreview.aMousePos := p;
     PaintBox1.Invalidate;
   End;
@@ -1120,12 +1159,29 @@ Procedure TForm1.PaintBox1Paint(Sender: TObject);
     PaintBox1.Canvas.Font.Size := 0;
   End;
 Var
-  i: Integer;
+  i, z, x, y, w, h: Integer;
 Begin
   If Not assigned(fImage) Then exit;
   // Das Eigentliche Bild
   // PaintBox1.Canvas.StretchDraw(rect(-ScrollBar1.Position, -ScrollBar2.Position, br.X - ScrollBar1.Position, br.Y - ScrollBar2.Position), fImage);
-  PaintBox1.Canvas.draw(-ScrollBar1.Position, -ScrollBar2.Position, fStretchbmp);
+  z := Magnification();
+  If z > 1 Then Begin
+    // Nur der sichtbare Teil wird vergrößert, das ganze Bild würde den Speicher sprengen.
+    x := ScrollBar1.Position Div z;
+    y := ScrollBar2.Position Div z;
+    w := min(PaintBox1.Width Div z + 2, fImage.Width - x);
+    h := min(PaintBox1.Height Div z + 2, fImage.Height - y);
+    fStretchbmp.SetSize(w, h);
+    fStretchbmp.Canvas.Brush.Color := clBlack; // Bei Bildern mit Transparenz
+    fStretchbmp.Canvas.FillRect(0, 0, w, h);
+    fStretchbmp.Canvas.Draw(-x, -y, fImage);
+    PaintBox1.Canvas.CopyRect(
+      bounds(x * z - ScrollBar1.Position, y * z - ScrollBar2.Position, w * z, h * z),
+      fStretchbmp.Canvas, bounds(0, 0, w, h));
+  End
+  Else Begin
+    PaintBox1.Canvas.draw(-ScrollBar1.Position, -ScrollBar2.Position, fStretchbmp);
+  End;
   // Die Skripte
   For i := 0 To high(fSkripts) Do Begin
     If fSkripts[i].Enabled Then Begin
@@ -1139,7 +1195,14 @@ Begin
   End;
   If form6.Visible And form6.InterpreterValid Then Begin
     ResetCanvasSettings();
-    form6.interpreter.CallFunction('OnRender', []);
+    Try
+      form6.interpreter.CallFunction('OnRender', []);
+    Except
+      On av: Exception Do Begin
+        form6.InterpreterValid := false;
+        form6.Memo1.Text := av.Message;
+      End;
+    End;
   End;
   ResetCanvasSettings();
   // Die Zusatzsachen
@@ -1160,7 +1223,7 @@ End;
 
 Procedure TForm1.PaintBox1Resize(Sender: TObject);
 Begin
-  ComboBox1.OnChange(Nil);
+  ComboBox1Change(PaintBox1);
 End;
 
 Procedure TForm1.ScrollBar1Change(Sender: TObject);
@@ -1181,7 +1244,7 @@ Begin
   If Bevel1.Style = bsRaised Then Begin
     Bevel1.Style := bsLowered;
     fMetrik.Visible := true;
-    Edit1.Text := format('%0.1f', [fMetrik.Distance]);
+    Edit1.Text := format('%.7g', [fMetrik.Distance]);
     Edit1.Enabled := true;
     label3.Enabled := true;
     SpeedButton1.Down := true;
@@ -1243,6 +1306,7 @@ Begin
   Else Begin
     form5.DoTheMagic(true);
     PushUndoImg(form5.FImageBackup);
+    SetChanged();
     Bevel12.Style := bsRaised;
     form5.Hide;
   End;
@@ -1270,6 +1334,7 @@ Begin
   Else Begin
     form9.DoTheMagic(true);
     PushUndoImg(form9.FImageBackup);
+    SetChanged();
     Bevel13.Style := bsRaised;
     form9.Hide;
   End;
@@ -1297,6 +1362,7 @@ Begin
   Else Begin
     form10.DoTheMagic(true);
     PushUndoImg(form10.FImageBackup);
+    SetChanged();
     Bevel14.Style := bsRaised;
     form10.Hide;
   End;
@@ -1324,6 +1390,7 @@ Begin
   Else Begin
     form11.DoTheMagic(true);
     PushUndoImg(form11.FImageBackup);
+    SetChanged();
     Bevel15.Style := bsRaised;
     form11.Hide;
   End;
@@ -1351,6 +1418,7 @@ Begin
   Else Begin
     form13.DoTheMagic(true);
     PushUndoImg(form13.FImageBackup);
+    SetChanged();
     Bevel16.Style := bsRaised;
     form13.Hide;
   End;
@@ -1532,7 +1600,19 @@ Procedure TForm1.UpdateSizeInfo();
 Begin
   ComboBox1.OnChange(Nil);
   StatusBar1.Panels[Panel_index_Dimension].Text := format('%dx%d', [fImage.Width, fImage.Height]);
-  ResetMetrik; // Neu Initialisieren der Metrik, da ja die Größe der Graphik geändert wurde.
+End;
+
+Procedure TForm1.SetMetrikScale(DistancePerPixel: Single);
+Var
+  p1, p2: TPoint;
+Begin
+  // Die Größe der Graphik wurde geändert, die Messpunkte müssen im Bild liegen, der Maßstab bleibt.
+  p1 := point(fImage.Width Div 4, fImage.Height Div 2);
+  p2 := point(max(p1.x + 1, (fImage.Width * 3) Div 4), p1.y);
+  fMetrik.SetPoints([p1, p2]);
+  fMetrik.Distance := DistancePerPixel * (p2.x - p1.x);
+  fMetrik.Visible := Bevel1.Style = bsLowered;
+  Edit1.Text := format('%.7g', [fMetrik.Distance]);
 End;
 
 Procedure TForm1.ZoomOnGlobalPos(Pos: TPoint; Direction: Integer);
@@ -1563,7 +1643,7 @@ Begin
   End;
 End;
 
-Procedure TForm1.PushUndoImg(Const Image: TBitmap);
+Procedure TForm1.PushUndoImg(Const Image: TBitmap; Scale: Single);
 Var
   i: Integer;
 Begin
@@ -1572,10 +1652,6 @@ Begin
   BitBtn18.ImageIndex := 28;
   BitBtn19.Enabled := true;
   BitBtn19.ImageIndex := 28;
-  // Push des Obj in den Stack
-  FUndoImg[fUndoImgCnt] := TBitmap.Create;
-  FUndoImg[fUndoImgCnt].Assign(Image);
-  inc(fUndoImgCnt);
   // Der "Stack" ist voll -> ältestes Element löschen
   If fUndoImgCnt = length(FUndoImg) Then Begin
     FUndoImg[0].free;
@@ -1585,9 +1661,14 @@ Begin
     FUndoImg[high(FUndoImg)] := Nil;
     dec(fUndoImgCnt);
   End;
+  // Push des Obj in den Stack
+  FUndoImg[fUndoImgCnt] := TUndoImage.Create;
+  FUndoImg[fUndoImgCnt].Assign(Image);
+  FUndoImg[fUndoImgCnt].Scale := Scale;
+  inc(fUndoImgCnt);
 End;
 
-Function TForm1.PopUndoImg(): TBitmap;
+Function TForm1.PopUndoImg(): TUndoImage;
 Begin
   result := Nil;
   // Wenn es noch was auf dem Stack gibt, geben wir es raus
@@ -1637,7 +1718,7 @@ Var
 Begin
   result := ftUnknown;
   If Not FileExists(Filename) Then exit;
-  f := TFileStream.Create(Filename, fmOpenRead);
+  f := TFileStream.Create(Filename, fmOpenRead Or fmShareDenyNone);
   For i := 0 To high(StartBytes) Do Begin
     StartBytes[i] := 0;
     f.Read(StartBytes[i], sizeof(byte));
@@ -1691,9 +1772,9 @@ Begin
         Try
           png.SaveToFile(Filename);
           result := true;
-        Finally
-          png.free;
+        Except
         End;
+        png.free;
       End;
     ftJPG: Begin
         jpg := TJPEGImage.Create;
@@ -1701,9 +1782,9 @@ Begin
         Try
           jpg.SaveToFile(Filename);
           result := true;
-        Finally
-          jpg.free;
+        Except
         End;
+        jpg.free;
       End;
   End;
 End;
@@ -1726,6 +1807,9 @@ Begin
     CreateInitialSkripts(p);
     sl.free;
     sl := FindAllFiles(p, '*.script', false);
+  End;
+  For i := 0 To high(fSkripts) Do Begin
+    fSkripts[i].Interpreter.Free;
   End;
   setlength(fSkripts, sl.Count);
   For i := 0 To sl.Count - 1 Do Begin
@@ -1929,10 +2013,26 @@ Begin
   sl.SaveToFile(Path + 'time_stamp.script');
 End;
 
+Function TForm1.Magnification(): Integer;
+Begin
+  Case ComboBox1.ItemIndex Of
+    View_Index_8_1: result := 8;
+    View_Index_4_1: result := 4;
+    View_Index_2_1: result := 2;
+  Else
+    result := 1;
+  End;
+End;
+
 Procedure TForm1.ReCreateStretchBMP();
 Var
   m: TMatrix3x3;
 Begin
+  If Magnification() > 1 Then Begin
+    // Wird direkt beim Zeichnen skaliert
+    RefreshHistogram();
+    exit;
+  End;
   fStretchbmp.Width := fImage.Width;
   fStretchbmp.Height := fImage.Height;
   fStretchbmp.Canvas.Draw(0, 0, fImage);
@@ -1980,6 +2080,7 @@ Begin
     // Beim Beenden Rendern wir noch mal wie "Geleckt"
     form3.DoTheMagic(true);
     PushUndoImg(form3.FImageBackup);
+    SetChanged();
     Bevel7.Style := bsRaised;
     form3.Hide;
   End;
@@ -2008,6 +2109,7 @@ Begin
     // Beim Beenden Rendern wir noch mal wie "Geleckt"
     form4.DoTheMagic(true);
     PushUndoImg(form4.FImageBackup);
+    SetChanged();
     Bevel8.Style := bsRaised;
     form4.Hide;
   End;
@@ -2027,12 +2129,16 @@ Var
   sh, sv, pw, ph, ci: integer;
   ft: TFileType;
 Begin
+  If Not assigned(fImage) Then Begin
+    showmessage('No Image loaded, nothing to store.');
+    exit;
+  End;
   If SaveDialog2.Execute Then Begin
 
     ft := ftBMP;
     Case lowercase(ExtractFileExt(SaveDialog2.FileName)) Of
       '.png': ft := ftPNG;
-      '.jpg': ft := ftJPG;
+      '.jpg', '.jpeg': ft := ftJPG;
     End;
     If Not SaveImageAs(fImage, SaveDialog2.FileName, ft) Then Begin
       showmessage('Error unable to store: ' + SaveDialog2.FileName);
@@ -2117,8 +2223,8 @@ Var
   m: TMatrixNxM;
 Begin
   If Not assigned(fImage) Then exit;
-  PushUndoImg(fImage);
   DisableAllManipulate_except(Nil);
+  PushUndoImg(fImage);
   // 5x5 Laplace Matrix entnommen aus ISBN: 978-3-540-21888-3, Seite 65
   m := MNxM(5,
     [
@@ -2162,9 +2268,12 @@ Begin
 End;
 
 Procedure TForm1.BitBtn16Click(Sender: TObject);
+Var
+  p: TPoint;
 Begin
   // Scripte Aktivieren / Deaktivieren
-  PopupMenu1.PopUp(form1.Left + BitBtn16.Left + 14, form1.Top + BitBtn16.top + 110);
+  p := BitBtn16.ClientToScreen(point(0, BitBtn16.Height));
+  PopupMenu1.PopUp(p.x, p.y);
 End;
 
 Procedure TForm1.BitBtn17Click(Sender: TObject);
@@ -2178,14 +2287,21 @@ End;
 
 Procedure TForm1.BitBtn18Click(Sender: TObject);
 Var
-  img: Tbitmap;
+  img: TUndoImage;
+  Scale: Single;
 Begin
   // Do Undo
+  DisableAllManipulate_except(Nil);
+  DisableAllView_Except(Nil);
   img := PopUndoImg();
   If assigned(img) Then Begin
     fImage.Assign(img);
-    ReCreateStretchBMP();
+    Scale := img.Scale;
+    If Scale = 0 Then Scale := fMetrik.PixelToDistance(1);
     UpdateSizeInfo();
+    SetMetrikScale(Scale);
+    SetChanged();
+    PaintBox1.Invalidate;
     img.free;
   End;
 End;
@@ -2586,9 +2702,6 @@ Begin
   // Umschalten der LCL
   BitBtn21.ImageIndex := 4;
   BitBtn21.Enabled := true;
-  // Push des Obj in den Stack
-  fUndoObj[fUndoObjCnt] := obj;
-  inc(fUndoObjCnt);
   // Der "Stack" ist voll -> ältestes Element löschen
   If fUndoObjCnt = length(fUndoObj) Then Begin
     fUndoObj[0].free;
@@ -2598,6 +2711,9 @@ Begin
     fUndoObj[high(fUndoObj)] := Nil;
     dec(fUndoObjCnt);
   End;
+  // Push des Obj in den Stack
+  fUndoObj[fUndoObjCnt] := obj;
+  inc(fUndoObjCnt);
 End;
 
 Function TForm1.PopUndoObj(): TMeasureElement;
@@ -2859,7 +2975,7 @@ Begin
     fMetrik.Distance := 100;
   End;
   fMetrik.Visible := Bevel1.Style = bsLowered;
-  Edit1.Text := format('%0.1f', [fMetrik.Distance]);
+  Edit1.Text := format('%.7g', [fMetrik.Distance]);
 End;
 
 Procedure TForm1.OnMetrikChange(Sender: TObject);
@@ -2891,39 +3007,101 @@ End;
 Procedure TForm1.SetChanged();
 Begin
   fChanged := true;
-  // TODO: Caption Anpassen
+  UpdateCaption();
+End;
+
+Procedure TForm1.UpdateCaption();
+Var
+  s: String;
+Begin
+  s := Defcaption;
+  If assigned(fImage) Then Begin
+    s := s + ' - ' + StatusBar1.Panels[Panel_index_Filename].Text;
+    If fChanged Then s := s + '*';
+  End;
+  Caption := s;
+End;
+
+Procedure TForm1.MeasureElementsChanged();
+Begin
+  If assigned(form12) And form12.Visible Then Begin
+    form12.RefreshData(GetValue('General', 'ExportCoordsInTables', '0') = '1');
+  End;
+  SetChanged();
 End;
 
 Procedure TForm1.SetFormSetPositionToBevel(Const frm: TForm; Const Obj: TBevel);
+
+  Procedure AddButton(aCaption: String; aLeft: integer; aOnClick: TNotifyEvent);
+  Var
+    b: TButton;
+  Begin
+    b := TButton.Create(frm);
+    b.Parent := frm;
+    b.Name := 'Btn' + aCaption;
+    b.Caption := aCaption;
+    b.SetBounds(aLeft, frm.ClientHeight - 34, 80, 26);
+    b.Cancel := aCaption = 'Cancel';
+    b.Default := Not b.Cancel;
+    b.OnClick := aOnClick;
+  End;
+
 Begin
+  If Not assigned(frm.FindComponent('BtnApply')) Then Begin
+    frm.ClientHeight := frm.ClientHeight + 36;
+    AddButton('Apply', frm.ClientWidth - 176, @OnToolApplyClick);
+    AddButton('Cancel', frm.ClientWidth - 88, @OnToolCancelClick);
+  End;
   frm.Top := Form1.Top + 125;
   frm.Left := form1.Left + Obj.Left + 19;
+End;
+
+Procedure TForm1.OnToolApplyClick(Sender: TObject);
+Begin
+  DisableAllManipulate_except(Nil);
+End;
+
+Procedure TForm1.OnToolCancelClick(Sender: TObject);
+
+  Procedure CancelTool(b: TBevel; frm: TForm; Backup: TBitmap);
+  Begin
+    If b.Style <> bsLowered Then exit;
+    b.Style := bsRaised;
+    fImage.Assign(Backup);
+    frm.Hide;
+  End;
+
+Begin
+  CancelTool(Bevel7, form3, form3.FImageBackup);
+  CancelTool(Bevel8, form4, form4.FImageBackup);
+  CancelTool(Bevel12, form5, form5.FImageBackup);
+  CancelTool(Bevel13, form9, form9.FImageBackup);
+  CancelTool(Bevel14, form10, form10.FImageBackup);
+  CancelTool(Bevel15, form11, form11.FImageBackup);
+  CancelTool(Bevel16, form13, form13.FImageBackup);
+  ReCreateStretchBMP();
+  PaintBox1.Invalidate;
 End;
 
 Procedure TForm1.Button4Click(Sender: TObject);
 Var
   P: TPointArray;
-  pt: TPoint;
   i: Integer;
 Begin
   // Do the Perspektive Korrection
-  PushUndoImg(fImage);
+  PushUndoImg(fImage, fMetrik.PixelToDistance(1));
   p := fPerspectiveCorrection.GetPoints();
   // Speichern fürs "remembering"
   For i := 0 To high(P) Do Begin
     SetPoint('PerspectiveCorrection', 'P' + inttostr(i), p[i]);
   End;
   setvalue('PerspectiveCorrection', 'Stretch', inttostr(ord(CheckBox3.Checked)));
-  // Offset Verschiebung um den "Mittelpunkt" der Knöpfe..
-  pt := GlobalToImage(point(5, 5), true);
-  For i := 0 To high(p) Do Begin
-    p[i] := p[i] + pt;
-  End;
   CorrectProjection(fImage, p[0], p[1], p[2], p[3], imBilinear, wmBlack, CheckBox3.Checked);
   Bevel5Click(Nil); // Wieder Ausschalten als Bestätigung
-  ReCreateStretchBMP();
-  SetChanged();
   UpdateSizeInfo();
+  ResetMetrik; // Die Perspektive ändert den Maßstab, die Metrik muss neu gesetzt werden
+  ComboBox2Change(Nil);
+  SetChanged();
   PaintBox1.Invalidate;
 End;
 
@@ -2942,7 +3120,6 @@ Var
   a, px, py: Single; //dy, dx: Single;
   m: tmatrix3x3;
   sm: TMatrixNxM;
-  pa: TPointArray;
   i: Integer;
 Begin
   // Do the Height Equalization
@@ -2957,15 +3134,14 @@ Begin
     showmessage('Error, angle to small to get a good scaling, please choose a wider angle.');
     exit;
   End;
-  lr1 := strtofloatdef(trim(fHeightCorrection.Texts[0]), -1);
-  lr2 := strtofloatdef(trim(fHeightCorrection.Texts[1]), -1);
+  lr1 := strtofloatdef(StringReplace(trim(fHeightCorrection.Texts[0]), ',', '.', []), -1, forma);
+  lr2 := strtofloatdef(StringReplace(trim(fHeightCorrection.Texts[1]), ',', '.', []), -1, forma);
   If (lr1 <= 0) Or (lr2 <= 0) Then Begin
     showmessage('Error, invalid value for distances.');
     exit;
   End;
   setValue('ScaleTool', 'Text1', fHeightCorrection.Texts[0]);
   setValue('ScaleTool', 'Text2', fHeightCorrection.Texts[1]);
-  PushUndoImg(fImage);
   (*
    * Init the matrix to solve:  (The equations is sponsored by Julian Bauknecht ;) )
    *
@@ -2984,23 +3160,19 @@ Begin
   sm[1, 1] := sqr(v2.y);
   sm[2, 1] := sqr(lr2);
   GaussJordan(sm);
+  If Not ((sm[2, 0] > 0) And (sm[2, 1] > 0)) Then Begin
+    showmessage('Error, there is no scaling that fits to both distances.');
+    exit;
+  End;
+  PushUndoImg(fImage, fMetrik.PixelToDistance(1));
   px := sqrt(sm[2, 0]);
   py := sqrt(sm[2, 1]);
   m := IdentityMatrix3x3;
   m[1, 1] := py / px;
   MulImage(fImage, m, imBilinear);
-  pa := Nil;
-  setlength(pa, 2);
-  pa[0] := p[2];
-  pa[1] := p[2];
-  pa[1].x := round(p[2].x + v2.x);
-  fMetrik.SetPoints(pa);
-  fMetrik.Distance := v2.x * px;
-  edit1.text := Format('%0.1f', [fMetrik.Distance]);
-  fMetrik.Visible := false;
   Bevel6Click(Nil); // Wieder Ausschalten als Bestätigung
   UpdateSizeInfo();
-  ReCreateStretchBMP();
+  SetMetrikScale(px);
   SetChanged();
   PaintBox1.Invalidate;
 End;
@@ -3025,7 +3197,7 @@ Begin
   MulImage(fImage, m, imBilinear);
   Bevel9Click(Nil); // Wieder Ausschalten als Bestätigung
   UpdateSizeInfo();
-  ReCreateStretchBMP();
+  SetMetrikScale(fMetrik.PixelToDistance(1));
   SetChanged();
   PaintBox1.Invalidate;
 End;
@@ -3034,32 +3206,34 @@ Procedure TForm1.Button8Click(Sender: TObject);
 Var
   tmp: TBitmap;
   pts: TPointArray;
-  d: TVector2;
-  pt: TPoint;
+  d: TPoint;
   i: Integer;
 Begin
   // Cut
   If Not assigned(fImage) Then exit;
-  PushUndoImg(fImage);
-  tmp := TBitmap.Create;
   pts := fCutTool.GetPoints();
   // Speichern fürs "remembering"
   For i := 0 To high(Pts) Do Begin
     SetPoint('Cuttool', 'Pts' + inttostr(i), pts[i]);
   End;
-  // Offset Verschiebung um den "Mittelpunkt" der Knöpfe..
-  pt := GlobalToImage(point(5, 5), true);
-  For i := 0 To high(pts) Do Begin
-    pts[i] := pts[i] + pt;
+  // Der Rahmen darf übers Bild hinaus stehen
+  For i := 0 To high(Pts) Do Begin
+    pts[i] := point(EnsureRange(pts[i].x, 0, fImage.Width), EnsureRange(pts[i].y, 0, fImage.Height));
   End;
-  d := pts[1] - pts[0];
-  tmp.Width := round(abs(d.x));
-  tmp.Height := round(abs(d.y));
+  d := point(abs(pts[1].x - pts[0].x), abs(pts[1].y - pts[0].y));
+  If (d.x = 0) Or (d.y = 0) Then Begin
+    showmessage('Error, the selected area is empty.');
+    exit;
+  End;
+  PushUndoImg(fImage);
+  tmp := TBitmap.Create;
+  tmp.Width := d.x;
+  tmp.Height := d.y;
   tmp.Canvas.Draw(-min(pts[0].X, pts[1].x), -min(pts[0].Y, pts[1].Y), fImage);
   fImage.Assign(tmp);
   tmp.free;
   UpdateSizeInfo();
-  ReCreateStretchBMP();
+  SetMetrikScale(fMetrik.PixelToDistance(1));
   SetChanged();
   Bevel19Click(Nil); // Wieder Ausschalten als Bestätigung
   PaintBox1.Invalidate;
@@ -3082,7 +3256,7 @@ Begin
   PushUndoImg(fImage);
   RotateCounterClockWise90Degrees(fImage);
   UpdateSizeInfo();
-  ReCreateStretchBMP();
+  SetMetrikScale(fMetrik.PixelToDistance(1));
   SetChanged();
   PaintBox1.Invalidate;
 End;
@@ -3177,6 +3351,8 @@ Begin
     If assigned(obj) Then Begin
       setlength(fMeasureElements, high(fMeasureElements) + 2);
       fMeasureElements[high(fMeasureElements)] := Obj;
+      Obj.Enabled := false;
+      MeasureElementsChanged();
     End;
     PaintBox1.Invalidate;
   End;
@@ -3189,7 +3365,7 @@ Begin
   PushUndoImg(fImage);
   RotateClockWise90Degrees(fImage);
   UpdateSizeInfo();
-  ReCreateStretchBMP();
+  SetMetrikScale(fMetrik.PixelToDistance(1));
   SetChanged();
   PaintBox1.Invalidate;
 End;
@@ -3276,7 +3452,6 @@ End;
 
 Procedure TForm1.BitBtn9Click(Sender: TObject);
 Begin
-  // TODO: If Changed dann erst mal Speichern ..
   If OpenDialog1.Execute Then Begin
     LoadImage(OpenDialog1.FileName);
   End;
@@ -3339,19 +3514,22 @@ Begin
         Calc_Scrollbars();
       End;
     View_Index_1_2: Begin
-        br := point(fImage.Width Div 2, fImage.Height Div 2);
+        br := point(max(1, fImage.Width Div 2), max(1, fImage.Height Div 2));
         Calc_Scrollbars();
       End;
     View_Index_1_4: Begin
-        br := point(fImage.Width Div 4, fImage.Height Div 4);
+        br := point(max(1, fImage.Width Div 4), max(1, fImage.Height Div 4));
         Calc_Scrollbars();
       End;
     View_Index_1_8: Begin
-        br := point(fImage.Width Div 8, fImage.Height Div 8);
+        br := point(max(1, fImage.Width Div 8), max(1, fImage.Height Div 8));
         Calc_Scrollbars();
       End;
   End;
-  ReCreateStretchBMP;
+  // Ändert sich nur die Fenstergröße, dann bleibt das skalierte Bild gültig
+  If (Sender <> PaintBox1) Or (ComboBox1.ItemIndex = View_Index_Fill) Then Begin
+    ReCreateStretchBMP;
+  End;
   PaintBox1.Invalidate;
 End;
 
@@ -3367,8 +3545,13 @@ Begin
 End;
 
 Procedure TForm1.Edit1Change(Sender: TObject);
+Var
+  d: Single;
 Begin
-  fMetrik.Distance := strtofloatdef(edit1.text, 100); // Hier kein Def
+  // Punkt und Komma sind erlaubt, während einer unvollständigen Eingabe gilt der alte Wert
+  d := strtofloatdef(StringReplace(trim(edit1.text), ',', '.', [rfReplaceAll]), 0, forma);
+  If d <= 0 Then exit;
+  fMetrik.Distance := d;
   SetChanged();
   PaintBox1.Invalidate;
 End;
@@ -3377,7 +3560,6 @@ Procedure TForm1.FormChangeBounds(Sender: TObject);
 Begin
   If form3.visible Then Begin
     SetFormSetPositionToBevel(form3, Bevel7);
-
   End;
   If form4.visible Then Begin
     SetFormSetPositionToBevel(form4, Bevel8);
@@ -3388,6 +3570,7 @@ Procedure TForm1.LoadImage(Filename: String);
 Var
   jp: TJPEGImage;
   p: TPortableNetworkGraphic;
+  img: TBitmap;
   i: Integer;
 Begin
   If Not FileExists(Filename) Then Begin
@@ -3395,36 +3578,52 @@ Begin
     exit;
   End;
   If Not AskChange() Then exit;
-  ClearImgUndoStack();
-  ClearObjUndoStack();
-  DisableAllManipulate_except(Nil);
-  DisableAllView_Except(Nil);
-  SetValue('General', 'LastFile', Filename);
-  If assigned(fImage) Then fImage.Free;
-  fProjectFileName := ''; // Ein neues Bild Laden macht automatisch ein neues Project
-  Case GetFileTypeFromFile(Filename) Of
-    ftPNG: Begin
-        p := TPortableNetworkGraphic.Create;
-        p.LoadFromFile(Filename);
-        fImage := TBitmap.Create;
-        fImage.Assign(p);
-        p.free;
+  // Erst Laden, das alte Bild wird nur ersetzt, wenn das neue in Ordnung ist
+  img := TBitmap.Create;
+  Try
+    Case GetFileTypeFromFile(Filename) Of
+      ftPNG: Begin
+          p := TPortableNetworkGraphic.Create;
+          Try
+            p.LoadFromFile(Filename);
+            img.Assign(p);
+          Finally
+            p.free;
+          End;
+        End;
+      ftBMP: Begin
+          img.LoadFromFile(Filename);
+        End;
+      ftJPG: Begin
+          jp := TJPEGImage.Create;
+          Try
+            jp.LoadFromFile(Filename);
+            img.Assign(jp);
+          Finally
+            jp.free;
+          End;
+        End
+    Else Begin
+        Raise Exception.create('Unknown fileformat, only bmp, jpg and png images are supported.');
       End;
-    ftBMP: Begin
-        fImage := TBitmap.Create;
-        fImage.LoadFromFile(Filename);
-      End;
-    ftJPG: Begin
-        jp := TJPEGImage.Create;
-        jp.LoadFromFile(Filename);
-        fImage := TBitmap.Create;
-        fImage.Assign(jp);
-        jp.free;
-      End
-  Else Begin
-      Raise Exception.create('Unknown fileformat.');
+    End;
+    If (img.Width = 0) Or (img.Height = 0) Then Raise Exception.create('The image is empty.');
+  Except
+    On av: Exception Do Begin
+      img.free;
+      showmessage('Unable to load: ' + Filename + LineEnding + LineEnding + av.Message);
+      exit;
     End;
   End;
+  DisableAllManipulate_except(Nil);
+  DisableAllView_Except(Nil);
+  fPreview.Clear;
+  ClearImgUndoStack();
+  ClearObjUndoStack();
+  SetValue('General', 'LastFile', Filename);
+  If assigned(fImage) Then fImage.Free;
+  fImage := img;
+  fProjectFileName := ''; // Ein neues Bild Laden macht automatisch ein neues Project
   label4.visible := false;
   For i := 0 To high(fMeasureElements) Do Begin
     fMeasureElements[i].free;
@@ -3432,77 +3631,124 @@ Begin
   setlength(fMeasureElements, 0);
   StatusBar1.Panels[Panel_index_Filename].Text := ExtractFileName(Filename);
   ComboBox1.ItemIndex := View_Index_1_1;
-  ComboBox1Change(Nil);
   UpdateSizeInfo();
+  ResetMetrik;
+  MeasureElementsChanged(); // Die alten Elemente sind weg
   fChanged := false;
+  UpdateCaption();
   PaintBox1.Invalidate;
 End;
 
 Procedure TForm1.SaveProject(Filename: String);
 Var
-  f: TFileStream;
+  f: TMemoryStream;
   i: integer;
   j: Int32;
 Begin
+  // Erst alles im Speicher, damit ein Fehler nicht das alte Projekt zerstört
+  f := TMemoryStream.Create;
+  Try
+    // Die Version
+    f.write(ImageInspectorFileVersion, sizeof(ImageInspectorFileVersion));
+    // Das Bild
+    fImage.SaveToStream(f);
+    // Die Metrik
+    fMetrik.SaveToStream(f);
+    // Die Measure Elemente
+    j := length(fMeasureElements);
+    f.Write(j, sizeof(j));
+    For i := 0 To high(fMeasureElements) Do Begin
+      fMeasureElements[i].SaveToStream(f);
+    End;
+    // Einstellungen der LCL ?
+    // Show Legend, Zoom
+    f.WriteAnsiString(PaintBox1.Font.Name);
+    f.write(PaintBox1.Font.Style, sizeof(PaintBox1.Font.Style));
+    f.write(PaintBox1.Font.Size, sizeof(PaintBox1.Font.Size));
+    // Die Einheit der Metrik
+    f.WriteAnsiString(ComboBox2.Text);
+    f.SaveToFile(Filename);
+  Except
+    On av: Exception Do Begin
+      f.free;
+      showmessage('Error unable to store: ' + Filename + LineEnding + LineEnding + av.Message);
+      exit;
+    End;
+  End;
+  f.free;
   SetValue('General', 'LastFile', Filename);
   fProjectFileName := Filename;
-  f := TFileStream.Create(Filename, fmCreate Or fmOpenWrite);
-  // Die Version
-  f.write(ImageInspectorFileVersion, sizeof(ImageInspectorFileVersion));
-  // Das Bild
-  fImage.SaveToStream(f);
-  // Die Metrik
-  fMetrik.SaveToStream(f);
-  // Die Measure Elemente
-  j := length(fMeasureElements);
-  f.Write(j, sizeof(j));
-  For i := 0 To high(fMeasureElements) Do Begin
-    fMeasureElements[i].SaveToStream(f);
-  End;
-  // Einstellungen der LCL ?
-  // Show Legend, Zoom
-  f.WriteAnsiString(PaintBox1.Font.Name);
-  f.write(PaintBox1.Font.Style, sizeof(PaintBox1.Font.Style));
-  f.write(PaintBox1.Font.Size, sizeof(PaintBox1.Font.Size));
-
-  f.free;
   StatusBar1.Panels[Panel_index_Filename].Text := ExtractFileName(Filename);
   fChanged := false;
+  UpdateCaption();
 End;
 
 Procedure TForm1.LoadProject(Filename: String);
 Var
   FileVersion, j: int32;
-  f: TFileStream;
+  f: TMemoryStream;
   i: Integer;
   style: TFontStyles;
+  img: TBitmap;
+  metrik, elem: TMeasureElement;
+  elems: Array Of TMeasureElement;
 Begin
   If Not FileExists(Filename) Then exit;
   If Not AskChange() Then exit;
+  // Erst Laden, das alte Projekt wird nur ersetzt, wenn das neue in Ordnung ist
+  elems := Nil;
+  metrik := Nil;
+  img := TBitmap.Create;
+  f := TMemoryStream.Create;
+  Try
+    f.LoadFromFile(Filename);
+    // Die Version
+    FileVersion := -1;
+    f.ReadBuffer(FileVersion, SizeOf(FileVersion)); // For future Use
+    // Das Bild
+    img.LoadFromStream(f);
+    If (img.Width = 0) Or (img.Height = 0) Then Raise Exception.create('The image is empty.');
+    // Die Metrik
+    metrik := TMeasureElement.LoadFromStream(f, PaintBox1);
+    If (Not (metrik Is TMetrik)) Or (length(metrik.GetPoints()) <> 2) Then Raise Exception.create('The metric is missing.');
+    // Die Measure Elemente
+    j := 0;
+    f.ReadBuffer(j, SizeOf(j));
+    For i := 0 To j - 1 Do Begin
+      elem := TMeasureElement.LoadFromStream(f, PaintBox1);
+      setlength(elems, i + 1);
+      elems[i] := elem;
+    End;
+  Except
+    On av: Exception Do Begin
+      For i := 0 To high(elems) Do Begin
+        elems[i].free;
+      End;
+      metrik.free;
+      img.free;
+      f.free;
+      showmessage('Unable to load: ' + Filename + LineEnding + LineEnding + av.Message);
+      exit;
+    End;
+  End;
+  DisableAllManipulate_except(Nil);
+  DisableAllView_Except(Nil);
+  fPreview.Clear;
   ClearImgUndoStack();
   ClearObjUndoStack();
   clear;
   fProjectFileName := Filename;
   SetValue('General', 'LastFile', Filename);
-  f := TFileStream.Create(Filename, fmOpenRead);
-  // Die Version
-  FileVersion := -1;
-  f.Read(FileVersion, SizeOf(FileVersion)); // For future Use
-  // Das Bild
-  fimage := TBitmap.Create;
-  fImage.LoadFromStream(f);
-  // Die Metrik
-  fMetrik := TMeasureElement.LoadFromStream(f, PaintBox1) As TMetrik;
+  fImage := img;
+  fMetrik := metrik As TMetrik;
   fMetrik.OnChange := @OnMetrikChange;
-  // Die Measure Elemente
-  j := 0;
-  f.Read(j, SizeOf(j));
-  setlength(fMeasureElements, j);
+  setlength(fMeasureElements, length(elems));
   For i := 0 To high(fMeasureElements) Do Begin
-    fMeasureElements[i] := TMeasureElement.LoadFromStream(f, PaintBox1);
+    fMeasureElements[i] := elems[i];
     fMeasureElements[i].Enabled := false;
     fMeasureElements[i].OnChange := @ObjChange;
   End;
+  ComboBox2.Text := 'mm'; // Bis Version 2 war die Einheit nicht gespeichert
   // Einstellungen der LCL ?
   If FileVersion >= 2 Then Begin
     PaintBox1.Font.Name := f.ReadAnsiString();
@@ -3512,23 +3758,26 @@ Begin
     j := 0;
     f.Read(j, sizeof(PaintBox1.Font.Size));
     PaintBox1.Font.Size := j;
-    For i := 0 To high(fMeasureElements) Do Begin
-      fMeasureElements[i].RefreshText();
-    End;
+  End;
+  If FileVersion >= 3 Then Begin
+    ComboBox2.Text := f.ReadAnsiString();
   End;
   f.free;
+  For i := 0 To high(fMeasureElements) Do Begin
+    fMeasureElements[i].RefreshText();
+  End;
   // Refresh LCL
   fMetrik.Visible := Bevel1.Style = bsLowered;
-  Edit1.Text := format('%0.1f', [fMetrik.Distance]);
+  Edit1.Text := format('%.7g', [fMetrik.Distance]);
   CheckBox2Click(Nil); // Text Visible für alle Elemente richtig setzen
-  ComboBox1Change(Nil); // Zoom Initialisieren
-  UpdateSizeInfo();
+  UpdateSizeInfo(); // Zoom Initialisieren
   StatusBar1.Panels[Panel_index_Filename].Text := ExtractFileName(Filename);
   If assigned(form12) And form12.Visible Then Begin
     form12.RefreshData(GetValue('General', 'ExportCoordsInTables', '0') = '1');
   End;
   label4.visible := false;
   fChanged := false;
+  UpdateCaption();
   PaintBox1.Invalidate;
 End;
 

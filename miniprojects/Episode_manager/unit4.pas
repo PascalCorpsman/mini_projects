@@ -67,7 +67,7 @@ Var
 
 Procedure TForm4.FormCreate(Sender: TObject);
 Begin
-  caption := 'Diff viewe';
+  caption := 'Diff view';
 End;
 
 Procedure TForm4.MenuItem1Click(Sender: TObject);

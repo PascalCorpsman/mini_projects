@@ -165,7 +165,7 @@ object Form9: TForm9
     Height = 48
     Top = 232
     Width = 320
-    Caption = ' Commulativ '
+    Caption = ' Cumulative '
     ClientHeight = 28
     ClientWidth = 316
     TabOrder = 2

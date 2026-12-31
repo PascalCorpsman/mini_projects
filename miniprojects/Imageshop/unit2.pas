@@ -31,6 +31,7 @@ Type
     Button2: TButton;
     Button3: TButton;
     Button4: TButton;
+    Button5: TButton;
     Label1: TLabel;
     ListBox1: TListBox;
     Procedure Button1Click(Sender: TObject);
@@ -43,6 +44,7 @@ Type
 
     Procedure HandleOP(aName: String);
     Procedure HandleBlend(aName: String);
+    Procedure EditOperation(Const aName, aExt: String);
 
   public
 
@@ -69,6 +71,7 @@ Var
 Begin
   If ListBox1.ItemIndex <> -1 Then Begin
     f := IncludeTrailingPathDelimiter(ExtractFilePath(ParamStr(0))) + 'operations' + PathDelim + ListBox1.Items[ListBox1.ItemIndex];
+    If MessageDlg('Question', 'Delete ' + ListBox1.Items[ListBox1.ItemIndex] + '?', mtConfirmation, [mbYes, mbNo], 0) <> mrYes Then exit;
     If FileExists(f) Then Begin
       If DeleteFile(f) Then Begin
         ListBox1.Items.Delete(ListBox1.ItemIndex);
@@ -77,34 +80,53 @@ Begin
   End;
 End;
 
-Procedure TForm2.HandleBlend(aName: String);
+Procedure TForm2.EditOperation(Const aName, aExt: String);
 Var
-  n, f: String;
+  n, path: String;
   sl: TStringList;
 Begin
-  // Create Blend Operation
-  Form3.PrepareForBlend;
-  form3.ModalResult := mrNone;
-  f := IncludeTrailingPathDelimiter(ExtractFilePath(ParamStr(0))) + 'operations' + PathDelim + aName + '.blend';
-  If FileExistsUTF8(f) Then Begin
+  path := IncludeTrailingPathDelimiter(ExtractFilePath(ParamStr(0))) + 'operations' + PathDelim;
+  If FileExistsUTF8(path + aName + aExt) Then Begin
     sl := TStringList.create;
-    sl.LoadFromFile(f);
+    sl.LoadFromFile(path + aName + aExt);
     Form3.SynEdit1.text := sl.Text;
     sl.free;
   End;
-
-  form3.ShowModal;
-  If (form3.ModalResult = mrOK) Then Begin
-    n := InputBox('Question', 'Enter a new Blend Operationname:', aName);
-    f := IncludeTrailingPathDelimiter(ExtractFilePath(ParamStr(0))) + 'operations' + PathDelim + n + '.blend';
-    sl := TStringList.Create;
-    sl.Text := Form3.SynEdit1.Text;
-    If Not FileExistsUTF8(f) Then Begin
-      ListBox1.Items.Add(ExtractFileName(f));
+  n := aName;
+  Repeat
+    form3.ModalResult := mrNone;
+    form3.ShowModal;
+    If (form3.ModalResult <> mrOK) Then exit;
+    // Abbrechen oder ein ungültiger Name führt zurück in den Editor, sonst wäre der Quellcode verloren
+    If Not InputQuery('Question', 'Enter a name for the operation:', n) Then Continue;
+    n := trim(n);
+    If n = '' Then Continue;
+    If (n <> aName) And FileExistsUTF8(path + n + aExt) Then Begin
+      If MessageDlg('Question', n + aExt + ' already exists, overwrite it?', mtConfirmation, [mbYes, mbNo], 0) <> mrYes Then Continue;
     End;
-    sl.SaveToFile(f);
-    sl.free;
-  End;
+    sl := TStringList.Create;
+    Try
+      sl.Text := Form3.SynEdit1.Text;
+      sl.SaveToFile(path + n + aExt);
+      If ListBox1.Items.IndexOf(n + aExt) = -1 Then Begin
+        ListBox1.Items.Add(n + aExt);
+      End;
+      sl.free;
+      exit;
+    Except
+      On E: Exception Do Begin
+        sl.free;
+        ShowMessage(E.Message);
+      End;
+    End;
+  Until false;
+End;
+
+Procedure TForm2.HandleBlend(aName: String);
+Begin
+  // Create Blend Operation
+  Form3.PrepareForBlend;
+  EditOperation(aName, '.blend');
 End;
 
 Procedure TForm2.Button2Click(Sender: TObject);
@@ -113,32 +135,10 @@ Begin
 End;
 
 Procedure TForm2.HandleOP(aName: String);
-Var
-  n, f: String;
-  sl: TStringList;
 Begin
   // Create Pixel Operation
   form3.PrepareForOp;
-  form3.ModalResult := mrNone;
-  f := IncludeTrailingPathDelimiter(ExtractFilePath(ParamStr(0))) + 'operations' + PathDelim + aName + '.op';
-  If FileExistsUTF8(f) Then Begin
-    sl := TStringList.create;
-    sl.LoadFromFile(f);
-    Form3.SynEdit1.text := sl.Text;
-    sl.free;
-  End;
-  form3.ShowModal;
-  If (form3.ModalResult = mrOK) Then Begin
-    n := InputBox('Question', 'Enter a new Blend Operationname:', aName);
-    f := IncludeTrailingPathDelimiter(ExtractFilePath(ParamStr(0))) + 'operations' + PathDelim + n + '.op';
-    sl := TStringList.Create;
-    sl.Text := Form3.SynEdit1.Text;
-    If Not FileExistsUTF8(f) Then Begin
-      ListBox1.Items.Add(ExtractFileName(f));
-    End;
-    sl.SaveToFile(f);
-    sl.free;
-  End;
+  EditOperation(aName, '.op');
 End;
 
 Procedure TForm2.Button3Click(Sender: TObject);

@@ -236,6 +236,10 @@ Type
 
 Procedure RenderTransparentQuad(x, y, w, h: Single; z: Single = 0);
 Procedure RenderClampedTransparentQuad(x, y, w, h, cw, ch: Single; z: Single = 0);
+{$IFNDEF LEGACYMODE}
+// Füllt x, y, w, h mit dem Transparenzmuster, jede Kachel ist PatternScale Pixel groß
+Procedure RenderTransparentPattern(x, y, w, h: Single; PixelWidth, PixelHeight, PatternScale: Integer; z: Single);
+{$ENDIF}
 
 Implementation
 
@@ -392,6 +396,29 @@ Begin
   UseTextureShader;
 {$ENDIF}
 End;
+
+{$IFNDEF LEGACYMODE}
+
+Procedure RenderTransparentPattern(x, y, w, h: Single; PixelWidth,
+  PixelHeight, PatternScale: Integer; z: Single);
+Const
+  D = TransparentDarkLuminance;
+  B = TransparentBrightLuminance;
+  Pattern: Array[0..15] Of Byte = (// 2x2 Pixel RGBA = 1 Kachel
+    D, D, D, AlphaOpaque, B, B, B, AlphaOpaque,
+    B, B, B, AlphaOpaque, D, D, D, AlphaOpaque);
+Var
+  Item: TGraphikItem;
+Begin
+  Item := OpenGL_GraphikEngine.LoadRGBAGraphikItem(@Pattern[0], 2, 2, 2, 2, 'TransparentPattern', false);
+  // Die Textur wird so oft wiederholt, wie Kacheln in das Bild passen
+  Item.OrigWidth := PixelWidth;
+  Item.StretchedWidth := PatternScale;
+  Item.OrigHeight := PixelHeight;
+  Item.StretchedHeight := PatternScale;
+  RenderQuad(x, y, z, w, h, Item);
+End;
+{$ENDIF}
 
 { TRGBDialog }
 
